@@ -1,1 +1,11 @@
 planificacion/
+node_modules/
+dist/
+dist-demo/
+.astro/
+test-results/
+playwright-report/
+.impeccable/config.local.json
+.env
+.env.*
+!.env.example

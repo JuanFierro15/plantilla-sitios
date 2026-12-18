@@ -1,0 +1,45 @@
+---
+// Fuente servida desde el propio sitio. Para cambiarla por cliente, instala
+// otro paquete de @fontsource (por ejemplo `@fontsource/roboto`) y cambia
+// esta importación por la del nuevo paquete.
+import '@fontsource/inter';
+import '../styles/tokens.css';
+import '../styles/base.css';
+import { esDemo } from '../lib/sitio';
+
+interface Props {
+  titulo: string;
+  descripcion: string;
+  imagen?: string;
+  jsonLd?: Record<string, unknown>;
+  noindex?: boolean;
+}
+
+const { titulo, descripcion, imagen, jsonLd, noindex = false } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const robots = esDemo || noindex;
+const jsonLdSeguro = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
+---
+
+<!doctype html>
+<html lang="es-CO">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{titulo}</title>
+    <meta name="description" content={descripcion} />
+    {robots && <meta name="robots" content="noindex, nofollow" />}
+    <link rel="canonical" href={canonical.href} />
+    <meta property="og:title" content={titulo} />
+    <meta property="og:description" content={descripcion} />
+    <meta property="og:url" content={canonical.href} />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="es_CO" />
+    {imagen && <meta property="og:image" content={imagen} />}
+    <meta name="twitter:card" content={imagen ? 'summary_large_image' : 'summary'} />
+    {jsonLdSeguro && <script type="application/ld+json" set:html={jsonLdSeguro} />}
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>
