@@ -252,6 +252,8 @@ test('7. Sin SITIO_DEMO solo las páginas marcadas llevan noindex y robots.txt p
         '<meta name="robots" content="noindex, nofollow">',
       );
     } else {
+      // Si un cliente agrega una página que debe llevar noindex (por ejemplo
+      // /gracias), la suma a la condición de arriba.
       expect(html, `${relativo} no debe tener noindex`).not.toMatch(
         /<meta[^>]+name="robots"[^>]+noindex/i,
       );
