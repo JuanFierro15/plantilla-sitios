@@ -425,22 +425,41 @@ test('13. SITIO_URL exige un origen http o https válido y usa el origen en cano
     );
   }
 
-  const sinUrl = construirEnDistDemo({ SITIO_URL: undefined, SITIO_DEMO: undefined });
-  expect(sinUrl.salida).toContain('Aviso: SITIO_URL no está definida');
-  expect(sinUrl.salida).toContain('https://ejemplo.com');
-  const inicioPorDefecto = readFileSync(path.join(DIST_DEMO, 'index.html'), 'utf8');
-  expect(inicioPorDefecto).toContain('<link rel="canonical" href="https://ejemplo.com/">');
+  const sinUrl = ejecutarBuildDistDemo({
+    SITIO_URL: undefined,
+    SITIO_DEMO: undefined,
+    SITIO_PRUEBAS: undefined,
+  });
+  expect(sinUrl.estado, 'SITIO_URL sin definir debe hacer fallar el build').not.toBe(0);
+  expect(sinUrl.salida).toContain('Falta SITIO_URL');
+  expect(sinUrl.salida).toContain('https://tunegocio.com');
 
-  const urlVacia = construirEnDistDemo({ SITIO_URL: '', SITIO_DEMO: undefined });
-  expect(urlVacia.salida).toContain('Aviso: SITIO_URL no está definida');
-  expect(urlVacia.salida).toContain('https://ejemplo.com');
-  const inicioUrlVacia = readFileSync(path.join(DIST_DEMO, 'index.html'), 'utf8');
-  expect(inicioUrlVacia).toContain('<link rel="canonical" href="https://ejemplo.com/">');
+  const urlVacia = ejecutarBuildDistDemo({
+    SITIO_URL: '',
+    SITIO_DEMO: undefined,
+    SITIO_PRUEBAS: undefined,
+  });
+  expect(urlVacia.estado, 'SITIO_URL vacía debe hacer fallar el build').not.toBe(0);
+  expect(urlVacia.salida).toContain('Falta SITIO_URL');
+  expect(urlVacia.salida).toContain('https://tunegocio.com');
 
-  const enDemo = construirEnDistDemo({ SITIO_URL: undefined, SITIO_DEMO: '1' });
+  const enDemo = construirEnDistDemo({
+    SITIO_URL: undefined,
+    SITIO_DEMO: '1',
+    SITIO_PRUEBAS: undefined,
+  });
   expect(enDemo.salida).not.toContain('Aviso: SITIO_URL');
   const inicioDemo = readFileSync(path.join(DIST_DEMO, 'index.html'), 'utf8');
   expect(inicioDemo).toContain('<link rel="canonical" href="https://ejemplo.com/">');
+
+  const enPruebas = construirEnDistDemo({
+    SITIO_URL: undefined,
+    SITIO_DEMO: undefined,
+    SITIO_PRUEBAS: '1',
+  });
+  expect(enPruebas.salida).not.toContain('Aviso: SITIO_URL');
+  const inicioPruebas = readFileSync(path.join(DIST_DEMO, 'index.html'), 'utf8');
+  expect(inicioPruebas).toContain('<link rel="canonical" href="https://ejemplo.com/">');
 });
 
 test('14. SITIO_DEMO avisa con valores no reconocidos y solo el 1 exacto activa el modo demo', () => {
@@ -532,4 +551,43 @@ test("18. outDir es dist-pruebas solo con SITIO_PRUEBAS=1 y dist en cualquier ot
       `SITIO_PRUEBAS=${JSON.stringify(valor)} debe compilar en dist`,
     ).toBe('dist');
   }
+});
+
+test('19. Sin SITIO_URL, astro build falla sin demo ni pruebas y astro check termina con código 0', () => {
+  const build = ejecutarBuildDistDemo({
+    SITIO_URL: undefined,
+    SITIO_DEMO: undefined,
+    SITIO_PRUEBAS: undefined,
+  });
+  expect(build.estado, 'astro build sin SITIO_URL debe fallar').not.toBe(0);
+  expect(build.salida).toContain('Falta SITIO_URL');
+  expect(build.salida).toContain('https://tunegocio.com');
+  expect(existsSync(path.join(DIST_DEMO, 'index.html'))).toBe(false);
+
+  for (const [etiqueta, variables] of [
+    ['SITIO_DEMO=true', { SITIO_DEMO: 'true', SITIO_PRUEBAS: undefined }],
+    ['SITIO_PRUEBAS=0', { SITIO_DEMO: undefined, SITIO_PRUEBAS: '0' }],
+  ] as const) {
+    const resultado = ejecutarBuildDistDemo({
+      SITIO_URL: undefined,
+      ...variables,
+    });
+    expect(resultado.estado, `${etiqueta} sin SITIO_URL debe fallar`).not.toBe(0);
+    expect(resultado.salida, `${etiqueta} sin SITIO_URL`).toContain('Falta SITIO_URL');
+  }
+
+  const env: Record<string, string | undefined> = { ...process.env };
+  delete env.SITIO_URL;
+  delete env.SITIO_DEMO;
+  delete env.SITIO_PRUEBAS;
+  const check = spawnSync('npx astro check', {
+    cwd: process.cwd(),
+    env,
+    encoding: 'utf8',
+    timeout: 120_000,
+    shell: true,
+  });
+  const salidaCheck = `${check.stdout ?? ''}\n${check.stderr ?? ''}`;
+  expect(check.status, salidaCheck).toBe(0);
+  expect(salidaCheck).toContain('Aviso: SITIO_URL no está definida');
 });

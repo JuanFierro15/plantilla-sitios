@@ -3,9 +3,19 @@ import sitemap from '@astrojs/sitemap';
 
 const SITIO_POR_DEFECTO = 'https://ejemplo.com';
 const esDemo = process.env.SITIO_DEMO === '1';
+const esPruebas = process.env.SITIO_PRUEBAS === '1';
+const esBuild = process.argv.includes('build');
 
 function resolverSitioUrl(valor) {
   if (valor === undefined || valor === '') {
+    if (esBuild) {
+      if (!esDemo && !esPruebas) {
+        throw new Error(
+          `Falta SITIO_URL: es la dirección del sitio final, por ejemplo https://tunegocio.com. Defínela antes de compilar.`,
+        );
+      }
+      return SITIO_POR_DEFECTO;
+    }
     if (!esDemo) {
       console.warn(`Aviso: SITIO_URL no está definida; se usa ${SITIO_POR_DEFECTO}.`);
     }
@@ -39,7 +49,7 @@ function resolverSitioUrl(valor) {
 }
 
 const sitioUrl = resolverSitioUrl(process.env.SITIO_URL);
-const incluirPruebas = process.env.SITIO_PRUEBAS === '1';
+const incluirPruebas = esPruebas;
 
 export default defineConfig({
   site: sitioUrl,
