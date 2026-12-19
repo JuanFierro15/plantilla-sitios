@@ -92,15 +92,15 @@ export default defineConfig({
     {
       name: 'revision-seo',
       hooks: {
-        'astro:build:done': ({ dir }) => {
-          const paginas = leerPaginasHtml(fileURLToPath(dir));
+        'astro:build:done': ({ dir, pages }) => {
+          const paginas = leerPaginasHtml(fileURLToPath(dir), pages);
           const resultado = revisarSeo(paginas, { configuracion: configuracionSeo, esDemo });
           if (resultado.problemas.length > 0) {
             for (const problema of resultado.problemas) {
               console.error(formatearProblema(problema));
             }
             throw new Error(
-              `Revisión SEO: ${resultado.problemas.length} problema(s) en ${resultado.revisadas} página(s). Corrige los problemas antes de publicar.`,
+              `Revisión SEO: ${resultado.problemas.length} problema(s) en ${resultado.revisadas} página(s). Corrige los problemas antes de publicar. El servicio y la ciudad se configuran en src/lib/configuracion-seo.ts.`,
             );
           }
           console.log(`Revisión SEO: ${resultado.revisadas} páginas sin problemas`);

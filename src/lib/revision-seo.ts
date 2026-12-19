@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { configuracionSeo } from './configuracion-seo.ts';
 import type { ConfiguracionSeo } from './configuracion-seo.ts';
@@ -8,6 +8,10 @@ export type ReglaSeo = 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6' | 'R7';
 export interface PaginaHtml {
   ruta: string;
   html: string;
+}
+
+export interface PaginaAstro {
+  pathname: string;
 }
 
 export interface OpcionesRevision {
@@ -25,6 +29,8 @@ export interface ResultadoRevision {
   revisadas: number;
   problemas: ProblemaSeo[];
 }
+
+const ARCHIVO_CONFIGURACION = 'src/lib/configuracion-seo.ts';
 
 const NOMBRES_REGLA: Record<ReglaSeo, string> = {
   R1: 'un solo h1',
@@ -158,8 +164,19 @@ function juntarEspacios(texto: string): string {
   return texto.replace(/\s+/g, ' ').trim();
 }
 
+function quitarNoContenido(html: string): string {
+  return html
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(
+      /<(script|style|template|svg)\b(?:"[^"]*"|'[^']*'|[^'">])*>[\s\S]*?<\/\1\s*>/gi,
+      '',
+    );
+}
+
 function textoDeElemento(contenido: string): string {
-  return juntarEspacios(decodificarEntidades(contenido.replace(/<[^>]*>/g, '')));
+  return juntarEspacios(
+    decodificarEntidades(contenido.replace(/<(?:"[^"]*"|'[^']*'|[^'">])*>/g, ' ')),
+  );
 }
 
 function textoDeAtributo(valor: string): string {
@@ -167,12 +184,15 @@ function textoDeAtributo(valor: string): string {
 }
 
 function normalizarComparacion(texto: string): string {
-  return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  return texto
+    .normalize('NFD')
+    .toLowerCase()
+    .replace(/n\u0303/g, 'ñ')
+    .replace(/[\u0300-\u036f]/g, '');
 }
 
 function palabras(texto: string): string[] {
-  const normalizado = normalizarComparacion(texto).trim();
-  return normalizado === '' ? [] : normalizado.split(/\s+/);
+  return normalizarComparacion(texto).match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
 function contienePalabras(texto: string, frase: string): boolean {
@@ -218,6 +238,16 @@ function tieneNoindex(html: string): boolean {
   return false;
 }
 
+function tieneRedireccion(html: string): boolean {
+  for (const etiqueta of buscarEtiquetas(html, 'meta')) {
+    const atributos = leerAtributos(etiqueta);
+    if ((atributos.get('http-equiv') ?? '').trim().toLowerCase() === 'refresh') {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function normalizarRuta(ruta: string): string {
   const valor = ruta.trim();
   let pathname = valor;
@@ -243,8 +273,14 @@ export function esPaginaRevisable(
   if (/^\/(?:404|prueba-jsonld)(?:\.html)?\/?$/.test(pathname)) {
     return false;
   }
-  if (!esDemo && html !== null && tieneNoindex(html)) {
-    return false;
+  if (html !== null) {
+    const limpio = quitarNoContenido(html);
+    if (tieneRedireccion(limpio)) {
+      return false;
+    }
+    if (!esDemo && tieneNoindex(limpio)) {
+      return false;
+    }
   }
   return true;
 }
@@ -267,13 +303,25 @@ function extraerEncabezados(html: string): Encabezado[] {
   return encabezados;
 }
 
+function contenidoCabecera(html: string): string {
+  const head = /<head\b(?:"[^"]*"|'[^']*'|[^'">])*>([\s\S]*?)<\/head\s*>/i.exec(html);
+  if (head) {
+    return head[1];
+  }
+  const body = /<body\b/i.exec(html);
+  return body ? html.slice(0, body.index) : html;
+}
+
 function extraerTitulo(html: string): string | null {
-  const coincidencia = /<title\b(?:"[^"]*"|'[^']*'|[^'">])*>([\s\S]*?)<\/title\s*>/i.exec(html);
+  const cabecera = contenidoCabecera(html);
+  const coincidencia = /<title\b(?:"[^"]*"|'[^']*'|[^'">])*>([\s\S]*?)<\/title\s*>/i.exec(
+    cabecera,
+  );
   return coincidencia ? textoDeElemento(coincidencia[1]) : null;
 }
 
 function extraerDescripcion(html: string): string | null {
-  for (const etiqueta of buscarEtiquetas(html, 'meta')) {
+  for (const etiqueta of buscarEtiquetas(contenidoCabecera(html), 'meta')) {
     const atributos = leerAtributos(etiqueta);
     if ((atributos.get('name') ?? '').trim().toLowerCase() === 'description') {
       return textoDeAtributo(atributos.get('content') ?? '');
@@ -298,24 +346,31 @@ export function rutaDesdeArchivoHtml(relativo: string): string {
   return `/${ruta.replace(/\.html$/, '')}`;
 }
 
-export function leerPaginasHtml(dir: string): PaginaHtml[] {
-  const archivos: string[] = [];
-  const recorrer = (actual: string): void => {
-    for (const entrada of readdirSync(actual, { withFileTypes: true })) {
-      const completa = path.join(actual, entrada.name);
-      if (entrada.isDirectory()) {
-        recorrer(completa);
-      } else if (entrada.name.endsWith('.html')) {
-        archivos.push(path.relative(dir, completa).split(path.sep).join('/'));
-      }
+function archivoHtmlDePagina(dir: string, pathname: string): string | null {
+  const base = pathname.replace(/^\/+/, '').replace(/\/+$/, '');
+  const candidatos =
+    base === '' ? ['index.html'] : [`${base}/index.html`, `${base}.html`];
+  for (const candidato of candidatos) {
+    if (existsSync(path.join(dir, ...candidato.split('/')))) {
+      return candidato;
     }
-  };
-  recorrer(dir);
-  archivos.sort();
-  return archivos.map((relativo) => ({
-    ruta: rutaDesdeArchivoHtml(relativo),
-    html: readFileSync(path.join(dir, relativo), 'utf8'),
-  }));
+  }
+  return null;
+}
+
+export function leerPaginasHtml(dir: string, paginas: readonly PaginaAstro[]): PaginaHtml[] {
+  const resultado: PaginaHtml[] = [];
+  for (const pagina of paginas) {
+    const relativo = archivoHtmlDePagina(dir, pagina.pathname);
+    if (relativo === null) {
+      continue;
+    }
+    resultado.push({
+      ruta: rutaDesdeArchivoHtml(relativo),
+      html: readFileSync(path.join(dir, ...relativo.split('/')), 'utf8'),
+    });
+  }
+  return resultado;
 }
 
 export function revisarSeo(
@@ -330,13 +385,14 @@ export function revisarSeo(
     .filter((pagina) => esPaginaRevisable(pagina.ruta, pagina.html, esDemo));
 
   const datos = revisables.map((pagina) => {
-    const encabezados = extraerEncabezados(pagina.html);
+    const html = quitarNoContenido(pagina.html);
+    const encabezados = extraerEncabezados(html);
     return {
       ruta: pagina.ruta,
-      html: pagina.html,
+      html,
       encabezados,
-      titulo: extraerTitulo(pagina.html),
-      descripcion: extraerDescripcion(pagina.html),
+      titulo: extraerTitulo(html),
+      descripcion: extraerDescripcion(html),
     };
   });
 
@@ -405,7 +461,11 @@ export function revisarSeo(
           problemasH1.push(`el h1 no contiene la ciudad "${configuracion.ciudad}"`);
         }
         if (problemasH1.length > 0) {
-          agregar(dato.ruta, 'R3', problemasH1.join('; '));
+          agregar(
+            dato.ruta,
+            'R3',
+            `${problemasH1.join('; ')}. El servicio y la ciudad se configuran en ${ARCHIVO_CONFIGURACION}.`,
+          );
         }
       }
     }
@@ -426,7 +486,11 @@ export function revisarSeo(
         }
       }
       if (problemasTituloInicio.length > 0) {
-        agregar(dato.ruta, 'R4', problemasTituloInicio.join('; '));
+        agregar(
+          dato.ruta,
+          'R4',
+          `${problemasTituloInicio.join('; ')}. El servicio y la ciudad se configuran en ${ARCHIVO_CONFIGURACION}.`,
+        );
       }
     }
 
@@ -468,7 +532,7 @@ export function revisarSeo(
 
     // R7: toda imagen tiene el atributo alt.
     const imagenesSinAlt: number[] = [];
-    const imagenes = buscarEtiquetas(dato.html, 'img');
+    const imagenes = dato.html.match(/<img(?=[\s/>])(?:"[^"]*"|'[^']*'|[^'">])*>/gi) ?? [];
     imagenes.forEach((etiqueta, indice) => {
       if (!leerAtributos(etiqueta).has('alt')) {
         imagenesSinAlt.push(indice + 1);

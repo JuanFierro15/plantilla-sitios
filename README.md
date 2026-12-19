@@ -22,6 +22,8 @@ Plantilla base en [Astro](https://astro.build) para los sitios estáticos de cli
    npm install
    ```
 
+3. Configura el servicio principal, sus variantes y la ciudad del cliente en `src/lib/configuracion-seo.ts`, en los campos `servicio`, `variantes` y `ciudad` (usa `ciudad: null` si el negocio no es local). La revisión del build usa esos datos para validar el `h1` y el `<title>` de la página de inicio.
+
 ## Variables de entorno
 
 | Variable | Uso | Valor por defecto |
@@ -66,12 +68,12 @@ La directiva `form-action 'self'` bloquea los formularios que envían a otro dom
 
 ## Reglas de SEO
 
-Al terminar `npm run build`, una integración de Astro revisa el HTML de las mismas páginas que entran al sitemap: salta la `404`, `/prueba-jsonld` y, fuera del modo demo, las páginas con `<meta name="robots" content="noindex...">`. Si alguna regla falla, el build imprime cada problema con la ruta de la página y la regla, y termina con un error. Si todo pasa, imprime `Revisión SEO: <n> páginas sin problemas`.
+Al terminar `npm run build`, una integración de Astro revisa el HTML solo de las páginas que genera Astro (toma la lista de páginas del build), no de los archivos `.html` copiados desde `public/`, como la verificación de Google Search Console. Aplica el mismo filtro que el sitemap: salta la `404`, `/prueba-jsonld` y, fuera del modo demo, las páginas con `<meta name="robots" content="noindex...">`. Además salta las páginas de redirección (`<meta http-equiv="refresh">`), en demo y fuera de demo. Las páginas revisadas son las del sitemap menos las que llevan `noindex` fuera de demo y las de redirección. Si alguna regla falla, el build imprime cada problema con la ruta de la página y la regla, y termina con un error. Si todo pasa, imprime `Revisión SEO: <n> páginas sin problemas`.
 
 Las reglas son:
 
 - **R1:** exactamente un `h1` por página.
-- **R2:** el primer encabezado es el `h1` y la jerarquía no baja de un nivel a otro (saltar de `h1` a `h3` es un error; subir de nivel está bien).
+- **R2:** el primer encabezado es el `h1` y la jerarquía no baja más de un nivel a la vez (saltar de `h1` a `h3` es un error; subir de nivel está bien).
 - **R3 (solo la página de inicio, `/`):** el `h1` tiene 10 palabras o menos, contiene el servicio principal o una de sus variantes y contiene la ciudad si el negocio es local.
 - **R4 (solo la página de inicio):** el `<title>` contiene el servicio principal o una variante y la ciudad si el negocio es local.
 - **R5:** el `<title>` existe, no está vacío, mide 60 caracteres o menos y no se repite entre páginas revisadas.
