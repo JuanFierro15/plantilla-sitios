@@ -29,6 +29,7 @@ Plantilla base en [Astro](https://astro.build) para los sitios estáticos de cli
 | `SITIO_URL` | Variable obligatoria para compilar el sitio final: si falta o está vacía, `astro build` falla con un error. La demo (`SITIO_DEMO=1`) y las pruebas (`SITIO_PRUEBAS=1`) no la necesitan. Origen público del sitio (solo esquema y dominio); se usa en `canonical`, `og:url`, `og:image` y `robots.txt`. Debe ser un origen `http` o `https` sin ruta, sin `?` ni `#`; se acepta una sola barra final. Ejemplos válidos: `https://cliente.com` y `https://cliente.com/`. Ejemplos inválidos: `https://cliente.com/inicio`, `https://cliente.com?x=1`, `https://cliente.com/#arriba` y `ftp://cliente.com`. | `https://ejemplo.com`: sin aviso al compilar la demo o las pruebas; con aviso en `astro dev`, `astro check` y `astro preview` |
 | `SITIO_DEMO` | Si vale exactamente `1`, activa el modo demo: todas las páginas llevan `noindex, nofollow` y `robots.txt` permite el rastreo para que el buscador lea el `noindex`. Cualquier otro valor lo desactiva; si el valor no es vacío, `0` ni `1`, el build advierte y sigue sin modo demo. | Desactivado |
 | `SITIO_PRUEBAS` | Solo para pruebas: si vale exactamente `1`, inyecta la ruta `/prueba-jsonld` y compila en `dist-pruebas/` en vez de `dist/`. Nunca lo definas en producción; sin esa variable el build no incluye esa página. | Desactivado |
+| `SITIO_PRUEBA_SEO` | Solo para pruebas: si vale exactamente `1` junto con `SITIO_PRUEBAS=1`, inyecta la página `/prueba-seo`, que rompe las reglas de SEO a propósito para comprobar que el build se detiene. Sin esa variable la página no existe. | Desactivado |
 
 ## Conectar la demo a Cloudflare Pages
 
@@ -62,6 +63,26 @@ La directiva `form-action 'self'` bloquea los formularios que envían a otro dom
 2. Sube el contenido de `dist/` al hosting compartido (por ejemplo, Hostinger). `dist/` ya incluye `.htaccess` con los encabezados de seguridad, la redirección a HTTPS y la página 404.
 3. Define `SITIO_URL` con el origen del dominio final al momento de compilar (por ejemplo, `https://cliente.com`, sin ruta). No definas `SITIO_DEMO` (o déjalo distinto de `1`) para que el sitio no quede en modo demo, y no definas `SITIO_PRUEBAS`.
 4. Borra la demo de Cloudflare Pages (o quita su despliegue) cuando el sitio final esté publicado.
+
+## Reglas de SEO
+
+Al terminar `npm run build`, una integración de Astro revisa el HTML de las mismas páginas que entran al sitemap: salta la `404`, `/prueba-jsonld` y, fuera del modo demo, las páginas con `<meta name="robots" content="noindex...">`. Si alguna regla falla, el build imprime cada problema con la ruta de la página y la regla, y termina con un error. Si todo pasa, imprime `Revisión SEO: <n> páginas sin problemas`.
+
+Las reglas son:
+
+- **R1:** exactamente un `h1` por página.
+- **R2:** el primer encabezado es el `h1` y la jerarquía no baja de un nivel a otro (saltar de `h1` a `h3` es un error; subir de nivel está bien).
+- **R3 (solo la página de inicio, `/`):** el `h1` tiene 10 palabras o menos, contiene el servicio principal o una de sus variantes y contiene la ciudad si el negocio es local.
+- **R4 (solo la página de inicio):** el `<title>` contiene el servicio principal o una variante y la ciudad si el negocio es local.
+- **R5:** el `<title>` existe, no está vacío, mide 60 caracteres o menos y no se repite entre páginas revisadas.
+- **R6:** la `<meta name="description">` existe y mide entre 120 y 160 caracteres.
+- **R7:** toda `<img>` tiene el atributo `alt` (puede quedar vacío en una imagen decorativa).
+
+El servicio, sus variantes y la ciudad se configuran en `src/lib/configuracion-seo.ts`, en los campos `servicio`, `variantes` y `ciudad`. Al crear un cliente nuevo, cambia esos tres campos: si el negocio no es local, usa `ciudad: null`.
+
+Cuando el build falla por SEO, lee las líneas que nombran cada página y su regla, corrige el texto o la etiqueta correspondiente en la página y vuelve a correr `npm run build`. La regla de redacción del `h1` es: dice el servicio principal (y la ciudad, si el negocio es local) en 10 palabras o menos, sin metáforas. Las frases de marca van debajo, como texto y no como título.
+
+La revisión garantiza que la estructura de las páginas cumpla estas reglas; no garantiza un puesto en Google.
 
 ## Comandos
 
