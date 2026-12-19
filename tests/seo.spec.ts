@@ -631,6 +631,14 @@ test('C4: comentarios y bloques se quitan de izquierda a derecha en una sola pas
     }),
   );
   expect(reglas(comentarioConScript)).toEqual([]);
+
+  const scriptComentadoAntesDelH1 = revisarPagina(
+    '/',
+    htmlInicio({
+      cuerpo: '<main><!-- <script> --><h1>Sitios web en Neiva</h1><script>x</script></main>',
+    }),
+  );
+  expect(reglas(scriptComentadoAntesDelH1)).toEqual([]);
 });
 
 test('C5: las etiquetas en línea no separan palabras y las demás sí', () => {
@@ -661,6 +669,7 @@ test('C5: las etiquetas en línea no separan palabras y las demás sí', () => {
     'time',
     'u',
     'var',
+    'wbr',
   ];
   for (const etiqueta of etiquetasEnLinea) {
     const resultado = revisarPagina(
@@ -670,6 +679,14 @@ test('C5: las etiquetas en línea no separan palabras y las demás sí', () => {
       }),
     );
     expect(reglas(resultado), etiqueta).toEqual([]);
+  }
+
+  for (const h1 of [
+    'Sitios web en Nei<wbr>va',
+    'Sitios web en Nei<wbr/>va',
+  ]) {
+    const resultado = revisarPagina('/', htmlInicio({ cuerpo: `<main><h1>${h1}</h1></main>` }));
+    expect(reglas(resultado), h1).toEqual([]);
   }
 
   const mayusculasConAtributos = revisarPagina(
@@ -688,6 +705,8 @@ test('C5: las etiquetas en línea no separan palabras y las demás sí', () => {
     'Sitios<spanx>web</spanx> en Neiva',
     'Sitios<span-x>web</span-x> en Neiva',
     'Sitios<abbrx>web</abbrx> en Neiva',
+    'Sitios<wbrx>web</wbrx> en Neiva',
+    'Sitios<wbr-x>web</wbr-x> en Neiva',
   ]) {
     const resultado = revisarPagina('/', htmlInicio({ cuerpo: `<main><h1>${h1}</h1></main>` }));
     expect(reglas(resultado), h1).toEqual([]);

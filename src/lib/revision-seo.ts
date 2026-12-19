@@ -165,7 +165,7 @@ function juntarEspacios(texto: string): string {
 }
 
 const ETIQUETAS_EN_LINEA =
-  'a|abbr|b|bdi|bdo|cite|code|data|del|dfn|em|i|ins|kbd|mark|q|s|samp|small|span|strong|sub|sup|time|u|var';
+  'a|abbr|b|bdi|bdo|cite|code|data|del|dfn|em|i|ins|kbd|mark|q|s|samp|small|span|strong|sub|sup|time|u|var|wbr';
 
 const REGEX_ETIQUETA_EN_LINEA = new RegExp(
   `</?(?:${ETIQUETAS_EN_LINEA})(?=[\\s/>])(?:"[^"]*"|'[^']*'|[^'">])*>`,
