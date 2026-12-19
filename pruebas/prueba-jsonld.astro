@@ -1,16 +1,18 @@
 ---
-import Base from '../layouts/Base.astro';
+import Base from '../src/layouts/Base.astro';
 
 const datos = {
   nombre: 'Prueba JSON-LD',
   texto: '</script><script>alert(1)</script>',
 };
+
+const imagen = process.env.SITIO_PRUEBA_IMAGEN || 'https://ejemplo.com/imagen-redes.png';
 ---
 
 <Base
   titulo="Prueba JSON-LD"
   descripcion="Página de prueba para verificar el escape del JSON-LD."
-  imagen="https://ejemplo.com/imagen-redes.png"
+  imagen={imagen}
   jsonLd={datos}
   noindex
 >

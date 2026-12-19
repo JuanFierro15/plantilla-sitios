@@ -20,5 +20,10 @@ export default defineConfig({
     url: 'http://localhost:4321',
     reuseExistingServer: false,
     timeout: 120_000,
+    env: {
+      SITIO_URL: 'https://ejemplo.com',
+      SITIO_DEMO: '',
+      SITIO_PRUEBAS: '1',
+    },
   },
 });
