@@ -3,6 +3,7 @@ node_modules/
 dist/
 dist-pruebas/
 dist-demo/
+dist-seo-*/
 .astro/
 test-results/
 playwright-report/

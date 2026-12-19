@@ -1,9 +1,18 @@
 import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
+import { fileURLToPath } from 'node:url';
+import { configuracionSeo } from './src/lib/configuracion-seo.ts';
+import {
+  esPaginaRevisable,
+  formatearProblema,
+  leerPaginasHtml,
+  revisarSeo,
+} from './src/lib/revision-seo.ts';
 
 const SITIO_POR_DEFECTO = 'https://ejemplo.com';
 const esDemo = process.env.SITIO_DEMO === '1';
 const esPruebas = process.env.SITIO_PRUEBAS === '1';
+const esPruebaSeo = esPruebas && process.env.SITIO_PRUEBA_SEO === '1';
 const esBuild = process.argv.includes('build');
 
 function resolverSitioUrl(valor) {
@@ -57,10 +66,7 @@ export default defineConfig({
   outDir: incluirPruebas ? 'dist-pruebas' : 'dist',
   integrations: [
     sitemap({
-      filter: (page) => {
-        const { pathname } = new URL(page);
-        return !/^\/(?:404|prueba-jsonld)\/?$/.test(pathname);
-      },
+      filter: (page) => esPaginaRevisable(page, null, esDemo),
     }),
     {
       name: 'ruta-prueba-jsonld',
@@ -72,7 +78,32 @@ export default defineConfig({
               entrypoint: './pruebas/prueba-jsonld.astro',
               prerender: true,
             });
+            if (esPruebaSeo) {
+              injectRoute({
+                pattern: '/prueba-seo',
+                entrypoint: './pruebas/prueba-seo.astro',
+                prerender: true,
+              });
+            }
           }
+        },
+      },
+    },
+    {
+      name: 'revision-seo',
+      hooks: {
+        'astro:build:done': ({ dir, pages }) => {
+          const paginas = leerPaginasHtml(fileURLToPath(dir), pages);
+          const resultado = revisarSeo(paginas, { configuracion: configuracionSeo, esDemo });
+          if (resultado.problemas.length > 0) {
+            for (const problema of resultado.problemas) {
+              console.error(formatearProblema(problema));
+            }
+            throw new Error(
+              `Revisión SEO: ${resultado.problemas.length} problema(s) en ${resultado.revisadas} página(s). Corrige los problemas antes de publicar. El servicio y la ciudad se configuran en src/lib/configuracion-seo.ts.`,
+            );
+          }
+          console.log(`Revisión SEO: ${resultado.revisadas} páginas sin problemas`);
         },
       },
     },
