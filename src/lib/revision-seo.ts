@@ -164,18 +164,25 @@ function juntarEspacios(texto: string): string {
   return texto.replace(/\s+/g, ' ').trim();
 }
 
+const ETIQUETAS_EN_LINEA =
+  'a|abbr|b|bdi|bdo|cite|code|data|del|dfn|em|i|ins|kbd|mark|q|s|samp|small|span|strong|sub|sup|time|u|var';
+
+const REGEX_ETIQUETA_EN_LINEA = new RegExp(
+  `</?(?:${ETIQUETAS_EN_LINEA})(?=[\\s/>])(?:"[^"]*"|'[^']*'|[^'">])*>`,
+  'gi',
+);
+
 function quitarNoContenido(html: string): string {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(
-      /<(script|style|template|svg)\b(?:"[^"]*"|'[^']*'|[^'">])*>[\s\S]*?<\/\1\s*>/gi,
-      '',
-    );
+  return html.replace(
+    /<!--[\s\S]*?-->|<(script|style|template|svg)\b(?:"[^"]*"|'[^']*'|[^'">])*>[\s\S]*?<\/\1\s*>/gi,
+    ' ',
+  );
 }
 
 function textoDeElemento(contenido: string): string {
+  const sinEnLinea = contenido.replace(REGEX_ETIQUETA_EN_LINEA, '');
   return juntarEspacios(
-    decodificarEntidades(contenido.replace(/<(?:"[^"]*"|'[^']*'|[^'">])*>/g, ' ')),
+    decodificarEntidades(sinEnLinea.replace(/<(?:"[^"]*"|'[^']*'|[^'">])*>/g, ' ')),
   );
 }
 

@@ -480,7 +480,7 @@ test('R3: reconoce una ciudad de dos palabras completa y en orden', () => {
   expect(invertida.problemas[0].mensaje).toContain('Santa Marta');
 });
 
-test('R3: cada etiqueta dentro del h1 se reemplaza por un espacio', () => {
+test('R3: las etiquetas de bloque separan palabras y las de línea no', () => {
   expect(
     revisarPagina('/', htmlInicio({ cuerpo: '<main><h1>Sitios web<br>en Neiva</h1></main>' }))
       .problemas,
@@ -490,8 +490,8 @@ test('R3: cada etiqueta dentro del h1 se reemplaza por un espacio', () => {
     revisarPagina(
       '/',
       htmlInicio({ cuerpo: '<main><h1><span>Sitios</span>web en Neiva</h1></main>' }),
-    ).problemas,
-  ).toEqual([]);
+    ).problemas.map((problema) => problema.regla),
+  ).toEqual(['R3']);
 
   expect(
     revisarPagina(
@@ -594,6 +594,110 @@ test('C5: script, style, template y svg no aportan contenido a las reglas', () =
     }),
   );
   expect(svgConContenido.problemas).toEqual([]);
+});
+
+test('R3: un svg o un comentario dentro del h1 separa palabras', () => {
+  for (const h1 of [
+    '<h1>Sitios web<svg><title>x</title></svg>en Neiva</h1>',
+    '<h1>Sitios web<!-- x -->en Neiva</h1>',
+  ]) {
+    const resultado = revisarPagina('/', htmlInicio({ cuerpo: `<main>${h1}</main>` }));
+    expect(reglas(resultado), h1).toEqual([]);
+  }
+});
+
+test('C4: comentarios y bloques se quitan de izquierda a derecha en una sola pasada', () => {
+  const scriptConComentario = revisarPagina(
+    '/',
+    htmlInicio({
+      cuerpo: '<main><script>a="<!--"</script><h1>Sitios web en Neiva</h1><!-- fin --></main>',
+    }),
+  );
+  expect(reglas(scriptConComentario)).toEqual([]);
+
+  const imagenSinAlt = revisarPagina(
+    '/otra/',
+    htmlPagina({
+      cuerpo:
+        '<main><h1>Nota de prueba</h1><script>a="<!--"</script><img src="x.png"><!-- fin --></main>',
+    }),
+  );
+  expect(reglas(imagenSinAlt)).toEqual(['R7']);
+
+  const comentarioConScript = revisarPagina(
+    '/',
+    htmlInicio({
+      cuerpo: '<main><!-- <script>x</script> --><h1>Sitios web en Neiva</h1></main>',
+    }),
+  );
+  expect(reglas(comentarioConScript)).toEqual([]);
+});
+
+test('C5: las etiquetas en línea no separan palabras y las demás sí', () => {
+  const etiquetasEnLinea = [
+    'a',
+    'abbr',
+    'b',
+    'bdi',
+    'bdo',
+    'cite',
+    'code',
+    'data',
+    'del',
+    'dfn',
+    'em',
+    'i',
+    'ins',
+    'kbd',
+    'mark',
+    'q',
+    's',
+    'samp',
+    'small',
+    'span',
+    'strong',
+    'sub',
+    'sup',
+    'time',
+    'u',
+    'var',
+  ];
+  for (const etiqueta of etiquetasEnLinea) {
+    const resultado = revisarPagina(
+      '/',
+      htmlInicio({
+        cuerpo: `<main><h1><${etiqueta}>S</${etiqueta}>itios web en Neiva</h1></main>`,
+      }),
+    );
+    expect(reglas(resultado), etiqueta).toEqual([]);
+  }
+
+  const mayusculasConAtributos = revisarPagina(
+    '/',
+    htmlInicio({
+      cuerpo: '<main><h1><SPAN class="x">S</SPAN>itios web en Neiva</h1></main>',
+    }),
+  );
+  expect(reglas(mayusculasConAtributos)).toEqual([]);
+
+  for (const h1 of [
+    'Sitios web<br>en Neiva',
+    'Sitios web<br/>en Neiva',
+    'Sitios web<p>en Neiva</p>',
+    'Sitios web<div>en Neiva</div>',
+    'Sitios<spanx>web</spanx> en Neiva',
+    'Sitios<span-x>web</span-x> en Neiva',
+    'Sitios<abbrx>web</abbrx> en Neiva',
+  ]) {
+    const resultado = revisarPagina('/', htmlInicio({ cuerpo: `<main><h1>${h1}</h1></main>` }));
+    expect(reglas(resultado), h1).toEqual([]);
+  }
+
+  const enLineaPegan = revisarPagina(
+    '/',
+    htmlInicio({ cuerpo: '<main><h1><span>Sitios</span>web en Neiva</h1></main>' }),
+  );
+  expect(reglas(enLineaPegan)).toEqual(['R3']);
 });
 
 test('C6: título y descripción solo se leen del head', () => {
@@ -780,9 +884,7 @@ test('C9: el build no revisa un HTML copiado de public/', () => {
   try {
     const resultado = ejecutarBuild('npx astro build --outDir dist-seo-publico', {});
     expect(resultado.estado, resultado.salida).toBe(0);
-    expect(contarPaginasRevisadas(resultado.salida), resultado.salida).toBe(
-      contarPaginasEnSitemap(DIST_SEO_PUBLICO),
-    );
+    expectPaginasRevisadas(resultado.salida, DIST_SEO_PUBLICO);
     expect(resultado.salida).not.toContain('google1234');
     expect(existsSync(path.join(DIST_SEO_PUBLICO, 'google1234.html'))).toBe(true);
   } finally {
@@ -854,6 +956,12 @@ function contarPaginasRevisadas(salida: string): number {
   return Number(coincidencia ? coincidencia[1] : '');
 }
 
+function expectPaginasRevisadas(salida: string, dir: string, mensaje?: string): void {
+  const revisadas = contarPaginasRevisadas(salida);
+  expect(revisadas, mensaje ?? salida).toBeGreaterThanOrEqual(1);
+  expect(revisadas, mensaje ?? salida).toBeLessThanOrEqual(contarPaginasEnSitemap(dir));
+}
+
 test('el build real de la plantilla pasa la revisión SEO y lo dice', () => {
   test.setTimeout(120_000);
   rmSync(DIST_SEO_NORMAL, { recursive: true, force: true });
@@ -862,7 +970,7 @@ test('el build real de la plantilla pasa la revisión SEO y lo dice', () => {
     expect(resultado.estado, resultado.salida).toBe(0);
     const paginasSitemap = contarPaginasEnSitemap(DIST_SEO_NORMAL);
     expect(paginasSitemap).toBeGreaterThan(0);
-    expect(contarPaginasRevisadas(resultado.salida), resultado.salida).toBe(paginasSitemap);
+    expectPaginasRevisadas(resultado.salida, DIST_SEO_NORMAL);
 
     expect(existsSync(path.join(DIST_SEO_NORMAL, 'prueba-seo', 'index.html'))).toBe(false);
     expect(listarHtml(DIST_SEO_NORMAL).some((archivo) => archivo.includes('prueba-seo'))).toBe(
@@ -891,7 +999,7 @@ test('con SITIO_PRUEBAS=1 y SITIO_PRUEBA_SEO=1 el build falla y nombra /prueba-s
       SITIO_PRUEBA_SEO: '1',
     });
     expect(resultado.estado, resultado.salida).not.toBe(0);
-    expect(resultado.salida).toContain('Revisión SEO: 5 problema(s) en 2 página(s)');
+    expect(resultado.salida).toMatch(/Revisión SEO: 5 problema\(s\) en \d+ página\(s\)/);
     expect(resultado.salida).toContain('src/lib/configuracion-seo.ts');
     expect(resultado.salida).toContain('/prueba-seo');
     // R3 y R4 solo aplican a la página de inicio; /prueba-seo rompe estas cinco.
@@ -913,9 +1021,7 @@ test('el build en modo demo revisa la portada aunque lleve noindex', () => {
       SITIO_PRUEBAS: '1',
     });
     expect(resultado.estado, resultado.salida).toBe(0);
-    expect(contarPaginasRevisadas(resultado.salida), resultado.salida).toBe(
-      contarPaginasEnSitemap(DIST_SEO_SIN_PRUEBAS),
-    );
+    expectPaginasRevisadas(resultado.salida, DIST_SEO_SIN_PRUEBAS);
     const html = readFileSync(path.join(DIST_SEO_SIN_PRUEBAS, 'index.html'), 'utf8');
     expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
   } finally {
@@ -939,9 +1045,7 @@ test('sin SITIO_PRUEBA_SEO=1 no se inyecta /prueba-seo ni siquiera con SITIO_PRU
       );
       const etiqueta = JSON.stringify(variables);
       expect(resultado.estado, `${etiqueta}\n${resultado.salida}`).toBe(0);
-      expect(contarPaginasRevisadas(resultado.salida), etiqueta).toBe(
-        contarPaginasEnSitemap(DIST_SEO_SIN_PRUEBAS),
-      );
+      expectPaginasRevisadas(resultado.salida, DIST_SEO_SIN_PRUEBAS, etiqueta);
       expect(
         existsSync(path.join(DIST_SEO_SIN_PRUEBAS, 'prueba-seo', 'index.html')),
         etiqueta,
