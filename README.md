@@ -44,7 +44,7 @@ En Cloudflare Pages las variables de entorno se definen aparte para *Production*
 
 No definas `SITIO_PRUEBAS` en Cloudflare Pages: es solo para la suite de pruebas y nunca debe estar en producción.
 
-La demo se publica sin indexación en buscadores gracias al modo demo. Los encabezados de seguridad los toma Cloudflare Pages desde `public/_headers`, que se copia a `dist/_headers`.
+La demo se publica sin indexación en buscadores gracias al modo demo. El `noindex` solo cubre las páginas HTML (no los PDF ni las imágenes de `public/`). Los encabezados de seguridad los toma Cloudflare Pages desde `public/_headers`, que se copia a `dist/_headers`.
 
 ## Permitir un mapa o un video embebido
 
@@ -53,6 +53,8 @@ La política `Content-Security-Policy` no permite iframes de terceros por defect
 1. Agrega el dominio del proveedor a la directiva `frame-src` en `public/_headers` (por ejemplo, `frame-src https://www.google.com https://www.youtube.com;`).
 2. Agrega el mismo cambio con los mismos valores en `public/.htaccess`, dentro del `Header always set Content-Security-Policy`.
 3. Actualiza el valor esperado de `Content-Security-Policy` en la prueba 11 de `tests/plantilla.spec.ts` para que la prueba de encabezados siga reflejando el valor real.
+
+La directiva `form-action 'self'` bloquea los formularios que envían a otro dominio. Para permitirlo, agrega el dominio del proveedor a `form-action` en `public/_headers` y `public/.htaccess` y actualiza la prueba 11, igual que con `frame-src`.
 
 ## Publicar el sitio final en Apache o LiteSpeed
 
@@ -70,3 +72,5 @@ npm run preview  # sirve dist/ localmente
 npm run check    # revisa tipos y errores de Astro
 npm test         # ejecuta las pruebas de Playwright
 ```
+
+`npm test` compila en `dist-pruebas/`, que está en `.gitignore` y nunca se sube al hosting.

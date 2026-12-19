@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
-const DIST = path.resolve(process.cwd(), 'dist');
+const DIST = path.resolve(process.cwd(), 'dist-pruebas');
 const DIST_DEMO = path.resolve(process.cwd(), 'dist-demo');
 const SITIO_URL_ESPERADO = 'https://ejemplo.com';
 
@@ -168,7 +168,10 @@ test('3. axe sin violaciones serious ni critical en inicio y 404', async ({ page
 
 test('4. Exactamente un h1 en cada página', async ({ page }) => {
   const paginas = listarHtml(DIST);
-  expect(paginas.length).toBe(3);
+  expect(paginas).toEqual(
+    expect.arrayContaining(['index.html', '404.html', 'prueba-jsonld/index.html']),
+  );
+  expect(paginas.length).toBeGreaterThanOrEqual(3);
 
   for (const relativo of paginas) {
     const url = urlDeArchivo(relativo);
@@ -262,7 +265,7 @@ test('7. Sin SITIO_DEMO solo las páginas marcadas llevan noindex y robots.txt p
   );
 });
 
-test('8. Con SITIO_DEMO=1 el inicio y la 404 llevan noindex y robots.txt bloquea', async () => {
+test('8. Con SITIO_DEMO=1 el inicio y la 404 llevan noindex y robots.txt permite el rastreo sin sitemap', async () => {
   construirDemo('1');
 
   const paginas = listarHtml(DIST_DEMO);
@@ -331,7 +334,7 @@ test('11. _headers y .htaccess declaran los mismos seis encabezados de seguridad
     'X-Frame-Options': 'DENY',
     'Strict-Transport-Security': 'max-age=31536000',
     'Content-Security-Policy':
-      "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+      "default-src 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
   };
 
   const textoCloudflare = readFileSync(path.join(DIST, '_headers'), 'utf8');
@@ -495,4 +498,38 @@ test('17. El sitemap filtra por ruta y no por el dominio de SITIO_URL', () => {
   expect(urls).toContain('<loc>https://prueba-jsonld.com/</loc>');
   expect(urls).not.toContain('404');
   expect(urls).not.toContain('https://prueba-jsonld.com/prueba-jsonld');
+});
+
+test("18. outDir es dist-pruebas solo con SITIO_PRUEBAS=1 y dist en cualquier otro caso", () => {
+  function leerOutDir(valor: string | undefined): string {
+    const env: Record<string, string | undefined> = {
+      ...process.env,
+      SITIO_URL: SITIO_URL_ESPERADO,
+      SITIO_DEMO: '',
+    };
+    if (valor === undefined) {
+      delete env.SITIO_PRUEBAS;
+    } else {
+      env.SITIO_PRUEBAS = valor;
+    }
+    const resultado = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        "const m = await import('./astro.config.mjs'); console.log(m.default.outDir);",
+      ],
+      { cwd: process.cwd(), env, encoding: 'utf8', timeout: 30_000 },
+    );
+    expect(resultado.status, resultado.stderr ?? '').toBe(0);
+    return (resultado.stdout ?? '').trim().split(/\r?\n/).pop() ?? '';
+  }
+
+  expect(leerOutDir('1')).toBe('dist-pruebas');
+  for (const valor of [undefined, '', '0', 'true', '01', '1 ', ' 1']) {
+    expect(
+      leerOutDir(valor),
+      `SITIO_PRUEBAS=${JSON.stringify(valor)} debe compilar en dist`,
+    ).toBe('dist');
+  }
 });

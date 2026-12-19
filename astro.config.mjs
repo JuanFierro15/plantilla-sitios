@@ -44,6 +44,7 @@ const incluirPruebas = process.env.SITIO_PRUEBAS === '1';
 export default defineConfig({
   site: sitioUrl,
   output: 'static',
+  outDir: incluirPruebas ? 'dist-pruebas' : 'dist',
   integrations: [
     sitemap({
       filter: (page) => {

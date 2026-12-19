@@ -1,6 +1,7 @@
 planificacion/
 node_modules/
 dist/
+dist-pruebas/
 dist-demo/
 .astro/
 test-results/
