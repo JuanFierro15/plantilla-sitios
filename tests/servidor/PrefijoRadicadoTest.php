@@ -8,6 +8,7 @@ use Closure;
 use Pharos\Formulario\ComandoTitular;
 use Pharos\Formulario\ControladorSolicitud;
 use Pharos\Formulario\NotificadorNulo;
+use Pharos\Formulario\RegistroSolicitudes;
 use Pharos\Formulario\Respuesta;
 use Pharos\Formulario\Titular;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -261,6 +262,19 @@ final class PrefijoRadicadoTest extends TestCase
                 $this->assertSame('prefijo_radicado', $excepcion->getMessage(), $prefijo);
             }
         }
+    }
+
+    public function testRegistroConPrefijoInvalidoNoSeConstruye(): void
+    {
+        foreach (['', 'S', 'sw', 'SWXYZ', 'S1', 'SW-'] as $prefijo) {
+            try {
+                new RegistroSolicitudes(Soporte::pdoSitio(), $prefijo);
+                $this->fail("Se construyó con el prefijo '{$prefijo}'");
+            } catch (\InvalidArgumentException $excepcion) {
+                $this->assertSame('prefijo_radicado', $excepcion->getMessage(), $prefijo);
+            }
+        }
+        $this->assertSame(0, Soporte::contar('consecutivos'));
     }
 
     public function testComandoRechazaRadicadoConGuionInicial(): void

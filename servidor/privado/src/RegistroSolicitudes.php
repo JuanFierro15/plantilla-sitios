@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pharos\Formulario;
 
 use DateTimeImmutable;
+use InvalidArgumentException;
 use PDO;
 
 final class RegistroSolicitudes
@@ -13,6 +14,9 @@ final class RegistroSolicitudes
         private readonly PDO $pdo,
         private readonly string $prefijo,
     ) {
+        if (!PrefijoRadicado::esValido($prefijo)) {
+            throw new InvalidArgumentException('prefijo_radicado');
+        }
     }
 
     public function siguienteRadicado(DateTimeImmutable $fechaBogota): string
