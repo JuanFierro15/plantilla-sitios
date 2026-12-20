@@ -1,0 +1,61 @@
+---
+import PaginaLegal, { type EnlaceVersion } from '../../../../components/legal/PaginaLegal.astro';
+import { cargarVersionesLegales } from '../../../../components/legal/coleccion.ts';
+import {
+  DOCUMENTOS_CON_PAGINA,
+  fechaLegalDelBuild,
+  resaltarMarcas,
+  versionesPublicadas,
+  type DocumentoLegal,
+} from '../../../../lib/legal.ts';
+
+interface Props {
+  documento: DocumentoLegal;
+  tituloDocumento: string;
+  version: number;
+  vigencia: string;
+  html: string;
+  esVigente: boolean;
+  versionesAnteriores: EnlaceVersion[];
+  noindex: boolean;
+}
+
+export async function getStaticPaths() {
+  const grupos = await cargarVersionesLegales();
+  const fecha = fechaLegalDelBuild();
+  return DOCUMENTOS_CON_PAGINA.flatMap((documento) => {
+    const versiones = grupos.get(documento) ?? [];
+    const publicadas = versionesPublicadas(documento, versiones, fecha);
+    const vigente = publicadas[publicadas.length - 1];
+    return publicadas
+      .map((entrada) => {
+        const esVigente = entrada.version === vigente.version;
+        const anteriores: EnlaceVersion[] = esVigente
+          ? publicadas.slice(0, -1).reverse().map((version) => ({
+              version: version.version,
+              vigencia: version.vigencia,
+              href: `/legal/${documento}/${version.vigencia}/`,
+            }))
+          : [];
+        const props: Props = {
+          documento,
+          tituloDocumento: entrada.titulo,
+          version: entrada.version,
+          vigencia: entrada.vigencia,
+          html: resaltarMarcas(entrada.html),
+          esVigente,
+          versionesAnteriores: anteriores,
+          noindex: true,
+        };
+        return {
+          params: { documento, vigencia: entrada.vigencia },
+          props,
+        };
+      });
+  });
+}
+
+const props = Astro.props as Props;
+---
+
+<PaginaLegal {...props} />

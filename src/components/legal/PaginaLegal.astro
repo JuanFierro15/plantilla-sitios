@@ -1,0 +1,123 @@
+---
+import { Image } from 'astro:assets';
+import Base from '../../layouts/Base.astro';
+import Pie from '../base/Pie.astro';
+import marca from '../../assets/marca/pharos-marca.png';
+import { descripcionLegal, formatearFechaLarga, type DocumentoLegal } from '../../lib/legal.ts';
+import '../../styles/botones.css';
+import '../../styles/legal.css';
+
+export interface EnlaceVersion {
+  version: number;
+  vigencia: string;
+  href: string;
+}
+
+interface Props {
+  documento: DocumentoLegal;
+  tituloDocumento: string;
+  version: number;
+  vigencia: string;
+  html: string;
+  esVigente: boolean;
+  versionesAnteriores: EnlaceVersion[];
+  noindex: boolean;
+}
+
+const {
+  documento,
+  tituloDocumento,
+  version,
+  vigencia,
+  html,
+  esVigente,
+  versionesAnteriores,
+  noindex,
+} = Astro.props;
+
+const descripcion = descripcionLegal(documento);
+const fechaLarga = formatearFechaLarga(vigencia);
+---
+
+<Base
+  titulo={`${tituloDocumento} | Pharos Dev`}
+  descripcion={descripcion}
+  noindex={noindex}
+>
+  <div class="legal-pagina">
+    <header class="legal-barra">
+      <a class="legal-barra__marca" href="/" aria-label="Pharos Dev, inicio">
+        <Image
+          src={marca}
+          alt=""
+          width={44}
+          densities={[1, 2]}
+          loading="eager"
+          class="legal-barra__emblema"
+        />
+        <span class="legal-barra__nombre" aria-hidden="true">Pharos <span>Dev</span></span>
+      </a>
+      <a class="legal-barra__volver" href="/">Volver al inicio</a>
+    </header>
+
+    <main id="contenido" class="legal-contenido">
+      <article class="legal-articulo">
+        <div class="legal-cabeza">
+          <h1>{tituloDocumento}</h1>
+          <p class="legal-version">Versión {version} · Vigente desde el {fechaLarga}</p>
+
+          {
+            !esVigente && (
+              <div class="legal-aviso">
+                <p class="legal-aviso__texto">Esta versión ya no está vigente.</p>
+                <a href={`/legal/${documento}/`}>Ver la versión vigente</a>
+              </div>
+            )
+          }
+
+          {
+            esVigente && versionesAnteriores.length > 0 && (
+              <section class="legal-versiones" aria-labelledby="titulo-versiones-anteriores">
+                <h2 id="titulo-versiones-anteriores">Versiones anteriores</h2>
+                <ul>
+                  {versionesAnteriores.map((anterior) => (
+                    <li>
+                      <a href={anterior.href}>
+                        Versión {anterior.version} · Vigente desde el {formatearFechaLarga(anterior.vigencia)}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )
+          }
+
+          <div class="legal-acciones">
+            <button type="button" class="boton boton--filete" data-accion="imprimir">
+              Imprimir
+            </button>
+            <a
+              class="boton boton--filete"
+              href={`/legal/${documento}/v${version}.md`}
+              download
+            >
+              Descargar
+            </a>
+          </div>
+        </div>
+
+        <div class="legal-lectura" set:html={html} />
+      </article>
+    </main>
+
+    <Pie />
+  </div>
+
+  <script>
+    for (const boton of document.querySelectorAll<HTMLButtonElement>('[data-accion="imprimir"]')) {
+      boton.addEventListener('click', () => {
+        window.print();
+      });
+    }
+  </script>
+</Base>

@@ -9,9 +9,11 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
+    "build:final": "node scripts/build-final.mjs",
     "preview": "astro preview",
     "check": "astro check",
     "test": "playwright test",
+    "vigentes": "node scripts/vigentes.mjs",
     "test:servidor": "node scripts/probar-servidor.mjs"
   },
   "dependencies": {

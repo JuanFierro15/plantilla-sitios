@@ -3,6 +3,11 @@ import sitemap from '@astrojs/sitemap';
 import { fileURLToPath } from 'node:url';
 import { configuracionSeo } from './src/lib/configuracion-seo.ts';
 import {
+  esProblemaTituloLegalPermitido,
+  fechaLegalDelBuild,
+  problemasFrenoFinal,
+} from './src/lib/legal.ts';
+import {
   esPaginaRevisable,
   formatearProblema,
   leerPaginasHtml,
@@ -14,6 +19,39 @@ const esDemo = process.env.SITIO_DEMO === '1';
 const esPruebas = process.env.SITIO_PRUEBAS === '1';
 const esPruebaSeo = esPruebas && process.env.SITIO_PRUEBA_SEO === '1';
 const esBuild = process.argv.includes('build');
+const esFinal = process.env.SITIO_FINAL === '1';
+
+function validarFrenoFinal() {
+  if (esDemo || esPruebas) {
+    throw new Error(
+      'El build final no puede ser demo ni de pruebas: quita SITIO_DEMO=1 y SITIO_PRUEBAS=1 antes de compilar con SITIO_FINAL=1.',
+    );
+  }
+  const problemas = problemasFrenoFinal(undefined, fechaLegalDelBuild());
+  if (problemas.length > 0) {
+    throw new Error(
+      `El build final se detuvo: las versiones de los documentos legales que se van a publicar no están listas.\n${problemas.join('\n')}`,
+    );
+  }
+}
+
+if (esBuild && esFinal) {
+  validarFrenoFinal();
+}
+
+export function esRutaLegalFechada(valor) {
+  let pathname = String(valor);
+  if (/^https?:\/\//i.test(pathname)) {
+    try {
+      pathname = new URL(pathname).pathname;
+    } catch {
+      pathname = String(valor);
+    }
+  }
+  return /^\/legal\/(?:terminos|datos-personales|cookies|reembolso)\/\d{4}-\d{2}-\d{2}\/?$/.test(
+    pathname,
+  );
+}
 
 function resolverSitioUrl(valor) {
   if (valor === undefined || valor === '') {
@@ -64,9 +102,12 @@ export default defineConfig({
   site: sitioUrl,
   output: 'static',
   outDir: incluirPruebas ? 'dist-pruebas' : 'dist',
+  // Nada en línea: la CSP de _headers solo permite scripts del propio sitio.
+  vite: { build: { assetsInlineLimit: 0 } },
   integrations: [
     sitemap({
-      filter: (page) => esPaginaRevisable(page, null, esDemo),
+      filter: (page) =>
+        esPaginaRevisable(page, null, esDemo) && !esRutaLegalFechada(page),
     }),
     {
       name: 'ruta-prueba-jsonld',
@@ -90,17 +131,30 @@ export default defineConfig({
       },
     },
     {
+      name: 'freno-build-final',
+      hooks: {
+        'astro:build:start': () => {
+          if (esFinal) {
+            validarFrenoFinal();
+          }
+        },
+      },
+    },
+    {
       name: 'revision-seo',
       hooks: {
         'astro:build:done': ({ dir, pages }) => {
           const paginas = leerPaginasHtml(fileURLToPath(dir), pages);
           const resultado = revisarSeo(paginas, { configuracion: configuracionSeo, esDemo });
-          if (resultado.problemas.length > 0) {
-            for (const problema of resultado.problemas) {
+          const problemas = resultado.problemas.filter(
+            (problema) => !esProblemaTituloLegalPermitido(problema),
+          );
+          if (problemas.length > 0) {
+            for (const problema of problemas) {
               console.error(formatearProblema(problema));
             }
             throw new Error(
-              `Revisión SEO: ${resultado.problemas.length} problema(s) en ${resultado.revisadas} página(s). Corrige los problemas antes de publicar. El servicio y la ciudad se configuran en src/lib/configuracion-seo.ts.`,
+              `Revisión SEO: ${problemas.length} problema(s) en ${resultado.revisadas} página(s). Corrige los problemas antes de publicar. El servicio y la ciudad se configuran en src/lib/configuracion-seo.ts.`,
             );
           }
           console.log(`Revisión SEO: ${resultado.revisadas} páginas sin problemas`);
