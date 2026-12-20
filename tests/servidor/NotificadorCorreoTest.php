@@ -37,6 +37,8 @@ final class NotificadorCorreoTest extends TestCase
         ?string $telefono = '3107740572',
         ?string $mensaje = 'Quiero una página para mi tienda.',
     ): SolicitudGuardada {
+        $etiquetaServicio = Soporte::vigentes()['servicios'][$servicio] ?? null;
+
         return new SolicitudGuardada(
             $radicado,
             new DateTimeImmutable('2026-12-19 13:30:00', new DateTimeZone('UTC')),
@@ -45,6 +47,7 @@ final class NotificadorCorreoTest extends TestCase
             'Ana Pérez',
             $telefono,
             $mensaje,
+            $etiquetaServicio,
         );
     }
 

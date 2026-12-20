@@ -16,6 +16,7 @@ final class SolicitudGuardada
         public readonly ?string $nombre,
         public readonly ?string $telefono,
         public readonly ?string $mensaje,
+        public readonly ?string $etiquetaServicio = null,
     ) {
     }
 }

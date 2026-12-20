@@ -38,7 +38,10 @@ final class ProcesadorSolicitud
             $this->vigentes,
             array_values((array) $config['origenes']),
         );
-        $this->registro = new RegistroSolicitudes($this->pdo);
+        $this->registro = new RegistroSolicitudes(
+            $this->pdo,
+            (string) $config['prefijo_radicado'],
+        );
     }
 
     /**
@@ -123,6 +126,7 @@ final class ProcesadorSolicitud
         }
 
         $fechaRespuesta = $fechaBogota->format('Y-m-d\TH:i:sP');
+        $etiquetaServicio = $this->vigentes['servicios'][$limpio['servicio']] ?? null;
         $guardada = new SolicitudGuardada(
             $radicado,
             $fechaBogota,
@@ -131,6 +135,7 @@ final class ProcesadorSolicitud
             $limpio['nombre'],
             $limpio['telefono'],
             $limpio['mensaje'],
+            $etiquetaServicio,
         );
         try {
             $this->notificador->notificar($guardada);

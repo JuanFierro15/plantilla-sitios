@@ -8,6 +8,7 @@ return [
     ],
     'limite_por_hora' => 5,
     'sal_ip' => 'sal-de-pruebas-pharos-1234567890',
+    'prefijo_radicado' => 'PH',
     'vigentes' => __DIR__ . '/vigentes.json',
     'base_datos' => [
         'host' => 'db',

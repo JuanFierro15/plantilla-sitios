@@ -9,8 +9,10 @@ use PDO;
 
 final class RegistroSolicitudes
 {
-    public function __construct(private readonly PDO $pdo)
-    {
+    public function __construct(
+        private readonly PDO $pdo,
+        private readonly string $prefijo,
+    ) {
     }
 
     public function siguienteRadicado(DateTimeImmutable $fechaBogota): string
@@ -27,7 +29,7 @@ final class RegistroSolicitudes
         $consulta->execute();
         $ultimo = (int) $consulta->fetchColumn();
 
-        return sprintf('PH-%s-%04d', $fechaBogota->format('Ymd'), $ultimo);
+        return sprintf('%s-%s-%04d', $this->prefijo, $fechaBogota->format('Ymd'), $ultimo);
     }
 
     /**

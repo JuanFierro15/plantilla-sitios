@@ -6,19 +6,7 @@ namespace Pharos\Formulario;
 
 final class ValidadorSolicitud
 {
-    private const SERVICIOS = [
-        'faro',
-        'agora',
-        'hermes',
-        'dedalo',
-        'atenea',
-        'argos',
-        'menu-qr',
-        'seccion-adicional',
-        'asesoria',
-        'pqr',
-        'datos-personales',
-    ];
+    private const SERVICIOS_FIJOS = ['pqr', 'datos-personales'];
 
     private const PERMITIDAS_ARRIBA = [
         'nombre',
@@ -92,7 +80,7 @@ final class ValidadorSolicitud
         if (!is_array($casillas)) {
             $errores['casillas.terminos'] = self::MSG_TERMINOS;
             $errores['casillas.datos'] = self::MSG_DATOS;
-            $errores['casillas.publicidad'] = 'Indica si quieres recibir novedades y promociones por WhatsApp.';
+            $errores['casillas.publicidad'] = 'Indica si quieres recibir novedades y promociones.';
 
             return;
         }
@@ -108,7 +96,7 @@ final class ValidadorSolicitud
             $errores['casillas.datos'] = self::MSG_DATOS;
         }
         if (!array_key_exists('publicidad', $casillas) || !is_bool($casillas['publicidad'])) {
-            $errores['casillas.publicidad'] = 'Indica si quieres recibir novedades y promociones por WhatsApp.';
+            $errores['casillas.publicidad'] = 'Indica si quieres recibir novedades y promociones.';
         } else {
             $limpio['publicidad'] = $casillas['publicidad'];
         }
@@ -251,7 +239,9 @@ final class ValidadorSolicitud
             return;
         }
         $valor = $datos['servicio'];
-        if (!is_string($valor) || !in_array($valor, self::SERVICIOS, true)) {
+        $delCliente = is_string($valor)
+            && array_key_exists($valor, $this->vigentes['servicios']);
+        if (!in_array($valor, self::SERVICIOS_FIJOS, true) && !$delCliente) {
             $errores['servicio'] = 'Elige un servicio válido.';
 
             return;

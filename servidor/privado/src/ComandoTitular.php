@@ -14,8 +14,10 @@ final class ComandoTitular
 
     private const TIPOS_EVENTO = ['revocacion', 'baja-publicidad', 'consulta', 'reclamo'];
 
-    public function __construct(private readonly Titular $titular)
-    {
+    public function __construct(
+        private readonly Titular $titular,
+        private readonly string $prefijoRadicado = '',
+    ) {
     }
 
     /**
@@ -193,7 +195,14 @@ final class ComandoTitular
 
     private function radicadoValido(string $radicado): bool
     {
-        return preg_match('/^PH-[0-9]{8}-[0-9]{4,}$/D', $radicado) === 1;
+        if ($this->prefijoRadicado === '') {
+            return false;
+        }
+
+        return preg_match(
+            '/^' . preg_quote($this->prefijoRadicado, '/') . '-[0-9]{8}-[0-9]{4,}$/D',
+            $radicado,
+        ) === 1;
     }
 
     private function atendioValido(string $atendio): bool

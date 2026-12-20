@@ -146,6 +146,9 @@ final class ControladorSolicitud
         if (!is_string($sal) || strlen($sal) < self::LARGO_MINIMO_SAL || $sal === self::SAL_EJEMPLO) {
             throw new ConfiguracionInvalida('sal_ip');
         }
+        if (!PrefijoRadicado::esValido($this->config['prefijo_radicado'] ?? null)) {
+            throw new ConfiguracionInvalida('prefijo_radicado');
+        }
     }
 
     /**
@@ -184,6 +187,31 @@ final class ControladorSolicitud
             $texto = $vigentes['casillas'][$nombre] ?? null;
             if (!is_string($texto) || $texto === '') {
                 throw new RuntimeException("vigentes.json: casilla {$nombre} incompleta");
+            }
+        }
+        $servicios = $vigentes['servicios'] ?? null;
+        if (!is_array($servicios) || array_is_list($servicios)) {
+            throw new RuntimeException('vigentes.json: servicios incompletos');
+        }
+        foreach ($servicios as $id => $etiqueta) {
+            if (
+                !is_string($id)
+                || strlen($id) > 30
+                || preg_match('/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/D', $id) !== 1
+                || $id === 'pqr'
+                || $id === 'datos-personales'
+            ) {
+                throw new RuntimeException('vigentes.json: servicio con id no válido');
+            }
+            if (
+                !is_string($etiqueta)
+                || $etiqueta === ''
+                || !mb_check_encoding($etiqueta, 'UTF-8')
+                || mb_strlen($etiqueta, 'UTF-8') > 100
+                || preg_match('/[\x00-\x1F\x7F]/', $etiqueta) === 1
+                || preg_match('/^\s|\s$/u', $etiqueta) === 1
+            ) {
+                throw new RuntimeException("vigentes.json: etiqueta del servicio {$id} no válida");
             }
         }
 

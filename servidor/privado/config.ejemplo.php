@@ -15,6 +15,10 @@ return [
     // Cambia la sal por una de 16 caracteres o más: con esta de ejemplo, o
     // con una más corta, el formulario responde error interno.
     'sal_ip' => 'cambia-esta-sal-por-una-cadena-larga-y-aleatoria',
+    // 2 a 4 letras mayúsculas sin tilde; identifica las solicitudes de este
+    // sitio; no se cambia después de publicar, porque los radicados anteriores
+    // dejarían de reconocerse.
+    'prefijo_radicado' => 'SW',
     'vigentes' => __DIR__ . '/vigentes.json',
     'base_datos' => [
         'host' => 'localhost',

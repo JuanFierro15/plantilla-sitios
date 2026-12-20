@@ -10,16 +10,7 @@ use PHPMailer\PHPMailer\PHPMailer;
 
 final class NotificadorCorreo implements Notificador
 {
-    private const ETIQUETAS_SERVICIO = [
-        'faro' => 'Faro',
-        'agora' => 'Ágora',
-        'hermes' => 'Hermes',
-        'dedalo' => 'Dédalo',
-        'atenea' => 'Atenea',
-        'argos' => 'Argos',
-        'menu-qr' => 'Menú digital con QR',
-        'seccion-adicional' => 'Sección adicional',
-        'asesoria' => 'Asesoría',
+    private const ETIQUETAS_SERVICIO_FIJAS = [
         'pqr' => 'Petición, queja o reclamo',
         'datos-personales' => 'Mis datos personales',
     ];
@@ -159,9 +150,18 @@ final class NotificadorCorreo implements Notificador
 
     private function asunto(SolicitudGuardada $solicitud): string
     {
-        $servicio = self::ETIQUETAS_SERVICIO[$solicitud->servicio] ?? $solicitud->servicio;
+        $servicio = $this->etiquetaServicio($solicitud);
 
         return "Solicitud {$solicitud->radicado}: {$servicio}";
+    }
+
+    private function etiquetaServicio(SolicitudGuardada $solicitud): string
+    {
+        if ($solicitud->etiquetaServicio !== null) {
+            return $solicitud->etiquetaServicio;
+        }
+
+        return self::ETIQUETAS_SERVICIO_FIJAS[$solicitud->servicio];
     }
 
     private function cuerpo(SolicitudGuardada $solicitud): string
@@ -170,7 +170,7 @@ final class NotificadorCorreo implements Notificador
             ->setTimezone(new DateTimeZone('America/Bogota'))
             ->format('d/m/Y H:i');
         $tipo = self::ETIQUETAS_TIPO[$solicitud->tipo] ?? $solicitud->tipo;
-        $servicio = self::ETIQUETAS_SERVICIO[$solicitud->servicio] ?? $solicitud->servicio;
+        $servicio = $this->etiquetaServicio($solicitud);
         $lineas = [
             'Radicado: ' . $solicitud->radicado,
             'Fecha: ' . $fecha . ' (hora de Colombia)',
