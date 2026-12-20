@@ -11,7 +11,8 @@
     "build": "astro build",
     "preview": "astro preview",
     "check": "astro check",
-    "test": "playwright test"
+    "test": "playwright test",
+    "test:servidor": "node scripts/probar-servidor.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "3.7.8",

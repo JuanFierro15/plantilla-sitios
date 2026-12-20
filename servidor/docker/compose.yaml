@@ -1,0 +1,51 @@
+name: pharos-pruebas
+
+# --skip-log-bin: en el hosting compartido el registro binario suele estar
+# apagado (o no pide SUPER para crear disparadores); con el log binario apagado
+# el usuario de administracion puede crear los disparadores sin privilegios extra.
+services:
+  db:
+    image: mysql:8.0
+    command: ["--skip-log-bin"]
+    environment:
+      MYSQL_ROOT_PASSWORD: root_pruebas
+    volumes:
+      - ./inicio:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -proot_pruebas --silent"]
+      interval: 2s
+      timeout: 5s
+      retries: 40
+
+  correo:
+    image: axllent/mailpit:v1.21.8
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 2s
+      timeout: 5s
+      retries: 40
+
+  php:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+      correo:
+        condition: service_healthy
+    environment:
+      COMPOSER_ALLOW_SUPERUSER: "1"
+    working_dir: /repo
+    volumes:
+      - ../publico:/home/pharos/public_html/api
+      - ../privado:/home/pharos/pharos-servidor
+      - ../migraciones:/home/pharos/migraciones
+      - ../../:/repo
+      - ../../tests/servidor/config.pruebas.php:/home/pharos/pharos-servidor/config.php:ro
+      - ../../tests/servidor/fixtures/vigentes.json:/home/pharos/pharos-servidor/vigentes.json:ro
+    healthcheck:
+      test: ["CMD", "php", "/usr/local/bin/salud.php"]
+      interval: 2s
+      timeout: 5s
+      retries: 40

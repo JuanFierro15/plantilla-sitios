@@ -1,0 +1,4 @@
+# El servidor corre en Linux (Docker y HostGator): sus archivos van siempre con LF.
+servidor/** text eol=lf
+tests/servidor/** text eol=lf
+scripts/*.mjs text eol=lf

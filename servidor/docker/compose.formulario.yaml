@@ -1,0 +1,12 @@
+services:
+  php:
+    command: ["sh", "-c", "a2enmod headers && exec apache2-foreground"]
+    environment:
+      FORMULARIO_PUERTO: "${FORMULARIO_PUERTO:-8088}"
+    ports:
+      - "127.0.0.1:${FORMULARIO_PUERTO:-8088}:80"
+    volumes:
+      - ../../dist-formulario:/home/pharos/public_html
+      - ../publico:/home/pharos/public_html/api
+      - ../../tests/formulario/config.formulario.php:/home/pharos/pharos-servidor/config.php:ro
+      - ../../tests/formulario/.generado/vigentes.json:/home/pharos/pharos-servidor/vigentes.json:ro

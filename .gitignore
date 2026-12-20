@@ -11,3 +11,8 @@ playwright-report/
 .env
 .env.*
 !.env.example
+servidor/privado/config.php
+servidor/privado/vigentes.json
+servidor/privado/vendor/
+.phpunit.result.cache
+.phpunit.cache/

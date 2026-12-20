@@ -1,0 +1,40 @@
+{
+  "fecha": "2026-12-19",
+  "documentos": {
+    "aviso-privacidad": {
+      "version": 1,
+      "vigencia": "2026-12-19",
+      "borrador": true,
+      "huella": "c37905511d2ebe4fd77d1bbb53ba93271e963b5e36eb0250409195b9c4613266"
+    },
+    "cookies": {
+      "version": 1,
+      "vigencia": "2026-12-19",
+      "borrador": true,
+      "huella": "becf6f72eb3facab1456823c75718948a3129a3c2cbb50b4dc7ccea222bb348f"
+    },
+    "datos-personales": {
+      "version": 1,
+      "vigencia": "2026-12-19",
+      "borrador": true,
+      "huella": "9615f1f649f3db7f2235b83cd5cdb46cc6c7d1e07fd20db2848223ac11f336e7"
+    },
+    "reembolso": {
+      "version": 1,
+      "vigencia": "2026-12-19",
+      "borrador": true,
+      "huella": "1febc415e2dd17189bcbb0d64d967f2e1a6536a959108bd4f169eaa6e84d3ca3"
+    },
+    "terminos": {
+      "version": 1,
+      "vigencia": "2026-12-19",
+      "borrador": true,
+      "huella": "a6e7a044ccb526556a2cf2b31a9c4c339c7b72b82c97a14e47e8092f1920ba3a"
+    }
+  },
+  "casillas": {
+    "terminos": "Leí y acepto los Términos y condiciones",
+    "datos": "Autorizo el tratamiento de mis datos según la Política de tratamiento de datos personales y privacidad",
+    "publicidad": "Quiero recibir novedades y promociones de Pharos Dev por WhatsApp"
+  }
+}
