@@ -6,9 +6,9 @@ declare(strict_types=1);
 // Este archivo de ejemplo no tiene claves reales.
 
 return [
-    // Sin barra final: 'https://pharos.example', no 'https://pharos.example/'.
+    // Sin barra final: 'https://cliente.example', no 'https://cliente.example/'.
     'origenes' => [
-        'https://pharos.example',
+        'https://cliente.example',
     ],
     // Entero de 1 en adelante: envíos por hora desde una misma IP.
     'limite_por_hora' => 5,
@@ -19,28 +19,28 @@ return [
     'base_datos' => [
         'host' => 'localhost',
         'puerto' => 3306,
-        'nombre' => 'pharos',
-        'usuario' => 'pharos_sitio',
+        'nombre' => 'sitio',
+        'usuario' => 'sitio_web',
         'contrasena' => 'cambia-esta-clave-del-usuario-del-sitio',
         'charset' => 'utf8mb4',
     ],
     'base_datos_admin' => [
         'host' => 'localhost',
         'puerto' => 3306,
-        'nombre' => 'pharos',
-        'usuario' => 'pharos_admin',
+        'nombre' => 'sitio',
+        'usuario' => 'sitio_admin',
         'contrasena' => 'cambia-esta-clave-del-usuario-admin',
         'charset' => 'utf8mb4',
     ],
     'correo' => [
-        'host' => 'mail.pharos.example',
+        'host' => 'mail.cliente.example',
         'puerto' => 465,
         'seguridad' => 'smtps',        // 'smtps' (465), 'starttls' (587) o 'ninguna' (solo pruebas)
-        'usuario' => 'avisos@pharos.example',
+        'usuario' => 'avisos@cliente.example',
         'contrasena' => 'cambia-esta-clave',
-        'remitente' => 'avisos@pharos.example',
-        'nombre_remitente' => 'Formulario Pharos Dev',
-        'destinatarios' => ['contacto@pharos.example'],
+        'remitente' => 'avisos@cliente.example',
+        'nombre_remitente' => 'Formulario del sitio',
+        'destinatarios' => ['contacto@cliente.example'],
         'segundos_espera' => 10,
     ],
 ];

@@ -21,7 +21,7 @@ final class Soporte
      */
     public static function config(): array
     {
-        return require '/home/pharos/pharos-servidor/config.php';
+        return require '/home/sitio/servidor-formulario/config.php';
     }
 
     /**
@@ -275,7 +275,7 @@ final class Soporte
     public static function ejecutarTitular(array $argumentos): array
     {
         $proceso = proc_open(
-            array_merge(['php', '/home/pharos/pharos-servidor/titular.php'], $argumentos),
+            array_merge(['php', '/home/sitio/servidor-formulario/titular.php'], $argumentos),
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $tubos,
         );

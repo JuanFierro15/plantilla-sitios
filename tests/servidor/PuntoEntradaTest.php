@@ -13,7 +13,7 @@ use RuntimeException;
  */
 final class PuntoEntradaTest extends TestCase
 {
-    private const AUTOLOAD_REAL = '/home/pharos/pharos-servidor/vendor/autoload.php';
+    private const AUTOLOAD_REAL = '/home/sitio/servidor-formulario/vendor/autoload.php';
     private const LINEA = 'solicitud: error interno en el arranque';
     private const TRAMPA = 'TRAMPA-clave-secreta-de-la-configuracion';
 
@@ -25,12 +25,12 @@ final class PuntoEntradaTest extends TestCase
     {
         Soporte::limpiarBase();
         $this->nombre = 'prueba-' . bin2hex(random_bytes(6));
-        $this->raiz = '/home/pharos/public_html/' . $this->nombre;
+        $this->raiz = '/home/sitio/public_html/' . $this->nombre;
         $this->log = sys_get_temp_dir() . '/' . $this->nombre . '.log';
         mkdir($this->raiz . '/publico/api', 0755, true);
-        mkdir($this->raiz . '/pharos-servidor/vendor', 0755, true);
+        mkdir($this->raiz . '/servidor-formulario/vendor', 0755, true);
         copy(
-            '/home/pharos/public_html/api/solicitud.php',
+            '/home/sitio/public_html/api/solicitud.php',
             $this->raiz . '/publico/api/solicitud.php',
         );
         $this->htaccess();
@@ -51,7 +51,7 @@ final class PuntoEntradaTest extends TestCase
 
     private function privado(string $archivo, string $php): void
     {
-        file_put_contents($this->raiz . '/pharos-servidor/' . $archivo, "<?php\n{$php}\n");
+        file_put_contents($this->raiz . '/servidor-formulario/' . $archivo, "<?php\n{$php}\n");
     }
 
     private function autoloadReal(): void
@@ -144,8 +144,8 @@ final class PuntoEntradaTest extends TestCase
     {
         $this->autoloadReal();
         copy(
-            '/home/pharos/pharos-servidor/arranque.php',
-            $this->raiz . '/pharos-servidor/arranque.php',
+            '/home/sitio/servidor-formulario/arranque.php',
+            $this->raiz . '/servidor-formulario/arranque.php',
         );
         $this->afirmarErrorDeArranque('publico/api/solicitud.php');
     }
@@ -154,7 +154,7 @@ final class PuntoEntradaTest extends TestCase
     {
         $this->htaccess("php_value memory_limit 6M\n");
         $this->autoloadReal();
-        $this->privado('arranque.php', "return require '/home/pharos/pharos-servidor/arranque.php';");
+        $this->privado('arranque.php', "return require '/home/sitio/servidor-formulario/arranque.php';");
 
         // Leer los 7 MB enteros agotaría los 6 MB de memoria.
         $respuesta = $this->pedir(

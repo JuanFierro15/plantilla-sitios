@@ -7,15 +7,15 @@ RUN apt-get update \
 
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 
-RUN mkdir -p /home/pharos/public_html /home/pharos/pharos-servidor
+RUN mkdir -p /home/sitio/public_html /home/sitio/servidor-formulario
 
 COPY salud.php /usr/local/bin/salud.php
-COPY php.ini /usr/local/etc/php/conf.d/zz-pharos.ini
+COPY php.ini /usr/local/etc/php/conf.d/zz-sitio.ini
 
 RUN printf '%s\n' \
     '<VirtualHost *:80>' \
-    '    DocumentRoot /home/pharos/public_html' \
-    '    <Directory /home/pharos/public_html>' \
+    '    DocumentRoot /home/sitio/public_html' \
+    '    <Directory /home/sitio/public_html>' \
     '        AllowOverride All' \
     '        Require all granted' \
     '    </Directory>' \

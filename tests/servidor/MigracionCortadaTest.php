@@ -25,7 +25,7 @@ final class MigracionCortadaTest extends TestCase
         $admin->exec('DROP TRIGGER IF EXISTS consentimientos_antes_update');
         $admin->exec('DROP TRIGGER IF EXISTS consentimientos_antes_delete');
         $this->quitarAnotacion();
-        (new Migrador($admin, '/home/pharos/migraciones'))->aplicar();
+        (new Migrador($admin, '/home/sitio/migraciones'))->aplicar();
     }
 
     private function quitarAnotacion(): void
@@ -54,7 +54,7 @@ final class MigracionCortadaTest extends TestCase
     private function afirmarQueElReintentoLaCompleta(): void
     {
         $admin = Soporte::pdoAdmin();
-        $migrador = new Migrador($admin, '/home/pharos/migraciones');
+        $migrador = new Migrador($admin, '/home/sitio/migraciones');
         $this->assertSame([self::MIGRACION], $migrador->aplicar());
         $this->assertSame([], $migrador->aplicar());
 

@@ -1,4 +1,4 @@
-name: pharos-pruebas
+name: sitio-pruebas
 
 # --skip-log-bin: en el hosting compartido el registro binario suele estar
 # apagado (o no pide SUPER para crear disparadores); con el log binario apagado
@@ -38,12 +38,12 @@ services:
       COMPOSER_ALLOW_SUPERUSER: "1"
     working_dir: /repo
     volumes:
-      - ../publico:/home/pharos/public_html/api
-      - ../privado:/home/pharos/pharos-servidor
-      - ../migraciones:/home/pharos/migraciones
+      - ../publico:/home/sitio/public_html/api
+      - ../privado:/home/sitio/servidor-formulario
+      - ../migraciones:/home/sitio/migraciones
       - ../../:/repo
-      - ../../tests/servidor/config.pruebas.php:/home/pharos/pharos-servidor/config.php:ro
-      - ../../tests/servidor/fixtures/vigentes.json:/home/pharos/pharos-servidor/vigentes.json:ro
+      - ../../tests/servidor/config.pruebas.php:/home/sitio/servidor-formulario/config.php:ro
+      - ../../tests/servidor/fixtures/vigentes.json:/home/sitio/servidor-formulario/vigentes.json:ro
     healthcheck:
       test: ["CMD", "php", "/usr/local/bin/salud.php"]
       interval: 2s

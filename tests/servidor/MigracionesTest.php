@@ -15,7 +15,7 @@ final class MigracionesTest extends TestCase
     private function correrMigrar(): array
     {
         $proceso = proc_open(
-            ['php', '/home/pharos/pharos-servidor/migrar.php'],
+            ['php', '/home/sitio/servidor-formulario/migrar.php'],
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $tubos,
         );

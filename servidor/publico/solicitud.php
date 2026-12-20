@@ -5,7 +5,7 @@ declare(strict_types=1);
 ini_set('display_errors', '0');
 
 try {
-    $privado = dirname(__DIR__, 2) . '/pharos-servidor';
+    $privado = dirname(__DIR__, 2) . '/servidor-formulario';
     // Un require de un archivo que falta es un error fatal que no se puede
     // atrapar: hay que comprobarlo antes.
     foreach (['/vendor/autoload.php', '/arranque.php'] as $archivo) {

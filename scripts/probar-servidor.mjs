@@ -6,7 +6,7 @@ import path from 'node:path';
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const compose = path.join(raiz, 'servidor', 'docker', 'compose.yaml');
-const baseCompose = ['compose', '-p', 'pharos-pruebas', '-f', compose];
+const baseCompose = ['compose', '-p', 'sitio-pruebas', '-f', compose];
 
 let procesoActual = null;
 
@@ -119,7 +119,7 @@ async function ejecutar() {
       'php',
       'composer',
       'install',
-      '--working-dir=/home/pharos/pharos-servidor',
+      '--working-dir=/home/sitio/servidor-formulario',
       '--no-interaction',
       '--no-progress',
     ]);
@@ -130,7 +130,7 @@ async function ejecutar() {
       '-T',
       'php',
       'php',
-      '/home/pharos/pharos-servidor/migrar.php',
+      '/home/sitio/servidor-formulario/migrar.php',
     ]);
     if (migrar !== 0) return fallo(migrar);
 
@@ -147,7 +147,7 @@ async function ejecutar() {
       '-T',
       'php',
       'php',
-      '/home/pharos/pharos-servidor/vendor/bin/phpunit',
+      '/home/sitio/servidor-formulario/vendor/bin/phpunit',
       '--configuration',
       'tests/servidor/phpunit.xml',
       ...objetivos,
