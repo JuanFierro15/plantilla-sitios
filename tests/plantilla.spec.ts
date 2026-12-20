@@ -247,7 +247,7 @@ test('7. Sin SITIO_DEMO solo las páginas marcadas llevan noindex y robots.txt p
 
   for (const relativo of paginas) {
     const html = readFileSync(path.join(DIST, relativo), 'utf8');
-    if (relativo === '404.html' || relativo === 'prueba-jsonld/index.html') {
+    if (relativo === '404.html' || relativo === 'prueba-jsonld/index.html' || /^legal\/(?:terminos|datos-personales|cookies|reembolso)\/\d{4}-\d{2}-\d{2}\/index\.html$/.test(relativo)) {
       expect(html, `${relativo} debe llevar noindex, nofollow`).toContain(
         '<meta name="robots" content="noindex, nofollow">',
       );
@@ -294,7 +294,7 @@ test('9. Con SITIO_DEMO distinto de 1 el sitio se comporta como sin la variable'
         continue;
       }
       const html = readFileSync(path.join(DIST_DEMO, relativo), 'utf8');
-      if (relativo === '404.html') {
+      if (relativo === '404.html' || /^legal\/(?:terminos|datos-personales|cookies|reembolso)\/\d{4}-\d{2}-\d{2}\/index\.html$/.test(relativo)) {
         expect(html, `404.html con SITIO_DEMO=${JSON.stringify(valor)} debe llevar noindex`).toContain(
           '<meta name="robots" content="noindex, nofollow">',
         );

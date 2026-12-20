@@ -975,10 +975,23 @@ function contarPaginasRevisadas(salida: string): number {
   return Number(coincidencia ? coincidencia[1] : '');
 }
 
-function expectPaginasRevisadas(salida: string, dir: string, mensaje?: string): void {
+// Las páginas legales fechadas llevan noindex y no van en el sitemap, pero el
+// modo demo las revisa igual: en ese build se suman al máximo.
+function contarPaginasLegalesFechadas(dir: string): number {
+  return listarHtml(dir).filter((relativo) =>
+    /^legal\/(?:terminos|datos-personales|cookies|reembolso)\/\d{4}-\d{2}-\d{2}\/index\.html$/.test(relativo),
+  ).length;
+}
+
+function expectPaginasRevisadas(
+  salida: string,
+  dir: string,
+  mensaje?: string,
+  extra = 0,
+): void {
   const revisadas = contarPaginasRevisadas(salida);
   expect(revisadas, mensaje ?? salida).toBeGreaterThanOrEqual(1);
-  expect(revisadas, mensaje ?? salida).toBeLessThanOrEqual(contarPaginasEnSitemap(dir));
+  expect(revisadas, mensaje ?? salida).toBeLessThanOrEqual(contarPaginasEnSitemap(dir) + extra);
 }
 
 test('el build real de la plantilla pasa la revisión SEO y lo dice', () => {
@@ -1040,7 +1053,12 @@ test('el build en modo demo revisa la portada aunque lleve noindex', () => {
       SITIO_PRUEBAS: '1',
     });
     expect(resultado.estado, resultado.salida).toBe(0);
-    expectPaginasRevisadas(resultado.salida, DIST_SEO_SIN_PRUEBAS);
+    expectPaginasRevisadas(
+      resultado.salida,
+      DIST_SEO_SIN_PRUEBAS,
+      undefined,
+      contarPaginasLegalesFechadas(DIST_SEO_SIN_PRUEBAS),
+    );
     const html = readFileSync(path.join(DIST_SEO_SIN_PRUEBAS, 'index.html'), 'utf8');
     expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
   } finally {
