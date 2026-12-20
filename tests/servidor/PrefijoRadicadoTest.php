@@ -250,10 +250,23 @@ final class PrefijoRadicadoTest extends TestCase
             . "\n";
     }
 
-    public function testComandoSinPrefijoRechazaRadicadoConGuionInicial(): void
+    public function testComandoConPrefijoInvalidoNoSeConstruye(): void
+    {
+        $titular = new Titular(Soporte::pdoSitio(), new RelojFijo(RelojFijo::utc('2026-12-19 12:00:00')));
+        foreach (['', 'S', 'sw', 'SWXYZ', 'S1', 'SW-'] as $prefijo) {
+            try {
+                new ComandoTitular($titular, $prefijo);
+                $this->fail("Se construyó con el prefijo '{$prefijo}'");
+            } catch (\InvalidArgumentException $excepcion) {
+                $this->assertSame('prefijo_radicado', $excepcion->getMessage(), $prefijo);
+            }
+        }
+    }
+
+    public function testComandoRechazaRadicadoConGuionInicial(): void
     {
         $reloj = new RelojFijo(RelojFijo::utc('2026-12-19 12:00:00'));
-        $comando = new ComandoTitular(new Titular(Soporte::pdoSitio(), $reloj));
+        $comando = new ComandoTitular(new Titular(Soporte::pdoSitio(), $reloj), 'SW');
         $resultado = $comando->ejecutar('cli', [
             'suprimir',
             '-20261219-0001',
@@ -391,7 +404,7 @@ final class PrefijoRadicadoTest extends TestCase
         $this->assertSame('', $resultado['salida']);
         $lineas = array_values(array_filter(explode("\n", $resultado['error']), static fn (string $l): bool => $l !== ''));
         $this->assertCount(1, $lineas);
-        $this->assertStringContainsString('prefijo_radicado', $lineas[0]);
+        $this->assertSame('titular: configuracion invalida: prefijo_radicado.', $lineas[0]);
         $this->assertStringNotContainsString('TRAMPA', $resultado['error']);
         $this->assertStringNotContainsString('sal-de-pruebas', $resultado['error']);
         $this->assertStringNotContainsString('pharos.example', $resultado['error']);

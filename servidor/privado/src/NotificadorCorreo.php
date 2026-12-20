@@ -161,7 +161,7 @@ final class NotificadorCorreo implements Notificador
             return $solicitud->etiquetaServicio;
         }
 
-        return self::ETIQUETAS_SERVICIO_FIJAS[$solicitud->servicio];
+        return self::ETIQUETAS_SERVICIO_FIJAS[$solicitud->servicio] ?? $solicitud->servicio;
     }
 
     private function cuerpo(SolicitudGuardada $solicitud): string

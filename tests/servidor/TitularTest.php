@@ -582,7 +582,7 @@ final class TitularTest extends TestCase
         $this->insertarSolicitud('PH-20261219-0001', '2026-12-19 12:00:00', '3107740572');
         $antes = $this->solicitud('PH-20261219-0001');
         $reloj = new RelojFijo(RelojFijo::utc('2026-12-19 13:00:00'));
-        $comando = new ComandoTitular(new Titular(Soporte::pdoSitio(), $reloj));
+        $comando = new ComandoTitular(new Titular(Soporte::pdoSitio(), $reloj), 'PH');
 
         $resultado = $comando->ejecutar(
             'apache2handler',

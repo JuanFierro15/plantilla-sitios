@@ -8,6 +8,7 @@ use Closure;
 use Pharos\Formulario\ControladorSolicitud;
 use Pharos\Formulario\NotificadorNulo;
 use Pharos\Formulario\Respuesta;
+use Pharos\Formulario\ValidadorSolicitud;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use stdClass;
@@ -183,6 +184,11 @@ final class ServiciosVigentesTest extends TestCase
                 'valor con nulo' => "Cor\x00te",
                 'valor con 0x1F' => "Cor\x1Fte",
                 'valor con retorno de carro' => "Cor\rte",
+                'valor con NEL interior' => "Corte\u{0085}Servicio: Falso",
+                'valor con U+0080 interior' => "Cor\u{0080}te",
+                'valor con U+009F interior' => "Cor\u{009F}te",
+                'valor con separador de línea interior' => "Corte\u{2028}barba",
+                'valor con separador de párrafo interior' => "Corte\u{2029}barba",
                 'valor con espacio duro al final' => "Corte\u{00A0}",
                 'valor con espacio em al inicio' => "\u{2003}Corte",
                 'valor de 101 caracteres' => str_repeat('a', 101),
@@ -247,6 +253,16 @@ final class ServiciosVigentesTest extends TestCase
         $this->assertSame(201, $envio['resultado']->estado, json_encode($envio['resultado']->cuerpo));
         $this->assertSame([], $envio['lineas']);
 
+        foreach (['a' => 'A', 'b' => 'á'] as $id => $etiqueta) {
+            Soporte::limpiarBase();
+            $vigentes = Soporte::vigentes();
+            $vigentes['servicios'][$id] = $etiqueta;
+            $envio = $this->enviarCon($vigentes, ['servicio' => $id]);
+            $this->assertSame(201, $envio['resultado']->estado, $id . ': ' . json_encode($envio['resultado']->cuerpo));
+            $guardado = Soporte::pdoAdmin()->query('SELECT servicio FROM solicitudes')->fetchColumn();
+            $this->assertSame($id, $guardado, $id);
+        }
+
         foreach (['corte2', 'plan-360'] as $id) {
             Soporte::limpiarBase();
             $vigentes = Soporte::vigentes();
@@ -292,5 +308,29 @@ final class ServiciosVigentesTest extends TestCase
         $filas = Soporte::pdoAdmin()->query('SELECT servicio FROM solicitudes ORDER BY id')->fetchAll();
         $this->assertSame([['servicio' => 'corte'], ['servicio' => 'barba']], $filas);
         $this->assertSame(2, Soporte::contar('consentimientos'));
+    }
+
+    public function testValidadorDirectoSinServiciosOConListaSoloAceptaLosFijos(): void
+    {
+        $base = Soporte::vigentes();
+        $sinServicios = $base;
+        unset($sinServicios['servicios']);
+        $conLista = $base;
+        $conLista['servicios'] = ['faro'];
+        $origenes = (array) Soporte::config()['origenes'];
+
+        foreach (['sin servicios' => $sinServicios, 'con lista' => $conLista] as $caso => $vigentes) {
+            $validador = new ValidadorSolicitud($vigentes, $origenes);
+            foreach (['faro', '0'] as $servicio) {
+                $resultado = $validador->validar(['servicio' => $servicio] + Soporte::payload());
+                $this->assertSame('Elige un servicio válido.', $resultado['errores']['servicio'] ?? null, "{$caso}: {$servicio}");
+            }
+            $pqr = Soporte::payload();
+            $pqr['servicio'] = 'pqr';
+            $pqr['mensaje'] = 'Quiero presentar una petición sobre mi pedido.';
+            $resultado = $validador->validar($pqr);
+            $this->assertArrayNotHasKey('servicio', $resultado['errores'], $caso);
+            $this->assertSame('pqr', $resultado['limpio']['tipo'], $caso);
+        }
     }
 }

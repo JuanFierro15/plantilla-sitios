@@ -197,7 +197,7 @@ final class ControladorSolicitud
             if (
                 !is_string($id)
                 || strlen($id) > 30
-                || preg_match('/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/D', $id) !== 1
+                || preg_match(ValidadorSolicitud::FORMA_ID_SERVICIO, $id) !== 1
                 || $id === 'pqr'
                 || $id === 'datos-personales'
             ) {
@@ -208,7 +208,7 @@ final class ControladorSolicitud
                 || $etiqueta === ''
                 || !mb_check_encoding($etiqueta, 'UTF-8')
                 || mb_strlen($etiqueta, 'UTF-8') > 100
-                || preg_match('/[\x00-\x1F\x7F]/', $etiqueta) === 1
+                || preg_match('/[\x00-\x1F\x7F\x{80}-\x{9F}\x{2028}\x{2029}]/u', $etiqueta) === 1
                 || preg_match('/^\s|\s$/u', $etiqueta) === 1
             ) {
                 throw new RuntimeException("vigentes.json: etiqueta del servicio {$id} no válida");

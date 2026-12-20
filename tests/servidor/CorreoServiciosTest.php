@@ -112,6 +112,21 @@ final class CorreoServiciosTest extends TestCase
         $correo = $this->correoUnico();
         $this->assertSame('Solicitud SW-20261219-0003: Mis datos personales', $correo['Subject']);
         $this->assertContains('Servicio: Mis datos personales', $this->lineasDelCorreo($correo));
+
+        Soporte::limpiarCorreos();
+        $sinEtiqueta = new SolicitudGuardada(
+            'SW-20261219-0004',
+            $fecha,
+            'cotizacion',
+            'corte',
+            'Ana Pérez',
+            '3107740572',
+            'Quiero corte.',
+        );
+        $notificador->notificar($sinEtiqueta);
+        $correo = $this->correoUnico();
+        $this->assertSame('Solicitud SW-20261219-0004: corte', $correo['Subject']);
+        $this->assertContains('Servicio: corte', $this->lineasDelCorreo($correo));
     }
 
     public function testEnvioValidoLlegaAMailpitConLaEtiquetaDelClienteYPqrYDatos(): void
