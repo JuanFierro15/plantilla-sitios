@@ -14,7 +14,8 @@
     "check": "astro check",
     "test": "playwright test",
     "vigentes": "node scripts/vigentes.mjs",
-    "test:servidor": "node scripts/probar-servidor.mjs"
+    "test:servidor": "node scripts/probar-servidor.mjs",
+    "test:formulario": "node scripts/probar-formulario.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "3.7.8",

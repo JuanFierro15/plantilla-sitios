@@ -2,6 +2,7 @@ planificacion/
 node_modules/
 dist/
 dist-pruebas/
+dist-formulario/
 dist-demo/
 dist-seo-*/
 .astro/
@@ -15,4 +16,5 @@ servidor/privado/config.php
 servidor/privado/vigentes.json
 servidor/privado/vendor/
 .phpunit.result.cache
+tests/formulario/.generado/
 .phpunit.cache/

@@ -24,7 +24,7 @@ Plantilla base en [Astro](https://astro.build) para los sitios estáticos de cli
 
 3. Configura el servicio principal, sus variantes y la ciudad del cliente en `src/lib/configuracion-seo.ts`, en los campos `servicio`, `variantes` y `ciudad` (usa `ciudad: null` si el negocio no es local). La revisión del build usa esos datos para validar el `h1` y el `<title>` de la página de inicio.
 
-4. Completa el nombre del negocio, los textos legales y las opciones del formulario como se explica en [Documentos legales](#documentos-legales).
+4. Completa el nombre del negocio y los textos legales como se explica en [Documentos legales](#documentos-legales), y las opciones del formulario como se explica en [Formulario de contacto](#formulario-de-contacto).
 
 ## Variables de entorno
 
@@ -63,7 +63,7 @@ La directiva `form-action 'self'` bloquea los formularios que envían a otro dom
 
 ## Publicar el sitio final en Apache o LiteSpeed
 
-1. Corre `npm run build`.
+1. Corre `npm run build:final` con `SITIO_URL` definida: el comando detiene la publicación si queda una marca o un borrador y regenera `servidor/privado/vigentes.json`.
 2. Sube el contenido de `dist/` al hosting compartido (por ejemplo, HostGator). `dist/` ya incluye `.htaccess` con los encabezados de seguridad, la redirección a HTTPS y la página 404. Es un archivo oculto: si subes con el Administrador de archivos de cPanel, activa «Mostrar archivos ocultos» y confirma que quedó en `public_html`.
 3. Define `SITIO_URL` con el origen del dominio final al momento de compilar (por ejemplo, `https://cliente.com`, sin ruta). No definas `SITIO_DEMO` (o déjalo distinto de `1`) para que el sitio no quede en modo demo, y no definas `SITIO_PRUEBAS`.
 4. Borra la demo de Cloudflare Pages (o quita su despliegue) cuando el sitio final esté publicado.
@@ -100,6 +100,31 @@ Las páginas legales salen de `src/content/legal/`. Cada cliente completa:
 La demo (`SITIO_DEMO=1`) muestra las marcas resaltadas para revisarlas con el cliente. `npm run build:final` no deja publicar ninguna marca ni ningún documento en borrador: si quedan, el build se detiene y nombra el archivo.
 
 Si el negocio no vende ni cobra a distancia, borra la carpeta `src/content/legal/reembolso/` completa y la sección "Retracto y reembolso" de `src/content/legal/terminos/v1.md`. Sin esa carpeta, el sitio no publica la página de reembolso, el pie no la enlaza, el sitemap no la lista y `vigentes.json` no la incluye. Si otro documento publicado sigue enlazando `/legal/reembolso`, el build se detiene y nombra el archivo.
+
+## Formulario de contacto
+
+El formulario está en `src/components/formulario/Formulario.astro` y la portada lo muestra en la sección `#contacto` de `src/pages/index.astro`, después del primer párrafo.
+
+Las opciones del grupo "Servicios" del selector "¿Qué te interesa?" y los textos de las casillas (`casillas`) se cambian en `src/lib/formulario.json`. Las opciones `pqr` ("Petición, queja o reclamo") y `datos-personales` ("Mis datos personales") siempre aparecen en el grupo "Otras solicitudes" y no van en ese archivo. `npm run vigentes` y `npm run build:final` rechazan un `formulario.json` que el servidor no aceptaría: los ids de servicio van en minúsculas sin tilde, empiezan por letra, usan dígitos y guiones y miden hasta 30 caracteres, y cada etiqueta es un texto de 1 a 100 caracteres sin espacios al inicio ni al final. El archivo debe traer exactamente las claves `casillas` (con `terminos`, `datos` y `publicidad`) y `servicios`.
+
+Al cambiar `src/lib/formulario.json`, actualiza también los valores de la plantilla que están escritos a mano en `tests/formulario/formulario.spec.ts` (la prueba F1, `TEXTOS` y todos los ids de servicio), en `tests/formulario/formulario.e2e.ts` (`TEXTOS` y los ids de servicio), en `tests/servidor/vigentes-formulario.spec.ts` y en `tests/servidor/vigentes.spec.ts`; si no, esas pruebas fallan con otro archivo.
+
+En la demo (`SITIO_DEMO=1`) el formulario valida igual que en producción pero no envía datos: muestra el mensaje de que es una página de demostración.
+
+`npm run test:formulario` prueba el formulario de punta a punta contra el servidor real en Docker (proyecto `sitio-formulario`, puerto `8088` o el que indiques con `FORMULARIO_PUERTO`) y necesita Docker en marcha. Al terminar, el script baja el proyecto `sitio-formulario`.
+
+### Quitar el formulario
+
+Si un cliente no lleva formulario:
+
+1. En `src/pages/index.astro`, quita el `import` de `Formulario` y la sección `#contacto` completa junto con su regla `#contacto` del `<style>`; o, si la sección se queda con otro contenido, el `import` y solo el `<div data-seccion="formulario">`.
+2. Borra `src/components/formulario/`, `src/lib/opciones-formulario.ts`, `tests/formulario/formulario.spec.ts`, `tests/formulario/formulario.e2e.ts`, `tests/formulario/formulario-plantilla.spec.ts`, `tests/formulario/probar-formulario.spec.ts`, `tests/formulario/config.formulario.php`, `scripts/probar-formulario.mjs`, `playwright.formulario.config.ts` y `servidor/docker/compose.formulario.yaml`, y quita el script `test:formulario` de `package.json`.
+3. No subas `servidor/` ni `vigentes.json` al hosting.
+4. Revisa en los textos legales las secciones que hablan del formulario.
+
+No borres `src/content/legal/aviso-privacidad/` (el build lo exige) ni `src/lib/formulario.json` (lo lee `scripts/vigentes.mjs`).
+
+No borres `tests/formulario/build-final.spec.ts`, `tests/formulario/fake-child-process.mjs` ni `tests/formulario/reloj-simulado.mjs`, que prueban `npm run build:final`.
 
 ## Servidor del formulario
 
@@ -223,6 +248,7 @@ npm run preview       # sirve dist/ localmente
 npm run check         # revisa tipos y errores de Astro
 npm test              # ejecuta las pruebas de Playwright
 npm run test:servidor # corre las pruebas PHPUnit del servidor en Docker
+npm run test:formulario # pruebas de punta a punta del formulario (necesita Docker)
 ```
 
 `npm test` compila en `dist-pruebas/`, que está en `.gitignore` y nunca se sube al hosting.
