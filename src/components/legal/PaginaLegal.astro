@@ -1,0 +1,117 @@
+---
+import Base from '../../layouts/Base.astro';
+import Pie from '../base/Pie.astro';
+import {
+  descripcionLegal,
+  formatearFechaLarga,
+  tituloPaginaLegal,
+  type DocumentoLegal,
+} from '../../lib/legal.ts';
+import { negocio } from '../../lib/negocio.ts';
+import '../../styles/legal.css';
+
+export interface EnlaceVersion {
+  version: number;
+  vigencia: string;
+  href: string;
+}
+
+interface Props {
+  documento: DocumentoLegal;
+  tituloDocumento: string;
+  version: number;
+  vigencia: string;
+  html: string;
+  esVigente: boolean;
+  versionesAnteriores: EnlaceVersion[];
+  noindex: boolean;
+}
+
+const {
+  documento,
+  tituloDocumento,
+  version,
+  vigencia,
+  html,
+  esVigente,
+  versionesAnteriores,
+  noindex,
+} = Astro.props;
+
+const descripcion = descripcionLegal(documento);
+const fechaLarga = formatearFechaLarga(vigencia);
+const titulo = tituloPaginaLegal(tituloDocumento);
+---
+
+<Base
+  titulo={titulo}
+  descripcion={descripcion}
+  noindex={noindex}
+>
+  <div class="legal-pagina">
+    <header class="legal-barra">
+      <a class="legal-barra__marca" href="/">{negocio.nombre}</a>
+      <a class="legal-barra__volver" href="/">Volver al inicio</a>
+    </header>
+
+    <main id="contenido" class="legal-contenido">
+      <article class="legal-articulo">
+        <div class="legal-cabeza">
+          <h1>{tituloDocumento}</h1>
+          <p class="legal-version">Versión {version} · Vigente desde el {fechaLarga}</p>
+
+          {
+            !esVigente && (
+              <div class="legal-aviso">
+                <p class="legal-aviso__texto">Esta versión ya no está vigente.</p>
+                <a href={`/legal/${documento}/`}>Ver la versión vigente</a>
+              </div>
+            )
+          }
+
+          {
+            esVigente && versionesAnteriores.length > 0 && (
+              <section class="legal-versiones" aria-labelledby="titulo-versiones-anteriores">
+                <h2 id="titulo-versiones-anteriores">Versiones anteriores</h2>
+                <ul>
+                  {versionesAnteriores.map((anterior) => (
+                    <li>
+                      <a href={anterior.href}>
+                        Versión {anterior.version} · Vigente desde el {formatearFechaLarga(anterior.vigencia)}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )
+          }
+
+          <div class="legal-acciones">
+            <button type="button" class="boton" data-accion="imprimir">
+              Imprimir
+            </button>
+            <a
+              class="boton"
+              href={`/legal/${documento}/v${version}.md`}
+              download
+            >
+              Descargar
+            </a>
+          </div>
+        </div>
+
+        <div class="legal-lectura" set:html={html} />
+      </article>
+    </main>
+
+    <Pie />
+  </div>
+
+  <script>
+    for (const boton of document.querySelectorAll<HTMLButtonElement>('[data-accion="imprimir"]')) {
+      boton.addEventListener('click', () => {
+        window.print();
+      });
+    }
+  </script>
+</Base>

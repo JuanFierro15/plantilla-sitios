@@ -24,6 +24,8 @@ Plantilla base en [Astro](https://astro.build) para los sitios estáticos de cli
 
 3. Configura el servicio principal, sus variantes y la ciudad del cliente en `src/lib/configuracion-seo.ts`, en los campos `servicio`, `variantes` y `ciudad` (usa `ciudad: null` si el negocio no es local). La revisión del build usa esos datos para validar el `h1` y el `<title>` de la página de inicio.
 
+4. Completa el nombre del negocio, los textos legales y las opciones del formulario como se explica en [Documentos legales](#documentos-legales).
+
 ## Variables de entorno
 
 | Variable | Uso | Valor por defecto |
@@ -86,6 +88,18 @@ El servicio, sus variantes y la ciudad se configuran en `src/lib/configuracion-s
 Cuando el build falla por SEO, lee las líneas que nombran cada página y su regla, corrige el texto o la etiqueta correspondiente en la página y vuelve a correr `npm run build`. La regla de redacción del `h1` es: dice el servicio principal (y la ciudad, si el negocio es local) en 10 palabras o menos, sin metáforas. Las frases de marca van debajo, como texto y no como título.
 
 La revisión garantiza que la estructura de las páginas cumpla estas reglas; no garantiza un puesto en Google.
+
+## Documentos legales
+
+Las páginas legales salen de `src/content/legal/`. Cada cliente completa:
+
+- El nombre comercial en `negocio.nombre`, dentro de `src/lib/negocio.ts`. Se usa en el `<title>` de las páginas legales, en la barra superior, en el pie y en el aviso de copyright.
+- Los textos de los documentos, reemplazando las marcas `[[PENDIENTE: …]]` y `[[EJEMPLO: …]]` de cada `v1.md`. El detalle de qué significa cada marca y cómo se versionan los documentos está en `src/content/legal/README.md`.
+- Las opciones del formulario en `src/lib/formulario.json`: los textos de las casillas (`casillas`) y las opciones de servicio (`servicios`) que se publican en `vigentes.json`.
+
+La demo (`SITIO_DEMO=1`) muestra las marcas resaltadas para revisarlas con el cliente. `npm run build:final` no deja publicar ninguna marca ni ningún documento en borrador: si quedan, el build se detiene y nombra el archivo.
+
+Si el negocio no vende ni cobra a distancia, borra la carpeta `src/content/legal/reembolso/` completa y la sección "Retracto y reembolso" de `src/content/legal/terminos/v1.md`. Sin esa carpeta, el sitio no publica la página de reembolso, el pie no la enlaza, el sitemap no la lista y `vigentes.json` no la incluye. Si otro documento publicado sigue enlazando `/legal/reembolso`, el build se detiene y nombra el archivo.
 
 ## Servidor del formulario
 
@@ -156,9 +170,10 @@ instala así:
 4. **Publicar y subir `vigentes.json`.** Compila el sitio y sube `dist/` como
    se explica en [Publicar el sitio final en Apache o LiteSpeed](#publicar-el-sitio-final-en-apache-o-litespeed).
    Cada vez que recompiles el sitio, sube `vigentes.json` a la ruta de la clave
-   `vigentes` de `config.php`. Ese archivo trae los documentos y las casillas,
-   y la clave `servicios`: un objeto con los ids y las etiquetas visibles de
-   las opciones de "¿Qué te interesa?". Las opciones `pqr` ("Petición, queja o
+   `vigentes` de `config.php`. Ese archivo trae los documentos, las casillas y
+   la clave `servicios`: un objeto con los ids y las etiquetas visibles de las
+   opciones de "¿Qué te interesa?". Las casillas y `servicios` salen de
+   `src/lib/formulario.json`. Las opciones `pqr` ("Petición, queja o
    reclamo") y `datos-personales` ("Mis datos personales") son fijas del
    servidor y no van en `servicios`. Si `vigentes.json` falta, no se puede leer
    o no trae `servicios` con la forma esperada, el formulario responde `500`
@@ -202,6 +217,8 @@ instala así:
 ```bash
 npm run dev           # servidor de desarrollo
 npm run build         # compila el sitio estático en dist/
+npm run build:final   # compila el sitio final con el freno de documentos legales y regenera vigentes.json
+npm run vigentes      # regenera servidor/privado/vigentes.json sin compilar
 npm run preview       # sirve dist/ localmente
 npm run check         # revisa tipos y errores de Astro
 npm test              # ejecuta las pruebas de Playwright

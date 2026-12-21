@@ -1,0 +1,37 @@
+/* Pie común del sitio: enlaces legales publicados y copyright del negocio. */
+.pie {
+  display: grid;
+  gap: var(--espacio-4);
+  padding: var(--espacio-6) var(--espacio-4);
+  background-color: var(--color-fondo);
+  color: var(--color-texto-secundario);
+  font-family: var(--fuente-texto);
+  font-size: var(--texto-sm);
+}
+
+.pie__lista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-1) var(--espacio-5);
+  padding: 0;
+  list-style: none;
+}
+
+.pie__enlace {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--color-primario);
+  font-size: var(--texto-sm);
+  overflow-wrap: anywhere;
+}
+
+.pie__copyright {
+  color: var(--color-texto-secundario);
+}
+
+@media print {
+  .pie {
+    display: none;
+  }
+}
