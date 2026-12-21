@@ -369,6 +369,27 @@ test('El script probar-formulario en Windows cierra el árbol de Playwright con 
   expect(posteriores.some((evento) => evento.kind === 'docker-down')).toBe(true);
 });
 
+test('El script probar-formulario no pasa FORMULARIO_ORIGEN_PRUEBAS al build aunque cambie de mayúsculas', () => {
+  for (const variable of [
+    'FORMULARIO_ORIGEN_PRUEBAS',
+    'formulario_origen_pruebas',
+    'Formulario_Origen_Pruebas',
+  ]) {
+    const { resultado, eventos, salida } = ejecutarSimulado(
+      {},
+      { [variable]: 'otro-formulario.json' },
+    );
+    expect(resultado.status, salida).toBe(0);
+    for (const kind of ['build', 'vigentes', 'playwright']) {
+      const evento = eventos.find((candidato) => candidato.kind === kind)!;
+      const filtradas = Object.keys(evento.env).filter(
+        (clave) => clave.toUpperCase() === 'FORMULARIO_ORIGEN_PRUEBAS',
+      );
+      expect(filtradas, `${variable} en ${kind}`).toEqual([]);
+    }
+  }
+});
+
 test('El script probar-formulario genera vigentes.json con la fecha del build y para si el build cruza la medianoche', () => {
   // 15:00 UTC del 20 de diciembre son las 10:00 del 20 en Bogotá.
   const mismoDia = ejecutarSimulado({}, { FAKE_FECHAS: JSON.stringify(['2026-12-20T15:00:00Z']) });

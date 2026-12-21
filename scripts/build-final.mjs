@@ -23,7 +23,8 @@ function fechaHoyBogota() {
 const fechaAntes = fechaHoyBogota();
 const env = { ...process.env, SITIO_FINAL: '1' };
 for (const clave of Object.keys(env)) {
-  if (clave.toUpperCase() === 'LEGAL_ORIGEN_PRUEBAS') {
+  const mayusculas = clave.toUpperCase();
+  if (mayusculas === 'LEGAL_ORIGEN_PRUEBAS' || mayusculas === 'FORMULARIO_ORIGEN_PRUEBAS') {
     delete env[clave];
   }
 }

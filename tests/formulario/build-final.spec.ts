@@ -14,6 +14,7 @@ interface Evento {
   tipo: string;
   args: string[];
   kind: string;
+  env: Record<string, string | undefined>;
 }
 
 const temporales: string[] = [];
@@ -28,6 +29,7 @@ function correr(
   fechas: string[],
   config: Record<string, unknown> = {},
   argumentos: string[] = [],
+  envExtra: Record<string, string> = {},
 ): { status: number | null; eventos: Evento[]; salida: string } {
   mkdirSync(BASE, { recursive: true });
   const dir = mkdtempSync(path.join(BASE, 'caso-'));
@@ -43,6 +45,7 @@ function correr(
         FAKE_CHILD_LOG: log,
         FAKE_CHILD_CONFIG: JSON.stringify(config),
         FAKE_FECHAS: JSON.stringify(fechas),
+        ...envExtra,
       },
       encoding: 'utf8',
       timeout: 15_000,
@@ -90,4 +93,27 @@ test('BF4. Si vigentes.mjs falla, build-final termina con su código', () => {
   const { status, eventos, salida } = correr(['2026-12-20T15:00:00Z'], { vigentesStatus: 4 });
   expect(status, salida).toBe(4);
   expect(eventos.map((evento) => evento.kind)).toEqual(['build', 'vigentes']);
+});
+
+test('BF5. build-final no pasa FORMULARIO_ORIGEN_PRUEBAS al build aunque cambie de mayúsculas', () => {
+  for (const variable of [
+    'FORMULARIO_ORIGEN_PRUEBAS',
+    'formulario_origen_pruebas',
+    'Formulario_Origen_Pruebas',
+  ]) {
+    const { status, eventos, salida } = correr(
+      ['2026-12-20T15:00:00Z'],
+      {},
+      [],
+      { [variable]: 'otro-formulario.json' },
+    );
+    expect(status, salida).toBe(0);
+    expect(eventos.map((evento) => evento.kind)).toEqual(['build', 'vigentes']);
+    for (const evento of eventos) {
+      const filtradas = Object.keys(evento.env).filter(
+        (clave) => clave.toUpperCase() === 'FORMULARIO_ORIGEN_PRUEBAS',
+      );
+      expect(filtradas, `${variable} en ${evento.kind}`).toEqual([]);
+    }
+  }
 });

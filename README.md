@@ -117,12 +117,14 @@ En la demo (`SITIO_DEMO=1`) el formulario valida igual que en producción pero n
 
 Si un cliente no lleva formulario:
 
-1. En `src/pages/index.astro`, quita la sección `#contacto` completa, o solo el `<div data-seccion="formulario">` y su `import`.
-2. Borra `src/components/formulario/`, `tests/formulario/formulario.spec.ts`, `tests/formulario/formulario.e2e.ts`, `tests/formulario/formulario-plantilla.spec.ts`, `tests/formulario/probar-formulario.spec.ts`, `tests/formulario/config.formulario.php`, `scripts/probar-formulario.mjs`, `playwright.formulario.config.ts` y `servidor/docker/compose.formulario.yaml`, y quita el script `test:formulario` de `package.json`.
+1. En `src/pages/index.astro`, quita el `import` de `Formulario` y la sección `#contacto` completa junto con su regla `#contacto` del `<style>`; o, si la sección se queda con otro contenido, el `import` y solo el `<div data-seccion="formulario">`.
+2. Borra `src/components/formulario/`, `src/lib/opciones-formulario.ts`, `tests/formulario/formulario.spec.ts`, `tests/formulario/formulario.e2e.ts`, `tests/formulario/formulario-plantilla.spec.ts`, `tests/formulario/probar-formulario.spec.ts`, `tests/formulario/config.formulario.php`, `scripts/probar-formulario.mjs`, `playwright.formulario.config.ts` y `servidor/docker/compose.formulario.yaml`, y quita el script `test:formulario` de `package.json`.
 3. No subas `servidor/` ni `vigentes.json` al hosting.
 4. Revisa en los textos legales las secciones que hablan del formulario.
 
 No borres `src/content/legal/aviso-privacidad/` (el build lo exige) ni `src/lib/formulario.json` (lo lee `scripts/vigentes.mjs`).
+
+No borres `tests/formulario/build-final.spec.ts`, `tests/formulario/fake-child-process.mjs` ni `tests/formulario/reloj-simulado.mjs`, que prueban `npm run build:final`.
 
 ## Servidor del formulario
 

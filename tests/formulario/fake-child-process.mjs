@@ -16,6 +16,9 @@ const clavesEnv = [
   'SITIO_FINAL',
   'SITIO_PRUEBA_SEO',
   'LEGAL_ORIGEN_PRUEBAS',
+  'FORMULARIO_ORIGEN_PRUEBAS',
+  'formulario_origen_pruebas',
+  'Formulario_Origen_Pruebas',
   'SITIO_URL',
   'FORMULARIO_PUERTO',
 ];
