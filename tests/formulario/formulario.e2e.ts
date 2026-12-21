@@ -9,7 +9,7 @@ const TEXTOS = {
   terminos: 'Leí y acepto los Términos y condiciones',
   datos:
     'Autorizo el tratamiento de mis datos según la Política de tratamiento de datos personales y privacidad',
-  publicidad: 'Quiero recibir novedades y promociones de Pharos Dev por WhatsApp',
+  publicidad: 'Quiero recibir novedades y promociones por WhatsApp',
 } as const;
 
 function correrDocker(argumentos: string[]): string {
@@ -18,7 +18,7 @@ function correrDocker(argumentos: string[]): string {
     [
       'compose',
       '-p',
-      'pharos-formulario',
+      'sitio-formulario',
       '-f',
       path.join('servidor', 'docker', 'compose.yaml'),
       '-f',
@@ -51,7 +51,7 @@ function sql(consulta: string): string {
     '--batch',
     '--raw',
     '-N',
-    'pharos',
+    'sitio',
     '-e',
     consulta,
   ]).trim();
@@ -93,7 +93,7 @@ async function enviarFormulario(page: Page, datos: DatosEnvio): Promise<string> 
   await form.locator('[data-enviar]').click();
   await expect(page.getByRole('heading', { name: 'Recibimos tu solicitud' })).toBeVisible();
   const radicado = (await page.locator('[data-radicado]').textContent())?.trim() ?? '';
-  expect(radicado).toMatch(/^PH-\d{8}-\d{4}$/);
+  expect(radicado).toMatch(/^SW-\d{8}-\d{4}$/);
   return radicado;
 }
 
@@ -176,7 +176,7 @@ test('E2. Un envío con publicidad deja publicidad = 1 en consentimientos', asyn
     nombre: 'Cliente Con Publicidad',
     telefono: '320 364 8491',
     servicio: 'pqr',
-    mensaje: 'Quiero recibir novedades de Pharos Dev.',
+    mensaje: 'Quiero recibir novedades del negocio.',
     publicidad: true,
   };
   const radicado = await enviarFormulario(page, datos);
@@ -235,8 +235,8 @@ test('E4. Dos envíos seguidos dan radicados consecutivos', async ({ page }) => 
     mensaje: 'Segundo envío consecutivo.',
   });
 
-  const primeroPartes = /^PH-(\d{8})-(\d{4})$/.exec(primero);
-  const segundoPartes = /^PH-(\d{8})-(\d{4})$/.exec(segundo);
+  const primeroPartes = /^SW-(\d{8})-(\d{4})$/.exec(primero);
+  const segundoPartes = /^SW-(\d{8})-(\d{4})$/.exec(segundo);
   expect(primeroPartes).not.toBeNull();
   expect(segundoPartes).not.toBeNull();
   expect(segundoPartes![1]).toBe(primeroPartes![1]);
@@ -319,7 +319,7 @@ test('E7. La página servida por Apache no da errores de consola, incluidas viol
     servicio: 'argos',
     mensaje: 'Comprobando consola y CSP.',
   });
-  expect(radicado).toMatch(/^PH-\d{8}-\d{4}$/);
+  expect(radicado).toMatch(/^SW-\d{8}-\d{4}$/);
   await page.waitForTimeout(300);
   expect(erroresConsola).toEqual([]);
   expect(erroresPagina).toEqual([]);

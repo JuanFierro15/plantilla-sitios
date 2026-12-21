@@ -8,7 +8,7 @@ const TEXTOS = {
   terminos: 'Leí y acepto los Términos y condiciones',
   datos:
     'Autorizo el tratamiento de mis datos según la Política de tratamiento de datos personales y privacidad',
-  publicidad: 'Quiero recibir novedades y promociones de Pharos Dev por WhatsApp',
+  publicidad: 'Quiero recibir novedades y promociones por WhatsApp',
 } as const;
 
 const MSG = {
@@ -31,7 +31,7 @@ const MSG = {
     'Tuvimos un problema al recibir tu solicitud. Intenta de nuevo en unos minutos o escríbenos por WhatsApp; lo que escribiste sigue aquí.',
 } as const;
 
-const RADICADO = 'PH-20261220-0042';
+const RADICADO = 'SW-20261220-0042';
 const FECHA = '2026-12-20T10:05:00-05:00';
 
 interface Peticion {
@@ -742,7 +742,7 @@ test('F14. La fecha de la respuesta se muestra en hora de Colombia para el prime
 }) => {
   await interceptar(
     page,
-    responderJson(201, { radicado: 'PH-20260101-0001', fecha: '2026-01-01T00:00:00-05:00' }),
+    responderJson(201, { radicado: 'SW-20260101-0001', fecha: '2026-01-01T00:00:00-05:00' }),
   );
   await abrir(page);
   await llenar(page);
@@ -800,8 +800,8 @@ test('F15. Copiar radicado usa el portapapeles y, si falla, selecciona el radica
 test('F16. Enviar otra solicitud limpia el formulario y un segundo envío muestra su propio radicado', async ({
   page,
 }) => {
-  const radicadoUno = 'PH-20261220-0051';
-  const radicadoDos = 'PH-20261220-0052';
+  const radicadoUno = 'SW-20261220-0051';
+  const radicadoDos = 'SW-20261220-0052';
   const peticiones = await interceptar(page, (route, _peticion, numero) =>
     route.fulfill({
       status: 201,

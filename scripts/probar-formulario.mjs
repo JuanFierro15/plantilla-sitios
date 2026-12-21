@@ -11,7 +11,7 @@ const composeFormulario = path.join(raiz, 'servidor', 'docker', 'compose.formula
 const baseCompose = [
   'compose',
   '-p',
-  'pharos-formulario',
+  'sitio-formulario',
   '-f',
   compose,
   '-f',
@@ -82,7 +82,7 @@ function bajarTodo() {
   });
   if (resultado.status !== 0) {
     limpiezaFallida = true;
-    process.stderr.write('No se pudo bajar el proyecto pharos-formulario.\n');
+    process.stderr.write('No se pudo bajar el proyecto sitio-formulario.\n');
   }
   quitarMarcadoresVacios();
 }
@@ -186,7 +186,7 @@ async function ejecutar() {
       'php',
       'composer',
       'install',
-      '--working-dir=/home/pharos/pharos-servidor',
+      '--working-dir=/home/sitio/servidor-formulario',
       '--no-interaction',
       '--no-progress',
     ]);
@@ -197,7 +197,7 @@ async function ejecutar() {
       '-T',
       'php',
       'php',
-      '/home/pharos/pharos-servidor/migrar.php',
+      '/home/sitio/servidor-formulario/migrar.php',
     ]);
     if (migrar !== 0) return fallo(migrar);
 
