@@ -3,6 +3,7 @@ import PaginaLegal, { type EnlaceVersion } from '../../../components/legal/Pagin
 import { cargarVersionesLegales } from '../../../components/legal/coleccion.ts';
 import {
   DOCUMENTOS_CON_PAGINA,
+  documentosPublicados,
   fechaLegalDelBuild,
   resaltarMarcas,
   versionesPublicadas,
@@ -23,34 +24,37 @@ interface Props {
 export async function getStaticPaths() {
   const grupos = await cargarVersionesLegales();
   const fecha = fechaLegalDelBuild();
-  return DOCUMENTOS_CON_PAGINA.map((documento) => {
-    const versiones = grupos.get(documento) ?? [];
-    // La vigente es la última publicada y las anteriores, las demás de la más
-    // nueva a la más vieja: todo sale de versionesPublicadas, como el freno.
-    const publicadas = versionesPublicadas(documento, versiones, fecha);
-    const vigente = publicadas[publicadas.length - 1];
-    const anteriores: EnlaceVersion[] = publicadas.slice(0, -1).reverse().map(
-      (version) => ({
-        version: version.version,
-        vigencia: version.vigencia,
-        href: `/legal/${documento}/${version.vigencia}/`,
-      }),
-    );
-    const props: Props = {
-      documento,
-      tituloDocumento: vigente.titulo,
-      version: vigente.version,
-      vigencia: vigente.vigencia,
-      html: resaltarMarcas(vigente.html),
-      esVigente: true,
-      versionesAnteriores: anteriores,
-      noindex: false,
-    };
-    return {
-      params: { documento },
-      props,
-    };
-  });
+  const publicados = documentosPublicados();
+  return DOCUMENTOS_CON_PAGINA.filter((documento) => publicados.includes(documento)).map(
+    (documento) => {
+      const versiones = grupos.get(documento) ?? [];
+      // La vigente es la última publicada y las anteriores, las demás de la más
+      // nueva a la más vieja: todo sale de versionesPublicadas, como el freno.
+      const publicadas = versionesPublicadas(documento, versiones, fecha);
+      const vigente = publicadas[publicadas.length - 1];
+      const anteriores: EnlaceVersion[] = publicadas.slice(0, -1).reverse().map(
+        (version) => ({
+          version: version.version,
+          vigencia: version.vigencia,
+          href: `/legal/${documento}/${version.vigencia}/`,
+        }),
+      );
+      const props: Props = {
+        documento,
+        tituloDocumento: vigente.titulo,
+        version: vigente.version,
+        vigencia: vigente.vigencia,
+        html: resaltarMarcas(vigente.html),
+        esVigente: true,
+        versionesAnteriores: anteriores,
+        noindex: false,
+      };
+      return {
+        params: { documento },
+        props,
+      };
+    },
+  );
 }
 
 const props = Astro.props as Props;

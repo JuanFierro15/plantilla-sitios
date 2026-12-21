@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { negocio } from './negocio.ts';
 
 export const DOCUMENTOS = [
   'terminos',
@@ -18,15 +19,22 @@ export const DOCUMENTOS_CON_PAGINA: readonly DocumentoLegal[] = [
   'reembolso',
 ];
 
+export const DOCUMENTOS_OBLIGATORIOS: readonly DocumentoLegal[] = [
+  'terminos',
+  'datos-personales',
+  'cookies',
+  'aviso-privacidad',
+];
+
 export const DESCRIPCIONES_LEGALES: Record<DocumentoLegal, string> = {
   terminos:
-    'Aquí explicamos cómo trabajamos, qué incluye cada servicio, cuánto cuesta, cómo pagas y qué derechos tienes cuando contratas con Pharos Dev.',
+    'Cómo funciona este sitio, qué pasa cuando nos escribes por el formulario de contacto y qué derechos tienes como consumidor en Colombia.',
   'datos-personales':
     'Descubre qué datos tuyos recogemos, para qué los usamos, cuánto tiempo los guardamos y cómo ejercer tus derechos sobre ellos.',
   cookies:
-    'Conoce cómo trata Pharos Dev las cookies y tecnologías similares, qué datos se guardan en tu navegador y cómo puedes cuidar tu privacidad.',
+    'Conoce cómo trata este sitio las cookies y tecnologías similares, qué datos se guardan en tu navegador y cómo puedes cuidar tu privacidad.',
   reembolso:
-    'Te explicamos cuándo puedes ejercer el derecho de retracto, cómo pedir un reembolso y qué pasa si cancelas un proyecto que ya empezó.',
+    'Te explicamos cuándo puedes ejercer el derecho de retracto, cómo pedir un reembolso y qué pasa si cancelas una compra o un servicio.',
   'aviso-privacidad':
     'Aviso breve que resume quién trata tus datos personales cuando envías el formulario de contacto, para qué los usa y cómo puedes ejercer tus derechos.',
 };
@@ -36,6 +44,14 @@ export function descripcionLegal(documento: DocumentoLegal): string {
 }
 
 export const MAX_LARGO_TITULO_LEGAL = 70;
+
+export function tituloPaginaLegal(
+  tituloDocumento: string,
+  nombreNegocio: string = negocio.nombre,
+): string {
+  const conSufijo = `${tituloDocumento} | ${nombreNegocio}`;
+  return conSufijo.length <= MAX_LARGO_TITULO_LEGAL ? conSufijo : tituloDocumento;
+}
 
 function documentoDePaginaLegal(ruta: string): DocumentoLegal | null {
   for (const documento of DOCUMENTOS_CON_PAGINA) {
@@ -114,7 +130,7 @@ export function fechaHoyBogota(ahora: Date = new Date()): string {
   return `${mapa.year}-${mapa.month}-${mapa.day}`;
 }
 
-const CLAVE_FECHA_LEGAL_BUILD = Symbol.for('pharos.legal.fechaBuild');
+const CLAVE_FECHA_LEGAL_BUILD = Symbol.for('sitio.legal.fechaBuild');
 
 export function fechaLegalDelBuild(): string {
   const almacen = globalThis as unknown as Record<symbol, string | undefined>;
@@ -266,6 +282,75 @@ export function origenLegal(): string {
   return path.resolve(process.cwd(), 'src', 'content', 'legal');
 }
 
+function documentoLegalPresente(
+  documento: DocumentoLegal,
+  origen: string = origenLegal(),
+): boolean {
+  const carpeta = path.join(origen, documento);
+  try {
+    return readdirSync(carpeta).some((nombre) => {
+      if (!/^v\d+\.md$/.test(nombre)) return false;
+      try {
+        return statSync(path.join(carpeta, nombre)).isFile();
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Documentos que el sitio publica según el origen legal: todos los obligatorios
+ * y el opcional si su carpeta tiene alguna versión. Es la única fuente de esa
+ * decisión: la usan las páginas, el pie, el freno y la revisión de enlaces.
+ */
+export function documentosPublicados(origen: string = origenLegal()): DocumentoLegal[] {
+  const publicados: DocumentoLegal[] = [];
+  for (const documento of DOCUMENTOS) {
+    if (!documentoLegalPresente(documento, origen)) {
+      if (DOCUMENTOS_OBLIGATORIOS.includes(documento)) {
+        throw new Error(`Falta el documento obligatorio ${documento}`);
+      }
+      continue;
+    }
+    publicados.push(documento);
+  }
+  return publicados;
+}
+
+/**
+ * Enlaces en versiones publicadas a documentos con página que no se publican.
+ * Devuelve una línea por archivo y documento enlazado.
+ */
+export function problemasEnlacesLegales(
+  origen: string = origenLegal(),
+  fecha: string = fechaLegalDelBuild(),
+): string[] {
+  const publicados = documentosPublicados(origen);
+  const archivos = leerArchivosLegales(origen);
+  validarVersionesUnicas(archivos);
+  const noPublicados = DOCUMENTOS_CON_PAGINA.filter(
+    (documento) => !publicados.includes(documento),
+  );
+  const problemas: string[] = [];
+  for (const documento of publicados) {
+    const versiones = archivos.filter((archivo) => archivo.documento === documento);
+    for (const version of versionesPublicadas(documento, versiones, fecha)) {
+      for (const noPublicado of noPublicados) {
+        const patron = new RegExp(`/legal/${noPublicado}(?![a-z0-9-])`);
+        if (patron.test(version.contenido)) {
+          problemas.push(
+            `${version.archivo}: enlaza /legal/${noPublicado}, que el sitio no publica.`,
+          );
+        }
+      }
+    }
+  }
+  return problemas;
+}
+
 export interface ArchivoLegalLeido {
   documento: DocumentoLegal;
   titulo: string;
@@ -328,7 +413,12 @@ function recorrerArchivosMd(
 ): void {
   for (const nombre of readdirSync(carpeta).sort()) {
     const absoluta = path.join(carpeta, nombre);
-    const info = statSync(absoluta);
+    let info;
+    try {
+      info = statSync(absoluta);
+    } catch {
+      continue;
+    }
     const relativa = prefijo === '' ? nombre : `${prefijo}/${nombre}`;
     if (info.isDirectory()) {
       recorrerArchivosMd(absoluta, relativa, salida);
@@ -475,13 +565,25 @@ export function leerArchivosLegales(origen: string = origenLegal()): ArchivoLega
   for (const nombre of nombres) {
     if (!(DOCUMENTOS as readonly string[]).includes(nombre)) continue;
     const rutaCarpeta = path.join(origen, nombre);
-    if (!statSync(rutaCarpeta).isDirectory()) continue;
+    let infoCarpeta;
+    try {
+      infoCarpeta = statSync(rutaCarpeta);
+    } catch {
+      continue;
+    }
+    if (!infoCarpeta.isDirectory()) continue;
     const archivosVersion = readdirSync(rutaCarpeta)
       .filter((archivo) => /^v\d+\.md$/.test(archivo))
       .sort((a, b) => Number(a.slice(1, -3)) - Number(b.slice(1, -3)));
     for (const archivoVersion of archivosVersion) {
       const rutaAbsoluta = path.join(rutaCarpeta, archivoVersion);
-      if (!statSync(rutaAbsoluta).isFile()) continue;
+      let infoArchivo;
+      try {
+        infoArchivo = statSync(rutaAbsoluta);
+      } catch {
+        continue;
+      }
+      if (!infoArchivo.isFile()) continue;
       const contenido = normalizarSaltos(readFileSync(rutaAbsoluta, 'utf8'));
       const vista = rutaVisible(rutaAbsoluta);
       const front = leerMapaFrontMatter(contenido, vista);
@@ -522,11 +624,12 @@ export function problemasFrenoFinal(
 ): string[] {
   // Primero la forma de los archivos, con los mensajes que dicen qué corregir.
   validarFechasCrudas(origen);
+  const publicados = documentosPublicados(origen);
   const archivos = leerArchivosLegales(origen);
   validarVersionesUnicas(archivos);
   const problemas: string[] = [];
 
-  for (const documento of DOCUMENTOS) {
+  for (const documento of publicados) {
     const versiones = archivos.filter((archivo) => archivo.documento === documento);
     // Todo lo que se publica, también las versiones anteriores: una que de
     // verdad estuvo vigente en el sitio final pasó este freno, así que nunca

@@ -16,6 +16,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
+  DESCRIPCIONES_LEGALES,
   DOCUMENTOS,
   DOCUMENTOS_CON_PAGINA,
   elegirVigente,
@@ -27,6 +28,7 @@ import {
   leerArchivosLegales,
   problemasFrenoFinal,
   resaltarMarcas,
+  tituloPaginaLegal,
   validarFechasCrudas,
   validarVersionesUnicas,
   versionVigente,
@@ -37,8 +39,8 @@ import { esquemaLegal } from '../src/components/legal/esquema.ts';
 
 const RAIZ = process.cwd();
 const TEST_RESULTS = path.resolve(RAIZ, 'test-results');
-const FECHA_VERSION = '2026-12-19';
-const LINEA_VERSION = 'Versión 1 · Vigente desde el 19 de diciembre de 2026';
+const FECHA_VERSION = '2026-12-20';
+const LINEA_VERSION = 'Versión 1 · Vigente desde el 20 de diciembre de 2026';
 
 const PAGINAS = [
   {
@@ -199,7 +201,13 @@ test('1. Las cuatro páginas vigentes responden 200 con su h1, versión, título
     const respuesta = await page.goto(url);
     expect(respuesta?.status(), url).toBe(200);
 
-    await expect(page).toHaveTitle(`${pagina.titulo} | Pharos Dev`);
+    const titulosEsperados: Record<string, string> = {
+      terminos: 'Términos y condiciones | Nombre del negocio',
+      'datos-personales': 'Política de tratamiento de datos personales y privacidad',
+      cookies: 'Política de cookies | Nombre del negocio',
+      reembolso: 'Política de reembolso y retracto | Nombre del negocio',
+    };
+    await expect(page).toHaveTitle(titulosEsperados[pagina.documento]);
     await expect(page.locator('h1')).toHaveCount(1);
     await expect(page.locator('h1')).toHaveText(pagina.titulo);
     await expect(page.getByText(LINEA_VERSION, { exact: true })).toBeVisible();
@@ -361,12 +369,14 @@ test('4. El .md de cada versión responde 200 y su SHA-256 coincide con el archi
 test('5. Las marcas PENDIENTE y EJEMPLO se muestran resaltadas sin corchetes', async ({ page }) => {
   await page.goto('/legal/datos-personales/');
   const marcas = page.locator('mark.legal-marca');
-  await expect(marcas).toHaveCount(5);
+  await expect(marcas).toHaveCount(17);
   const textos = await marcas.allTextContents();
   for (const texto of textos) {
-    expect(texto).toMatch(/^Pendiente: \S/);
+    expect(texto).toMatch(/^(Pendiente|Ejemplo): \S/);
   }
-  await expect(marcas.first()).toContainText('Pendiente: cédula o NIT');
+  await expect(marcas.first()).toContainText(
+    'Pendiente: nombre de la persona natural o razón social de la empresa',
+  );
 
   for (const pagina of PAGINAS) {
     await page.goto(`/legal/${pagina.documento}/`);
@@ -580,19 +590,19 @@ test('12. El freno del build final falla con los documentos reales y con demo o 
     expect(real.estado, real.salida).not.toBe(0);
     expect(real.salida).toMatch(/build final/i);
     expect(real.salida).toContain(
-      'src/content/legal/terminos/v1.md: es borrador y tiene 6 marcas PENDIENTE',
+      'src/content/legal/terminos/v1.md: es borrador y tiene 9 marcas PENDIENTE y 3 marcas EJEMPLO',
     );
     expect(real.salida).toContain(
-      'src/content/legal/datos-personales/v1.md: es borrador y tiene 5 marcas PENDIENTE',
+      'src/content/legal/datos-personales/v1.md: es borrador y tiene 9 marcas PENDIENTE y 8 marcas EJEMPLO',
     );
     expect(real.salida).toContain(
-      'src/content/legal/cookies/v1.md: es borrador y tiene 1 marca PENDIENTE',
+      'src/content/legal/cookies/v1.md: es borrador y tiene 1 marca PENDIENTE y 1 marca EJEMPLO',
     );
     expect(real.salida).toContain(
-      'src/content/legal/reembolso/v1.md: es borrador y tiene 1 marca PENDIENTE',
+      'src/content/legal/reembolso/v1.md: es borrador y tiene 3 marcas PENDIENTE y 2 marcas EJEMPLO',
     );
     expect(real.salida).toContain(
-      'src/content/legal/aviso-privacidad/v1.md: es borrador',
+      'src/content/legal/aviso-privacidad/v1.md: es borrador y tiene 3 marcas PENDIENTE y 1 marca EJEMPLO',
     );
 
     const demo = ejecutarBuild(
@@ -923,13 +933,13 @@ test('17. La lectura legal valida rutas externas, front matter mal formado y ent
     externos.push(externo);
     const origenExterno = path.join(externo, 'legal');
     cpSync(path.join(RAIZ, 'src', 'content', 'legal'), origenExterno, { recursive: true });
-    const problemasExternos = problemasFrenoFinal(origenExterno, '2026-12-19');
+    const problemasExternos = problemasFrenoFinal(origenExterno, '2026-12-20');
     const rutaExternaTerminos = path
       .join(origenExterno, 'terminos', 'v1.md')
       .split(path.sep)
       .join('/');
     expect(problemasExternos).toContain(
-      `${rutaExternaTerminos}: es borrador y tiene 6 marcas PENDIENTE`,
+      `${rutaExternaTerminos}: es borrador y tiene 9 marcas PENDIENTE y 3 marcas EJEMPLO`,
     );
     expect(problemasExternos).toHaveLength(5);
 
@@ -1482,7 +1492,7 @@ test('25. El freno del build final corre también en astro:build:start con build
     expect(real.estado, real.salida).not.toBe(0);
     expect(real.salida).toMatch(/build final se detuvo/i);
     expect(real.salida).toContain(
-      'src/content/legal/terminos/v1.md: es borrador y tiene 6 marcas PENDIENTE',
+      'src/content/legal/terminos/v1.md: es borrador y tiene 9 marcas PENDIENTE y 3 marcas EJEMPLO',
     );
 
     const salidaDemo = path.join(carpeta, 'salida-demo');
@@ -1516,7 +1526,7 @@ test('26. build-final no hereda LEGAL_ORIGEN_PRUEBAS y sigue fallando por los do
     });
     expect(resultado.estado, resultado.salida).not.toBe(0);
     expect(resultado.salida).toContain(
-      'src/content/legal/terminos/v1.md: es borrador y tiene 6 marcas PENDIENTE',
+      'src/content/legal/terminos/v1.md: es borrador y tiene 9 marcas PENDIENTE y 3 marcas EJEMPLO',
     );
     expect(resultado.salida).toContain('src/content/legal/aviso-privacidad/v1.md: es borrador');
 
@@ -1526,7 +1536,7 @@ test('26. build-final no hereda LEGAL_ORIGEN_PRUEBAS y sigue fallando por los do
     );
     expect(minusculas.estado, minusculas.salida).not.toBe(0);
     expect(minusculas.salida).toContain(
-      'src/content/legal/terminos/v1.md: es borrador y tiene 6 marcas PENDIENTE',
+      'src/content/legal/terminos/v1.md: es borrador y tiene 9 marcas PENDIENTE y 3 marcas EJEMPLO',
     );
   } finally {
     rmSync(copia.carpeta, { recursive: true, force: true });
@@ -1536,7 +1546,7 @@ test('26. build-final no hereda LEGAL_ORIGEN_PRUEBAS y sigue fallando por los do
 });
 
 test('27. La fecha del build se calcula una sola vez por proceso', () => {
-  const clave = Symbol.for('pharos.legal.fechaBuild');
+  const clave = Symbol.for('sitio.legal.fechaBuild');
   const almacen = globalThis as unknown as Record<symbol, string | undefined>;
   const globalMutable = globalThis as unknown as { Date: DateConstructor };
   const fechaPrevia = almacen[clave];
@@ -1801,4 +1811,106 @@ test('34. El front matter va en líneas "campo: valor" y borrador es true o fals
   } finally {
     rmSync(copia.carpeta, { recursive: true, force: true });
   }
+});
+
+test('35. El título legal agrega el sufijo solo si cabe en 70 caracteres', () => {
+  const nombre70 = '123456789012345678901234567890123456789012345';
+  const nombre71 = '1234567890123456789012345678901234567890123456';
+  expect(nombre70.length).toBe(45);
+  expect(nombre71.length).toBe(46);
+  expect(`Términos y condiciones | ${nombre70}`.length).toBe(70);
+  expect(`Términos y condiciones | ${nombre71}`.length).toBe(71);
+  expect(tituloPaginaLegal('Términos y condiciones', nombre70)).toBe(
+    `Términos y condiciones | ${nombre70}`,
+  );
+  expect(tituloPaginaLegal('Términos y condiciones', nombre71)).toBe('Términos y condiciones');
+  expect(tituloPaginaLegal('Política de tratamiento de datos personales y privacidad')).toBe(
+    'Política de tratamiento de datos personales y privacidad',
+  );
+  expect(tituloPaginaLegal('Términos y condiciones')).toBe(
+    'Términos y condiciones | Nombre del negocio',
+  );
+});
+
+test('36. Las descripciones legales son las de la plantilla y cada página las publica', async ({
+  page,
+}) => {
+  const esperadas: Record<string, string> = {
+    terminos:
+      'Cómo funciona este sitio, qué pasa cuando nos escribes por el formulario de contacto y qué derechos tienes como consumidor en Colombia.',
+    'datos-personales':
+      'Descubre qué datos tuyos recogemos, para qué los usamos, cuánto tiempo los guardamos y cómo ejercer tus derechos sobre ellos.',
+    cookies:
+      'Conoce cómo trata este sitio las cookies y tecnologías similares, qué datos se guardan en tu navegador y cómo puedes cuidar tu privacidad.',
+    reembolso:
+      'Te explicamos cuándo puedes ejercer el derecho de retracto, cómo pedir un reembolso y qué pasa si cancelas una compra o un servicio.',
+    'aviso-privacidad':
+      'Aviso breve que resume quién trata tus datos personales cuando envías el formulario de contacto, para qué los usa y cómo puedes ejercer tus derechos.',
+  };
+  expect(DESCRIPCIONES_LEGALES).toEqual(esperadas);
+  for (const documento of DOCUMENTOS_CON_PAGINA) {
+    await page.goto(`/legal/${documento}/`);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+      'content',
+      esperadas[documento],
+    );
+  }
+});
+
+test('37. Pie, barra y copyright usan el nombre del negocio y no dejan rastro de Pharos', async ({
+  page,
+}) => {
+  const anio = '2026';
+  const enlaces = [
+    'Términos y condiciones',
+    'Tratamiento de datos personales',
+    'Política de cookies',
+    'Reembolso y retracto',
+  ];
+  const rutas = ['/', ...DOCUMENTOS_CON_PAGINA.map((documento) => `/legal/${documento}/`)];
+  for (const ruta of rutas) {
+    const respuesta = await page.goto(ruta);
+    expect(respuesta?.status(), ruta).toBe(200);
+    await expect(page.locator('footer.pie'), `un pie en ${ruta}`).toHaveCount(1);
+    await expect(page.locator('footer.pie a[href^="/legal/"]')).toHaveText(enlaces);
+    await expect(page.locator('footer.pie')).toContainText(`© ${anio} Nombre del negocio`);
+    await expect(page.locator('footer.pie img, header.legal-barra img')).toHaveCount(0);
+    expect(await page.title(), ruta).not.toContain('Pharos');
+    const cabecera =
+      ruta === '/' ? '' : await page.locator('header.legal-barra').innerHTML();
+    const pie = await page.locator('footer.pie').innerHTML();
+    expect(`${cabecera} ${pie}`.toLowerCase(), ruta).not.toContain('pharos');
+  }
+
+  for (const documento of DOCUMENTOS_CON_PAGINA) {
+    await page.goto(`/legal/${documento}/`);
+    const enlacesInicio = page.locator('header.legal-barra a[href="/"]');
+    await expect(enlacesInicio).toHaveCount(2);
+    await expect(enlacesInicio).toHaveText(['Nombre del negocio', 'Volver al inicio']);
+  }
+});
+
+test('38. Los estilos legales y del pie solo usan variables definidas en tokens.css', () => {
+  const leer = (ruta: string): string => readFileSync(path.join(RAIZ, ruta), 'utf8');
+  const tokens = leer('src/styles/tokens.css');
+  const definidas = new Set(
+    [...tokens.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((coincidencia) => coincidencia[1]),
+  );
+  const usadas = new Set<string>();
+  for (const archivo of ['src/styles/legal.css', 'src/styles/pie.css']) {
+    for (const coincidencia of leer(archivo).matchAll(/var\((--[a-z0-9-]+)(?:\s*,[^)]*)?\)/g)) {
+      usadas.add(coincidencia[1]);
+    }
+  }
+  const faltantes = [...usadas].filter((variable) => !definidas.has(variable));
+  expect(faltantes).toEqual([]);
+  expect(usadas.has('--color-primario')).toBe(true);
+  expect(usadas.has('--espacio-4')).toBe(true);
+});
+
+test('39. En impresión el pie de la portada también se oculta', async ({ page }) => {
+  await page.goto('/');
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('footer.pie')).toBeHidden();
+  await expect(page.locator('main')).toBeVisible();
 });

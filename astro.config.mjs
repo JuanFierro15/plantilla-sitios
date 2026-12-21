@@ -5,7 +5,9 @@ import { configuracionSeo } from './src/lib/configuracion-seo.ts';
 import {
   esProblemaTituloLegalPermitido,
   fechaLegalDelBuild,
+  problemasEnlacesLegales,
   problemasFrenoFinal,
+  validarFechasCrudas,
 } from './src/lib/legal.ts';
 import {
   esPaginaRevisable,
@@ -21,6 +23,15 @@ const esPruebaSeo = esPruebas && process.env.SITIO_PRUEBA_SEO === '1';
 const esBuild = process.argv.includes('build');
 const esFinal = process.env.SITIO_FINAL === '1';
 
+function validarEnlacesLegales() {
+  const problemas = problemasEnlacesLegales(undefined, fechaLegalDelBuild());
+  if (problemas.length > 0) {
+    throw new Error(
+      `El sitio enlaza documentos legales que no publica.\n${problemas.join('\n')}`,
+    );
+  }
+}
+
 function validarFrenoFinal() {
   if (esDemo || esPruebas) {
     throw new Error(
@@ -33,6 +44,33 @@ function validarFrenoFinal() {
       `El build final se detuvo: las versiones de los documentos legales que se van a publicar no están listas.\n${problemas.join('\n')}`,
     );
   }
+}
+
+function validarLegalAntesDeSitio() {
+  try {
+    validarEnlacesLegales();
+  } catch (error) {
+    const mensaje = error instanceof Error ? error.message : String(error);
+    if (
+      mensaje.startsWith('Falta el documento obligatorio') ||
+      mensaje.startsWith('El sitio enlaza documentos legales que no publica.')
+    ) {
+      throw error;
+    }
+    if (mensaje.includes('no tiene versión vigente')) {
+      let formaValida = true;
+      try {
+        validarFechasCrudas();
+      } catch {
+        formaValida = false;
+      }
+      if (formaValida) throw error;
+    }
+  }
+}
+
+if (esBuild) {
+  validarLegalAntesDeSitio();
 }
 
 if (esBuild && esFinal) {
@@ -134,6 +172,7 @@ export default defineConfig({
       name: 'freno-build-final',
       hooks: {
         'astro:build:start': () => {
+          validarEnlacesLegales();
           if (esFinal) {
             validarFrenoFinal();
           }

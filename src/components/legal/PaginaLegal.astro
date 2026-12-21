@@ -1,10 +1,13 @@
 ---
-import { Image } from 'astro:assets';
 import Base from '../../layouts/Base.astro';
 import Pie from '../base/Pie.astro';
-import marca from '../../assets/marca/pharos-marca.png';
-import { descripcionLegal, formatearFechaLarga, type DocumentoLegal } from '../../lib/legal.ts';
-import '../../styles/botones.css';
+import {
+  descripcionLegal,
+  formatearFechaLarga,
+  tituloPaginaLegal,
+  type DocumentoLegal,
+} from '../../lib/legal.ts';
+import { negocio } from '../../lib/negocio.ts';
 import '../../styles/legal.css';
 
 export interface EnlaceVersion {
@@ -37,26 +40,17 @@ const {
 
 const descripcion = descripcionLegal(documento);
 const fechaLarga = formatearFechaLarga(vigencia);
+const titulo = tituloPaginaLegal(tituloDocumento);
 ---
 
 <Base
-  titulo={`${tituloDocumento} | Pharos Dev`}
+  titulo={titulo}
   descripcion={descripcion}
   noindex={noindex}
 >
   <div class="legal-pagina">
     <header class="legal-barra">
-      <a class="legal-barra__marca" href="/" aria-label="Pharos Dev, inicio">
-        <Image
-          src={marca}
-          alt=""
-          width={44}
-          densities={[1, 2]}
-          loading="eager"
-          class="legal-barra__emblema"
-        />
-        <span class="legal-barra__nombre" aria-hidden="true">Pharos <span>Dev</span></span>
-      </a>
+      <a class="legal-barra__marca" href="/">{negocio.nombre}</a>
       <a class="legal-barra__volver" href="/">Volver al inicio</a>
     </header>
 

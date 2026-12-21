@@ -21,8 +21,6 @@ export interface EntradaLegal {
   html: string;
 }
 
-let cache: Promise<Map<DocumentoLegal, EntradaLegal[]>> | null = null;
-
 async function cargar(): Promise<Map<DocumentoLegal, EntradaLegal[]>> {
   const entradas = await getCollection('legal');
   const lista: EntradaLegal[] = entradas.map((entrada) => {
@@ -64,8 +62,5 @@ async function cargar(): Promise<Map<DocumentoLegal, EntradaLegal[]>> {
 }
 
 export function cargarVersionesLegales(): Promise<Map<DocumentoLegal, EntradaLegal[]>> {
-  if (cache === null) {
-    cache = cargar();
-  }
-  return cache;
+  return cargar();
 }

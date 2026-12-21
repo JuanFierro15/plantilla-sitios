@@ -3,6 +3,7 @@ import PaginaLegal, { type EnlaceVersion } from '../../../../components/legal/Pa
 import { cargarVersionesLegales } from '../../../../components/legal/coleccion.ts';
 import {
   DOCUMENTOS_CON_PAGINA,
+  documentosPublicados,
   fechaLegalDelBuild,
   resaltarMarcas,
   versionesPublicadas,
@@ -23,12 +24,13 @@ interface Props {
 export async function getStaticPaths() {
   const grupos = await cargarVersionesLegales();
   const fecha = fechaLegalDelBuild();
-  return DOCUMENTOS_CON_PAGINA.flatMap((documento) => {
-    const versiones = grupos.get(documento) ?? [];
-    const publicadas = versionesPublicadas(documento, versiones, fecha);
-    const vigente = publicadas[publicadas.length - 1];
-    return publicadas
-      .map((entrada) => {
+  const publicados = documentosPublicados();
+  return DOCUMENTOS_CON_PAGINA.filter((documento) => publicados.includes(documento)).flatMap(
+    (documento) => {
+      const versiones = grupos.get(documento) ?? [];
+      const publicadas = versionesPublicadas(documento, versiones, fecha);
+      const vigente = publicadas[publicadas.length - 1];
+      return publicadas.map((entrada) => {
         const esVigente = entrada.version === vigente.version;
         const anteriores: EnlaceVersion[] = esVigente
           ? publicadas.slice(0, -1).reverse().map((version) => ({
@@ -52,7 +54,8 @@ export async function getStaticPaths() {
           props,
         };
       });
-  });
+    },
+  );
 }
 
 const props = Astro.props as Props;

@@ -1,0 +1,41 @@
+---
+import {
+  documentosPublicados,
+  fechaLegalDelBuild,
+  type DocumentoLegal,
+} from '../../lib/legal.ts';
+import { negocio } from '../../lib/negocio.ts';
+import '../../styles/pie.css';
+
+const ENLACES: ReadonlyArray<{ documento: DocumentoLegal; href: string; texto: string }> = [
+  { documento: 'terminos', href: '/legal/terminos', texto: 'Términos y condiciones' },
+  {
+    documento: 'datos-personales',
+    href: '/legal/datos-personales',
+    texto: 'Tratamiento de datos personales',
+  },
+  { documento: 'cookies', href: '/legal/cookies', texto: 'Política de cookies' },
+  { documento: 'reembolso', href: '/legal/reembolso', texto: 'Reembolso y retracto' },
+];
+
+const publicados = documentosPublicados();
+const enlaces = ENLACES.filter((enlace) => publicados.includes(enlace.documento));
+const anio = fechaLegalDelBuild().slice(0, 4);
+---
+
+<footer class="pie">
+  <nav aria-label="Documentos legales">
+    <ul class="pie__lista">
+      {
+        enlaces.map((enlace) => (
+          <li>
+            <a class="pie__enlace" href={enlace.href}>
+              {enlace.texto}
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </nav>
+  <p class="pie__copyright">© {anio} {negocio.nombre}</p>
+</footer>
