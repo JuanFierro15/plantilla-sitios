@@ -1,0 +1,806 @@
+---
+import { gruposPlanes, extras } from '../../lib/planes';
+import casillas from '../../lib/casillas.json';
+import { esDemo } from '../../lib/sitio';
+import { cargarVersionesLegales } from '../legal/coleccion.ts';
+import {
+  fechaLegalDelBuild,
+  resaltarMarcas,
+  versionesPublicadas,
+} from '../../lib/legal.ts';
+import '../../styles/botones.css';
+
+const fecha = fechaLegalDelBuild();
+const versiones = await cargarVersionesLegales();
+const vigente = (documento: 'terminos' | 'datos-personales' | 'aviso-privacidad') => {
+  const publicadas = versionesPublicadas(documento, versiones.get(documento) ?? [], fecha);
+  return publicadas[publicadas.length - 1];
+};
+const versionTerminos = vigente('terminos').version;
+const versionDatos = vigente('datos-personales').version;
+const aviso = vigente('aviso-privacidad');
+
+function enlacesEnNuevaPestana(html: string): string {
+  return html
+    .replace(/<a(?=\s)/g, '<a target="_blank" rel="noopener"')
+    .replace(/<\/a>/g, ' <span class="solo-lectores">(abre en una pestaña nueva)</span></a>');
+}
+
+const avisoHtml = enlacesEnNuevaPestana(resaltarMarcas(aviso.html));
+const planes = gruposPlanes.flatMap((grupo) => grupo.planes);
+---
+
+<section class="formulario">
+  <form
+    class="formulario__formulario"
+    data-formulario
+    data-modo={esDemo ? 'demo' : 'envio'}
+    data-terminos-version={String(versionTerminos)}
+    data-datos-version={String(versionDatos)}
+    data-texto-terminos={casillas.terminos}
+    data-texto-datos={casillas.datos}
+    data-texto-publicidad={casillas.publicidad}
+    method="post"
+    novalidate
+  >
+    <div class="formulario__campo">
+      <label class="formulario__etiqueta" for="form-nombre">Nombre</label>
+      <input
+        class="formulario__control"
+        id="form-nombre"
+        name="nombre"
+        type="text"
+        autocomplete="name"
+      />
+      <p class="formulario__error" id="form-nombre-error" data-error="nombre" hidden></p>
+    </div>
+
+    <div class="formulario__campo">
+      <label class="formulario__etiqueta" for="form-telefono">WhatsApp o teléfono</label>
+      <input
+        class="formulario__control"
+        id="form-telefono"
+        name="telefono"
+        type="tel"
+        inputmode="tel"
+        autocomplete="tel"
+      />
+      <p class="formulario__error" id="form-telefono-error" data-error="telefono" hidden></p>
+    </div>
+
+    <div class="formulario__campo">
+      <label class="formulario__etiqueta" for="form-servicio">¿Qué te interesa?</label>
+      <select class="formulario__control" id="form-servicio" name="servicio">
+        <option value="">Elige una opción</option>
+        <optgroup label="Planes">
+          {planes.map((plan) => <option value={plan.id}>{plan.nombre}</option>)}
+        </optgroup>
+        <optgroup label="Extras">
+          {extras.map((extra) => <option value={extra.id}>{extra.nombre}</option>)}
+        </optgroup>
+        <optgroup label="Otras solicitudes">
+          <option value="asesoria">Aún no sé, quiero asesoría</option>
+          <option value="pqr">Petición, queja o reclamo</option>
+          <option value="datos-personales">Mis datos personales</option>
+        </optgroup>
+      </select>
+      <p class="formulario__error" id="form-servicio-error" data-error="servicio" hidden></p>
+    </div>
+
+    <div class="formulario__campo">
+      <label class="formulario__etiqueta" for="form-mensaje">
+        Mensaje <span class="formulario__opcional" data-opcional>(opcional)</span>
+      </label>
+      <textarea class="formulario__control" id="form-mensaje" name="mensaje" rows="5"></textarea>
+      <p class="formulario__error" id="form-mensaje-error" data-error="mensaje" hidden></p>
+    </div>
+
+    <div class="formulario__casillas">
+      <div class="formulario__casilla">
+        <input
+          class="formulario__casilla-control"
+          type="checkbox"
+          id="form-terminos"
+          name="terminos"
+        />
+        <div class="formulario__casilla-texto">
+          <label for="form-terminos">{casillas.terminos}</label>
+          <a href="/legal/terminos/" target="_blank" rel="noopener">
+            Leer los Términos y condiciones (abre en una pestaña nueva)
+          </a>
+        </div>
+        <p class="formulario__error" id="form-terminos-error" data-error="terminos" hidden></p>
+      </div>
+
+      <div class="formulario__casilla">
+        <input
+          class="formulario__casilla-control"
+          type="checkbox"
+          id="form-datos"
+          name="datos"
+        />
+        <div class="formulario__casilla-texto">
+          <label for="form-datos">{casillas.datos}</label>
+          <a href="/legal/datos-personales/" target="_blank" rel="noopener">
+            Leer la política de tratamiento de datos (abre en una pestaña nueva)
+          </a>
+        </div>
+        <p class="formulario__error" id="form-datos-error" data-error="datos" hidden></p>
+      </div>
+
+      <div class="formulario__casilla">
+        <input
+          class="formulario__casilla-control"
+          type="checkbox"
+          id="form-publicidad"
+          name="publicidad"
+        />
+        <div class="formulario__casilla-texto">
+          <label for="form-publicidad">{casillas.publicidad}</label>
+          <a href="/legal/datos-personales/" target="_blank" rel="noopener">
+            Leer la política de privacidad (abre en una pestaña nueva)
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div class="formulario__trampa" aria-hidden="true">
+      <input
+        id="form-sitio-web"
+        name="sitio_web"
+        type="text"
+        tabindex="-1"
+        autocomplete="off"
+      />
+    </div>
+
+    <div class="formulario__general" role="alert" data-general></div>
+
+    <div class="formulario__acciones">
+      <button class="boton boton--oro" type="submit" data-enviar>
+        <span data-texto-boton>Enviar solicitud</span>
+      </button>
+    </div>
+  </form>
+
+  <div class="formulario__exito" data-confirmacion hidden>
+    <h3 class="formulario__exito-titulo" tabindex="-1">Recibimos tu solicitud</h3>
+    <p class="formulario__exito-texto">
+      Tu solicitud quedó registrada con el radicado{' '}
+      <strong class="formulario__radicado" data-radicado></strong>.
+    </p>
+    <p class="formulario__exito-texto">
+      Fecha: <span data-fecha></span>
+    </p>
+    <div class="formulario__acciones">
+      <button class="boton boton--oro" type="button" data-copiar>Copiar radicado</button>
+      <button class="boton boton--filete" type="button" data-otra>Enviar otra solicitud</button>
+    </div>
+    <p class="formulario__copia" role="status" data-estado-copia></p>
+  </div>
+
+  <aside class="formulario__aviso" aria-labelledby="formulario-aviso-titulo">
+    <h3 id="formulario-aviso-titulo" class="formulario__aviso-titulo">{aviso.titulo}</h3>
+    <div class="formulario__aviso-texto" set:html={avisoHtml} />
+  </aside>
+</section>
+
+<style>
+  .formulario {
+    display: grid;
+    gap: var(--espacio-6);
+    max-width: var(--medida-texto);
+    color: var(--tinta-sobre-oscuro);
+  }
+
+  .formulario [hidden] {
+    display: none;
+  }
+
+  .formulario__formulario {
+    display: grid;
+    gap: var(--espacio-5);
+  }
+
+  .formulario__campo {
+    display: grid;
+    gap: var(--espacio-2);
+  }
+
+  .formulario__etiqueta {
+    font-size: var(--texto-sm);
+    font-weight: 600;
+    color: var(--marmol);
+  }
+
+  .formulario__opcional {
+    font-weight: 400;
+    color: var(--tinta-suave-sobre-oscuro);
+  }
+
+  .formulario__control {
+    width: 100%;
+    min-width: 0;
+    min-height: var(--espacio-7);
+    padding: var(--espacio-2) var(--espacio-3);
+    font: 400 var(--texto-base) / var(--interlinea-texto) var(--fuente-texto);
+    color: var(--tinta-sobre-oscuro);
+    background-color: var(--azul-egeo);
+    border: var(--filete) solid var(--azul-bruma);
+    border-radius: var(--radio-sm);
+  }
+
+  textarea.formulario__control {
+    resize: vertical;
+  }
+
+  .formulario__control option,
+  .formulario__control optgroup {
+    color: var(--tinta);
+    background-color: var(--marmol);
+  }
+
+  .formulario__control[aria-invalid='true'] {
+    border-color: var(--oro-luz);
+    border-width: var(--filete-grueso);
+  }
+
+  .formulario__error {
+    font-size: var(--texto-sm);
+    font-weight: 600;
+    color: var(--oro-luz);
+  }
+
+  .formulario__casillas {
+    display: grid;
+    gap: var(--espacio-4);
+  }
+
+  .formulario__casilla {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--espacio-2) var(--espacio-3);
+    align-items: center;
+  }
+
+  .formulario__casilla-control {
+    appearance: none;
+    display: grid;
+    place-content: center;
+    width: var(--espacio-7);
+    height: var(--espacio-7);
+    margin: 0;
+    background-color: var(--azul-egeo);
+    border: var(--filete) solid var(--azul-bruma);
+    border-radius: var(--radio-sm);
+    cursor: pointer;
+  }
+
+  .formulario__casilla-control::before {
+    content: '';
+    width: var(--espacio-5);
+    height: var(--espacio-5);
+    transform: scale(0);
+    background-color: var(--oro-luz);
+    clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 60%);
+  }
+
+  .formulario__casilla-control:checked::before {
+    transform: scale(1);
+  }
+
+  .formulario__casilla-texto {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--espacio-1) var(--espacio-3);
+    min-height: var(--espacio-7);
+    font-size: var(--texto-sm);
+  }
+
+  .formulario__casilla-texto label {
+    color: var(--tinta-sobre-oscuro);
+  }
+
+  .formulario__casilla-texto a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--espacio-7);
+    color: var(--oro-luz);
+    font-weight: 500;
+  }
+
+  .formulario__casilla .formulario__error {
+    grid-column: 1 / -1;
+  }
+
+  .formulario__trampa {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+    visibility: hidden;
+  }
+
+  .formulario__general {
+    color: var(--marmol);
+    font-weight: 500;
+  }
+
+  .formulario__general:not(:empty) {
+    padding-inline-start: var(--espacio-4);
+    border-inline-start: var(--filete-grueso) solid var(--oro-luz);
+  }
+
+  .formulario__acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--espacio-3);
+  }
+
+  .formulario__exito {
+    display: grid;
+    gap: var(--espacio-4);
+    padding: var(--espacio-5);
+    background-color: var(--azul-egeo);
+    border: var(--filete) solid var(--azul-bruma);
+    border-top: var(--filete-grueso) solid var(--oro-luz);
+    border-radius: var(--radio-md);
+  }
+
+  .formulario__exito-titulo {
+    font-size: var(--texto-xl);
+    color: var(--marmol);
+  }
+
+  .formulario__exito-texto {
+    color: var(--tinta-suave-sobre-oscuro);
+  }
+
+  .formulario__radicado {
+    color: var(--marmol);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+
+  .formulario__copia {
+    min-height: var(--espacio-5);
+    font-size: var(--texto-sm);
+    color: var(--oro-luz);
+  }
+
+  .formulario__aviso {
+    display: grid;
+    gap: var(--espacio-3);
+    padding-block-start: var(--espacio-5);
+    border-top: var(--filete) solid var(--azul-bruma);
+    color: var(--tinta-suave-sobre-oscuro);
+    font-size: var(--texto-sm);
+  }
+
+  .formulario__aviso-titulo {
+    font-size: var(--texto-lg);
+    color: var(--marmol);
+  }
+
+  .formulario__aviso-texto :global(p + p) {
+    margin-block-start: var(--espacio-3);
+  }
+
+  .formulario__aviso-texto :global(a) {
+    display: inline;
+    padding-block: var(--espacio-4);
+    color: var(--marmol);
+  }
+</style>
+
+<script>
+  const MENSAJE_NOMBRE = 'El nombre debe tener entre 2 y 120 caracteres.';
+  const MENSAJE_TELEFONO = 'Escribe un teléfono válido, por ejemplo 310 774 0572.';
+  const MENSAJE_SERVICIO = 'Elige un servicio.';
+  const MENSAJE_MAXIMO = 'El mensaje no puede pasar de 2000 caracteres.';
+  const MENSAJE_MINIMO = 'Cuéntanos más: el mensaje debe tener al menos 10 caracteres.';
+  const MENSAJE_TERMINOS = 'Marca la casilla de Términos y condiciones para continuar.';
+  const MENSAJE_DATOS = 'Marca la casilla de tratamiento de datos para continuar.';
+  const MENSAJE_DEMO =
+    'Esta es una página de demostración: el formulario todavía no envía datos. Escríbenos por WhatsApp.';
+  const MENSAJE_RECARGA =
+    'Actualizamos los documentos legales. Recarga la página para leer la versión vigente y vuelve a enviar.';
+  const MENSAJE_LIMITE =
+    'Ya recibimos varias solicitudes desde tu conexión. Intenta de nuevo en una hora o escríbenos por WhatsApp.';
+  const MENSAJE_CONEXION =
+    'No pudimos enviar tu solicitud. Revisa tu conexión e intenta de nuevo; lo que escribiste sigue aquí.';
+  const MENSAJE_GENERAL =
+    'Tuvimos un problema al recibir tu solicitud. Intenta de nuevo en unos minutos o escríbenos por WhatsApp; lo que escribiste sigue aquí.';
+  const MESES = [
+    'enero',
+    'febrero',
+    'marzo',
+    'abril',
+    'mayo',
+    'junio',
+    'julio',
+    'agosto',
+    'septiembre',
+    'octubre',
+    'noviembre',
+    'diciembre',
+  ];
+  const SERVICIOS_CON_MENSAJE = new Set(['pqr', 'datos-personales']);
+
+  type Campo = 'nombre' | 'telefono' | 'servicio' | 'mensaje' | 'terminos' | 'datos';
+  const ORDEN_CAMPOS: Campo[] = [
+    'nombre',
+    'telefono',
+    'servicio',
+    'mensaje',
+    'terminos',
+    'datos',
+  ];
+
+  function iniciar(): void {
+    const form = document.querySelector<HTMLFormElement>('[data-formulario]')!;
+
+    const nombreInput = form.querySelector<HTMLInputElement>('#form-nombre')!;
+    const telefonoInput = form.querySelector<HTMLInputElement>('#form-telefono')!;
+    const servicioSelect = form.querySelector<HTMLSelectElement>('#form-servicio')!;
+    const mensajeInput = form.querySelector<HTMLTextAreaElement>('#form-mensaje')!;
+    const terminosInput = form.querySelector<HTMLInputElement>('#form-terminos')!;
+    const datosInput = form.querySelector<HTMLInputElement>('#form-datos')!;
+    const publicidadInput = form.querySelector<HTMLInputElement>('#form-publicidad')!;
+    const trampaInput = form.querySelector<HTMLInputElement>('#form-sitio-web')!;
+    const opcional = form.querySelector<HTMLSpanElement>('[data-opcional]')!;
+    const general = form.querySelector<HTMLDivElement>('[data-general]')!;
+    const boton = form.querySelector<HTMLButtonElement>('[data-enviar]')!;
+    const textoBoton = form.querySelector<HTMLSpanElement>('[data-texto-boton]')!;
+    const confirmacion = document.querySelector<HTMLDivElement>('[data-confirmacion]')!;
+    const tituloConfirmacion =
+      confirmacion.querySelector<HTMLHeadingElement>('.formulario__exito-titulo')!;
+    const radicadoEl = confirmacion.querySelector<HTMLElement>('[data-radicado]')!;
+    const fechaEl = confirmacion.querySelector<HTMLElement>('[data-fecha]')!;
+    const copiarBoton = confirmacion.querySelector<HTMLButtonElement>('[data-copiar]')!;
+    const otraBoton = confirmacion.querySelector<HTMLButtonElement>('[data-otra]')!;
+    const estadoCopia = confirmacion.querySelector<HTMLElement>('[data-estado-copia]')!;
+
+    const controles: Record<Campo, HTMLElement> = {
+      nombre: nombreInput,
+      telefono: telefonoInput,
+      servicio: servicioSelect,
+      mensaje: mensajeInput,
+      terminos: terminosInput,
+      datos: datosInput,
+    };
+
+    function errorDe(campo: Campo): HTMLElement {
+      return form.querySelector<HTMLElement>(`[data-error="${campo}"]`)!;
+    }
+
+    function limpiarErroresCampos(): void {
+      for (const campo of ORDEN_CAMPOS) {
+        const error = errorDe(campo);
+        error.textContent = '';
+        error.hidden = true;
+        const control = controles[campo];
+        control.removeAttribute('aria-invalid');
+        control.removeAttribute('aria-describedby');
+      }
+    }
+
+    function mostrarErrorCampo(campo: Campo, mensaje: string): void {
+      const error = errorDe(campo);
+      error.textContent = mensaje;
+      error.hidden = false;
+      const control = controles[campo];
+      control.setAttribute('aria-invalid', 'true');
+      control.setAttribute('aria-describedby', error.id);
+    }
+
+    function limpiarGeneral(): void {
+      general.textContent = '';
+    }
+
+    function mostrarGeneral(mensaje: string): void {
+      general.textContent = mensaje;
+    }
+
+    function actualizarMensajeOpcional(): void {
+      const requiere = SERVICIOS_CON_MENSAJE.has(servicioSelect.value);
+      opcional.hidden = requiere;
+      if (requiere) {
+        mensajeInput.setAttribute('aria-required', 'true');
+      } else {
+        mensajeInput.removeAttribute('aria-required');
+      }
+    }
+
+    function validar(): boolean {
+      limpiarErroresCampos();
+      const errores: Array<{ campo: Campo; mensaje: string }> = [];
+
+      const nombre = [...nombreInput.value.trim()].length;
+      if (nombre < 2 || nombre > 120) {
+        errores.push({ campo: 'nombre', mensaje: MENSAJE_NOMBRE });
+      }
+
+      const telefono = telefonoInput.value.replace(/[ \-.()]/g, '');
+      if (!/^\+?[0-9]{7,15}$/.test(telefono)) {
+        errores.push({ campo: 'telefono', mensaje: MENSAJE_TELEFONO });
+      }
+
+      if (servicioSelect.value === '') {
+        errores.push({ campo: 'servicio', mensaje: MENSAJE_SERVICIO });
+      }
+
+      const mensaje = [...mensajeInput.value.trim()].length;
+      if (mensaje > 2000) {
+        errores.push({ campo: 'mensaje', mensaje: MENSAJE_MAXIMO });
+      } else if (SERVICIOS_CON_MENSAJE.has(servicioSelect.value) && mensaje < 10) {
+        errores.push({ campo: 'mensaje', mensaje: MENSAJE_MINIMO });
+      }
+
+      if (!terminosInput.checked) {
+        errores.push({ campo: 'terminos', mensaje: MENSAJE_TERMINOS });
+      }
+
+      if (!datosInput.checked) {
+        errores.push({ campo: 'datos', mensaje: MENSAJE_DATOS });
+      }
+
+      for (const error of errores) {
+        mostrarErrorCampo(error.campo, error.mensaje);
+      }
+      if (errores.length > 0) {
+        controles[errores[0].campo].focus();
+        return false;
+      }
+      return true;
+    }
+
+    function construirCuerpo(): Record<string, unknown> {
+      return {
+        nombre: nombreInput.value,
+        telefono: telefonoInput.value,
+        servicio: servicioSelect.value,
+        mensaje: mensajeInput.value,
+        casillas: {
+          terminos: terminosInput.checked,
+          datos: datosInput.checked,
+          publicidad: publicidadInput.checked,
+        },
+        documentos: {
+          terminos: Number(form.dataset.terminosVersion),
+          'datos-personales': Number(form.dataset.datosVersion),
+        },
+        textos: {
+          terminos: form.dataset.textoTerminos!,
+          datos: form.dataset.textoDatos!,
+          publicidad: form.dataset.textoPublicidad!,
+        },
+        pagina: `${location.origin}${location.pathname}`,
+        sitio_web: trampaInput.value,
+      };
+    }
+
+    function formatearFecha(fecha: string): string {
+      const instante = new Date(fecha);
+      if (Number.isNaN(instante.getTime())) return fecha;
+      const partes = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/Bogota',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      }).formatToParts(instante);
+      const valor = (tipo: string) =>
+        partes.find((parte) => parte.type === tipo)!.value;
+      const mes = MESES[Number(valor('month')) - 1];
+      return `${Number(valor('day'))} de ${mes} de ${valor('year')}, ${valor('hour')}:${valor('minute')}`;
+    }
+
+    function mostrarExito(radicado: string, fecha: string): void {
+      form.hidden = true;
+      confirmacion.hidden = false;
+      radicadoEl.textContent = radicado;
+      fechaEl.textContent = formatearFecha(fecha);
+      estadoCopia.textContent = '';
+      tituloConfirmacion.focus();
+    }
+
+    function aplicarErroresServidor(campos: Record<string, unknown>): void {
+      limpiarErroresCampos();
+      const mapa: Record<string, Campo> = {
+        nombre: 'nombre',
+        telefono: 'telefono',
+        servicio: 'servicio',
+        mensaje: 'mensaje',
+        'casillas.terminos': 'terminos',
+        'casillas.datos': 'datos',
+      };
+      const porCampo = new Map<Campo, string>();
+      let hayRecarga = false;
+      let hayGeneral = false;
+
+      for (const [clave, valor] of Object.entries(campos)) {
+        if (typeof valor !== 'string') continue;
+        const campo = mapa[clave];
+        if (campo !== undefined) {
+          porCampo.set(campo, valor);
+        } else if (clave.startsWith('documentos.') || clave.startsWith('textos.')) {
+          hayRecarga = true;
+        } else {
+          hayGeneral = true;
+        }
+      }
+
+      for (const campo of ORDEN_CAMPOS) {
+        const mensaje = porCampo.get(campo);
+        if (mensaje !== undefined) {
+          mostrarErrorCampo(campo, mensaje);
+        }
+      }
+
+      if (hayRecarga) {
+        mostrarGeneral(MENSAJE_RECARGA);
+      } else if (hayGeneral) {
+        mostrarGeneral(MENSAJE_GENERAL);
+      } else if (porCampo.size === 0) {
+        mostrarGeneral(MENSAJE_GENERAL);
+      }
+
+      const primero = ORDEN_CAMPOS.find((campo) => porCampo.has(campo));
+      if (primero !== undefined) {
+        controles[primero].focus();
+      }
+    }
+
+    function manejarRespuesta(estado: number, datos: unknown): void {
+      if (estado === 201) {
+        const cuerpo = datos as { radicado?: unknown; fecha?: unknown } | null;
+        if (
+          cuerpo !== null &&
+          typeof cuerpo.radicado === 'string' &&
+          typeof cuerpo.fecha === 'string'
+        ) {
+          mostrarExito(cuerpo.radicado, cuerpo.fecha);
+          return;
+        }
+        mostrarGeneral(MENSAJE_GENERAL);
+        return;
+      }
+
+      if (estado === 422) {
+        const cuerpo = datos as { error?: unknown; campos?: unknown } | null;
+        if (
+          cuerpo !== null &&
+          cuerpo.error === 'validacion' &&
+          cuerpo.campos !== null &&
+          typeof cuerpo.campos === 'object'
+        ) {
+          aplicarErroresServidor(cuerpo.campos as Record<string, unknown>);
+          return;
+        }
+        mostrarGeneral(MENSAJE_GENERAL);
+        return;
+      }
+
+      if (estado === 429) {
+        mostrarGeneral(MENSAJE_LIMITE);
+        return;
+      }
+
+      mostrarGeneral(MENSAJE_GENERAL);
+    }
+
+    function seleccionarTexto(elemento: HTMLElement): void {
+      const rango = document.createRange();
+      rango.selectNodeContents(elemento);
+      const seleccion = window.getSelection()!;
+      seleccion.removeAllRanges();
+      seleccion.addRange(rango);
+    }
+
+    async function copiarRadicado(): Promise<void> {
+      const radicado = radicadoEl.textContent!;
+      try {
+        await navigator.clipboard.writeText(radicado);
+        estadoCopia.textContent = 'Radicado copiado.';
+        return;
+      } catch {
+        // El navegador no permitió escribir al portapapeles.
+      }
+      seleccionarTexto(radicadoEl);
+      estadoCopia.textContent = 'Cópialo con Ctrl+C';
+    }
+
+    function restaurarBoton(): void {
+      boton.removeAttribute('aria-busy');
+      textoBoton.textContent = 'Enviar solicitud';
+    }
+
+    function reiniciarFormulario(): void {
+      form.reset();
+      limpiarErroresCampos();
+      limpiarGeneral();
+      restaurarBoton();
+      estadoCopia.textContent = '';
+      confirmacion.hidden = true;
+      form.hidden = false;
+      actualizarMensajeOpcional();
+      nombreInput.focus();
+    }
+
+    let enviando = false;
+
+    async function alEnviar(evento: SubmitEvent): Promise<void> {
+      evento.preventDefault();
+      if (enviando) return;
+      limpiarGeneral();
+      if (!validar()) return;
+      if (form.dataset.modo === 'demo') {
+        mostrarGeneral(MENSAJE_DEMO);
+        return;
+      }
+
+      enviando = true;
+      boton.setAttribute('aria-busy', 'true');
+      textoBoton.textContent = 'Enviando…';
+
+      const controlador = new AbortController();
+      const temporizador = window.setTimeout(() => controlador.abort(), 15000);
+      let estado = 0;
+      let datos: unknown = null;
+      let recibido = false;
+
+      try {
+        const respuesta = await fetch('/api/solicitud.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(construirCuerpo()),
+          signal: controlador.signal,
+        });
+        estado = respuesta.status;
+        try {
+          datos = await respuesta.json();
+          recibido = true;
+        } catch {
+          // Un error del servidor con cuerpo HTML (Apache, un proxy) no es
+          // un problema de conexión: se responde según el código.
+          recibido = estado >= 400;
+        }
+      } catch {
+        recibido = false;
+      } finally {
+        window.clearTimeout(temporizador);
+        enviando = false;
+        restaurarBoton();
+      }
+
+      if (!recibido) {
+        mostrarGeneral(MENSAJE_CONEXION);
+        return;
+      }
+      manejarRespuesta(estado, datos);
+    }
+
+    form.addEventListener('submit', (evento) => {
+      void alEnviar(evento);
+    });
+    servicioSelect.addEventListener('change', actualizarMensajeOpcional);
+    copiarBoton.addEventListener('click', () => {
+      void copiarRadicado();
+    });
+    otraBoton.addEventListener('click', reiniciarFormulario);
+
+    actualizarMensajeOpcional();
+  }
+
+  iniciar();
+</script>

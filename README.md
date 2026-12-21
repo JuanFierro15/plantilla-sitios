@@ -223,6 +223,7 @@ npm run preview       # sirve dist/ localmente
 npm run check         # revisa tipos y errores de Astro
 npm test              # ejecuta las pruebas de Playwright
 npm run test:servidor # corre las pruebas PHPUnit del servidor en Docker
+npm run test:formulario # pruebas de punta a punta del formulario (necesita Docker)
 ```
 
 `npm test` compila en `dist-pruebas/`, que está en `.gitignore` y nunca se sube al hosting.
