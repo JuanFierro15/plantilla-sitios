@@ -1,6 +1,5 @@
 ---
-import { gruposPlanes, extras } from '../../lib/planes';
-import casillas from '../../lib/casillas.json';
+import formulario from '../../lib/formulario.json';
 import { esDemo } from '../../lib/sitio';
 import { cargarVersionesLegales } from '../legal/coleccion.ts';
 import {
@@ -8,7 +7,6 @@ import {
   resaltarMarcas,
   versionesPublicadas,
 } from '../../lib/legal.ts';
-import '../../styles/botones.css';
 
 const fecha = fechaLegalDelBuild();
 const versiones = await cargarVersionesLegales();
@@ -27,7 +25,8 @@ function enlacesEnNuevaPestana(html: string): string {
 }
 
 const avisoHtml = enlacesEnNuevaPestana(resaltarMarcas(aviso.html));
-const planes = gruposPlanes.flatMap((grupo) => grupo.planes);
+const casillas = formulario.casillas;
+const servicios = Object.entries(formulario.servicios);
 ---
 
 <section class="formulario">
@@ -72,14 +71,10 @@ const planes = gruposPlanes.flatMap((grupo) => grupo.planes);
       <label class="formulario__etiqueta" for="form-servicio">¿Qué te interesa?</label>
       <select class="formulario__control" id="form-servicio" name="servicio">
         <option value="">Elige una opción</option>
-        <optgroup label="Planes">
-          {planes.map((plan) => <option value={plan.id}>{plan.nombre}</option>)}
-        </optgroup>
-        <optgroup label="Extras">
-          {extras.map((extra) => <option value={extra.id}>{extra.nombre}</option>)}
+        <optgroup label="Servicios">
+          {servicios.map(([id, etiqueta]) => <option value={id}>{etiqueta}</option>)}
         </optgroup>
         <optgroup label="Otras solicitudes">
-          <option value="asesoria">Aún no sé, quiero asesoría</option>
           <option value="pqr">Petición, queja o reclamo</option>
           <option value="datos-personales">Mis datos personales</option>
         </optgroup>
@@ -157,7 +152,7 @@ const planes = gruposPlanes.flatMap((grupo) => grupo.planes);
     <div class="formulario__general" role="alert" data-general></div>
 
     <div class="formulario__acciones">
-      <button class="boton boton--oro" type="submit" data-enviar>
+      <button class="formulario__boton" type="submit" data-enviar>
         <span data-texto-boton>Enviar solicitud</span>
       </button>
     </div>
@@ -173,8 +168,8 @@ const planes = gruposPlanes.flatMap((grupo) => grupo.planes);
       Fecha: <span data-fecha></span>
     </p>
     <div class="formulario__acciones">
-      <button class="boton boton--oro" type="button" data-copiar>Copiar radicado</button>
-      <button class="boton boton--filete" type="button" data-otra>Enviar otra solicitud</button>
+      <button class="formulario__boton" type="button" data-copiar>Copiar radicado</button>
+      <button class="formulario__boton formulario__boton--secundario" type="button" data-otra>Enviar otra solicitud</button>
     </div>
     <p class="formulario__copia" role="status" data-estado-copia></p>
   </div>
@@ -189,12 +184,17 @@ const planes = gruposPlanes.flatMap((grupo) => grupo.planes);
   .formulario {
     display: grid;
     gap: var(--espacio-6);
-    max-width: var(--medida-texto);
-    color: var(--tinta-sobre-oscuro);
+    max-width: 40rem;
+    color: var(--color-texto);
   }
 
   .formulario [hidden] {
     display: none;
+  }
+
+  .formulario :global(:focus-visible) {
+    outline: 2px solid var(--color-primario);
+    outline-offset: 2px;
   }
 
   .formulario__formulario {
@@ -210,12 +210,12 @@ const planes = gruposPlanes.flatMap((grupo) => grupo.planes);
   .formulario__etiqueta {
     font-size: var(--texto-sm);
     font-weight: 600;
-    color: var(--marmol);
+    color: var(--color-texto);
   }
 
   .formulario__opcional {
     font-weight: 400;
-    color: var(--tinta-suave-sobre-oscuro);
+    color: var(--color-texto-secundario);
   }
 
   .formulario__control {
@@ -223,10 +223,10 @@ const planes = gruposPlanes.flatMap((grupo) => grupo.planes);
     min-width: 0;
     min-height: var(--espacio-7);
     padding: var(--espacio-2) var(--espacio-3);
-    font: 400 var(--texto-base) / var(--interlinea-texto) var(--fuente-texto);
-    color: var(--tinta-sobre-oscuro);
-    background-color: var(--azul-egeo);
-    border: var(--filete) solid var(--azul-bruma);
+    font: 400 var(--texto-base) / 1.5 var(--fuente-texto);
+    color: var(--color-texto);
+    background-color: var(--color-fondo);
+    border: 1px solid var(--color-borde);
     border-radius: var(--radio-sm);
   }
 
@@ -236,19 +236,19 @@ const planes = gruposPlanes.flatMap((grupo) => grupo.planes);
 
   .formulario__control option,
   .formulario__control optgroup {
-    color: var(--tinta);
-    background-color: var(--marmol);
+    color: var(--color-texto);
+    background-color: var(--color-fondo);
   }
 
   .formulario__control[aria-invalid='true'] {
-    border-color: var(--oro-luz);
-    border-width: var(--filete-grueso);
+    border-color: var(--color-error);
+    border-width: 2px;
   }
 
   .formulario__error {
     font-size: var(--texto-sm);
     font-weight: 600;
-    color: var(--oro-luz);
+    color: var(--color-error);
   }
 
   .formulario__casillas {
@@ -270,8 +270,8 @@ const planes = gruposPlanes.flatMap((grupo) => grupo.planes);
     width: var(--espacio-7);
     height: var(--espacio-7);
     margin: 0;
-    background-color: var(--azul-egeo);
-    border: var(--filete) solid var(--azul-bruma);
+    background-color: var(--color-fondo);
+    border: 1px solid var(--color-borde);
     border-radius: var(--radio-sm);
     cursor: pointer;
   }
@@ -281,7 +281,7 @@ const planes = gruposPlanes.flatMap((grupo) => grupo.planes);
     width: var(--espacio-5);
     height: var(--espacio-5);
     transform: scale(0);
-    background-color: var(--oro-luz);
+    background-color: var(--color-primario);
     clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 60%);
   }
 
@@ -299,14 +299,14 @@ const planes = gruposPlanes.flatMap((grupo) => grupo.planes);
   }
 
   .formulario__casilla-texto label {
-    color: var(--tinta-sobre-oscuro);
+    color: var(--color-texto);
   }
 
   .formulario__casilla-texto a {
     display: inline-flex;
     align-items: center;
     min-height: var(--espacio-7);
-    color: var(--oro-luz);
+    color: var(--color-primario);
     font-weight: 500;
   }
 
@@ -328,13 +328,13 @@ const planes = gruposPlanes.flatMap((grupo) => grupo.planes);
   }
 
   .formulario__general {
-    color: var(--marmol);
+    color: var(--color-error);
     font-weight: 500;
   }
 
   .formulario__general:not(:empty) {
     padding-inline-start: var(--espacio-4);
-    border-inline-start: var(--filete-grueso) solid var(--oro-luz);
+    border-inline-start: 2px solid var(--color-error);
   }
 
   .formulario__acciones {
@@ -343,27 +343,46 @@ const planes = gruposPlanes.flatMap((grupo) => grupo.planes);
     gap: var(--espacio-3);
   }
 
+  .formulario__boton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--espacio-7);
+    padding: var(--espacio-2) var(--espacio-4);
+    font: 600 var(--texto-base) / 1.5 var(--fuente-texto);
+    color: var(--color-fondo);
+    background-color: var(--color-primario);
+    border: 2px solid var(--color-primario);
+    border-radius: var(--radio-sm);
+    cursor: pointer;
+  }
+
+  .formulario__boton--secundario {
+    color: var(--color-primario);
+    background-color: var(--color-fondo);
+  }
+
   .formulario__exito {
     display: grid;
     gap: var(--espacio-4);
     padding: var(--espacio-5);
-    background-color: var(--azul-egeo);
-    border: var(--filete) solid var(--azul-bruma);
-    border-top: var(--filete-grueso) solid var(--oro-luz);
+    background-color: var(--color-fondo);
+    border: 1px solid var(--color-borde);
+    border-top: 2px solid var(--color-primario);
     border-radius: var(--radio-md);
   }
 
   .formulario__exito-titulo {
     font-size: var(--texto-xl);
-    color: var(--marmol);
+    color: var(--color-texto);
   }
 
   .formulario__exito-texto {
-    color: var(--tinta-suave-sobre-oscuro);
+    color: var(--color-texto-secundario);
   }
 
   .formulario__radicado {
-    color: var(--marmol);
+    color: var(--color-texto);
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
     user-select: text;
@@ -372,21 +391,21 @@ const planes = gruposPlanes.flatMap((grupo) => grupo.planes);
   .formulario__copia {
     min-height: var(--espacio-5);
     font-size: var(--texto-sm);
-    color: var(--oro-luz);
+    color: var(--color-texto-secundario);
   }
 
   .formulario__aviso {
     display: grid;
     gap: var(--espacio-3);
     padding-block-start: var(--espacio-5);
-    border-top: var(--filete) solid var(--azul-bruma);
-    color: var(--tinta-suave-sobre-oscuro);
+    border-top: 1px solid var(--color-borde);
+    color: var(--color-texto-secundario);
     font-size: var(--texto-sm);
   }
 
   .formulario__aviso-titulo {
     font-size: var(--texto-lg);
-    color: var(--marmol);
+    color: var(--color-texto);
   }
 
   .formulario__aviso-texto :global(p + p) {
@@ -396,7 +415,7 @@ const planes = gruposPlanes.flatMap((grupo) => grupo.planes);
   .formulario__aviso-texto :global(a) {
     display: inline;
     padding-block: var(--espacio-4);
-    color: var(--marmol);
+    color: var(--color-primario);
   }
 </style>
 

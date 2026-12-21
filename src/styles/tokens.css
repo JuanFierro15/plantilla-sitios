@@ -5,6 +5,8 @@
   --color-texto-secundario: #4b5563;
   --color-primario: #1d4ed8;
   --color-acento: #b45309;
+  --color-error: #b91c1c;
+  --color-borde: #6b7280;
 
   /* Escala tipográfica */
   --texto-xs: 0.75rem;

@@ -97,7 +97,7 @@ async function llenar(page: Page, datos: DatosFormulario = {}): Promise<void> {
   const form = page.locator('#contacto form');
   await form.locator('[name="nombre"]').fill(datos.nombre ?? 'Ana María Pérez');
   await form.locator('[name="telefono"]').fill(datos.telefono ?? '310 774 0572');
-  await form.locator('[name="servicio"]').selectOption(datos.servicio ?? 'faro');
+  await form.locator('[name="servicio"]').selectOption(datos.servicio ?? 'servicio-principal');
   await form.locator('[name="mensaje"]').fill(
     datos.mensaje ?? 'Quiero una página para mi negocio.',
   );
@@ -183,27 +183,16 @@ test('F1. El formulario tiene los campos, etiquetas, opciones y las tres casilla
   );
   expect(grupos).toEqual([
     {
-      etiqueta: 'Planes',
+      etiqueta: 'Servicios',
       opciones: [
-        { valor: 'faro', texto: 'Faro' },
-        { valor: 'agora', texto: 'Ágora' },
-        { valor: 'hermes', texto: 'Hermes' },
-        { valor: 'dedalo', texto: 'Dédalo' },
-        { valor: 'atenea', texto: 'Atenea' },
-        { valor: 'argos', texto: 'Argos' },
-      ],
-    },
-    {
-      etiqueta: 'Extras',
-      opciones: [
-        { valor: 'menu-qr', texto: 'Menú digital con QR' },
-        { valor: 'seccion-adicional', texto: 'Sección adicional' },
+        { valor: 'servicio-principal', texto: 'Servicio principal' },
+        { valor: 'otro-servicio', texto: 'Otro servicio' },
+        { valor: 'asesoria', texto: 'Aún no sé, quiero asesoría' },
       ],
     },
     {
       etiqueta: 'Otras solicitudes',
       opciones: [
-        { valor: 'asesoria', texto: 'Aún no sé, quiero asesoría' },
         { valor: 'pqr', texto: 'Petición, queja o reclamo' },
         { valor: 'datos-personales', texto: 'Mis datos personales' },
       ],
@@ -254,7 +243,7 @@ test('F2. Cada casilla tiene su texto exacto, su enlace propio y el aviso de pri
   const aviso = page.locator('#contacto .formulario__aviso');
   await expect(aviso).toBeVisible();
   await expect(aviso.locator('h3')).toHaveText('Aviso de privacidad');
-  await expect(aviso).toContainText('somos los responsables de los datos que escribes aquí');
+  await expect(aviso).toContainText('es el responsable de los datos que escribes aquí');
   await expect(aviso).toContainText('Superintendencia de Industria y Comercio');
   const enlacesAviso = aviso.locator('a');
   await expect(enlacesAviso).toHaveCount(1);
@@ -291,7 +280,7 @@ test('F3. Abrir los enlaces en otra pestaña carga el documento y conserva lo es
   const datos: DatosFormulario = {
     nombre: 'Texto que sigue en la página',
     telefono: '+57 (310) 774-0572',
-    servicio: 'agora',
+    servicio: 'otro-servicio',
     mensaje: 'Mensaje que no se debe perder al abrir otra pestaña.',
     publicidad: true,
   };
@@ -350,7 +339,7 @@ test('F4. El mensaje pasa de opcional a obligatorio con pqr y datos-personales',
   await expect(opcional).toBeHidden();
   await expect(mensaje).toHaveAttribute('aria-required', 'true');
 
-  await form.locator('[name="servicio"]').selectOption('faro');
+  await form.locator('[name="servicio"]').selectOption('servicio-principal');
   await expect(etiqueta).toHaveText('Mensaje (opcional)', { useInnerText: true });
   await expect(opcional).toBeVisible();
   await expect(mensaje).not.toHaveAttribute('aria-required', 'true');
@@ -360,7 +349,7 @@ test('F4. El mensaje pasa de opcional a obligatorio con pqr y datos-personales',
   await expect(opcional).toBeHidden();
   await expect(mensaje).toHaveAttribute('aria-required', 'true');
 
-  await form.locator('[name="servicio"]').selectOption('faro');
+  await form.locator('[name="servicio"]').selectOption('servicio-principal');
   await expect(etiqueta).toHaveText('Mensaje (opcional)', { useInnerText: true });
   await expect(opcional).toBeVisible();
   await expect(mensaje).not.toHaveAttribute('aria-required', 'true');
@@ -467,7 +456,7 @@ test('F7. El servicio y el mensaje del cliente muestran sus mensajes exactos en 
   expect(peticiones.length).toBe(0);
 
   const casosInvalidos: Array<{ servicio: string; mensaje: string; esperado: string }> = [
-    { servicio: 'faro', mensaje: 'a'.repeat(2001), esperado: MSG.maximo },
+    { servicio: 'servicio-principal', mensaje: 'a'.repeat(2001), esperado: MSG.maximo },
     { servicio: 'pqr', mensaje: 'a'.repeat(9), esperado: MSG.minimo },
     { servicio: 'pqr', mensaje: '   123456789   ', esperado: MSG.minimo },
     { servicio: 'datos-personales', mensaje: 'a'.repeat(9), esperado: MSG.minimo },
@@ -494,8 +483,8 @@ test('F7. El servicio y el mensaje del cliente muestran sus mensajes exactos en 
   }
 
   const casosValidos: Array<{ servicio: string; mensaje: string }> = [
-    { servicio: 'faro', mensaje: '' },
-    { servicio: 'faro', mensaje: 'a'.repeat(2000) },
+    { servicio: 'servicio-principal', mensaje: '' },
+    { servicio: 'servicio-principal', mensaje: 'a'.repeat(2000) },
     { servicio: 'pqr', mensaje: 'a'.repeat(10) },
     { servicio: 'datos-personales', mensaje: 'a'.repeat(10) },
   ];
@@ -599,7 +588,7 @@ test('F9. El envío manda el JSON exacto con publicidad en false y pagina sin qu
   const datos: DatosFormulario = {
     nombre: '  Ana María  ',
     telefono: '+57 (310) 774-0572',
-    servicio: 'hermes',
+    servicio: 'otro-servicio',
     mensaje: '  Hola, quiero información.  ',
     publicidad: false,
   };
@@ -628,7 +617,7 @@ test('F9. El envío manda el JSON exacto con publicidad en false y pagina sin qu
   expect(cuerpo).toEqual({
     nombre: '  Ana María  ',
     telefono: '+57 (310) 774-0572',
-    servicio: 'hermes',
+    servicio: 'otro-servicio',
     mensaje: '  Hola, quiero información.  ',
     casillas: { terminos: true, datos: true, publicidad: false },
     documentos: { terminos: 1, 'datos-personales': 1 },
@@ -813,7 +802,7 @@ test('F16. Enviar otra solicitud limpia el formulario y un segundo envío muestr
     }),
   );
   await abrir(page);
-  await llenar(page, { nombre: 'Primera Persona', servicio: 'faro', publicidad: true });
+  await llenar(page, { nombre: 'Primera Persona', servicio: 'servicio-principal', publicidad: true });
   await botonEnviar(page).click();
   await expect(page.getByRole('heading', { name: 'Recibimos tu solicitud' })).toBeVisible();
   await expect(page.locator('[data-radicado]')).toHaveText(radicadoUno);
@@ -831,7 +820,7 @@ test('F16. Enviar otra solicitud limpia el formulario y un segundo envío muestr
   }
   await expect(form.locator('label[for="form-mensaje"]')).toHaveText('Mensaje (opcional)');
 
-  await llenar(page, { nombre: 'Segunda Persona', servicio: 'argos', mensaje: 'Otro mensaje.' });
+  await llenar(page, { nombre: 'Segunda Persona', servicio: 'otro-servicio', mensaje: 'Otro mensaje.' });
   await botonEnviar(page).click();
   await expect(page.getByRole('heading', { name: 'Recibimos tu solicitud' })).toBeVisible();
   await expect(page.locator('[data-radicado]')).toHaveText(radicadoDos);
@@ -839,7 +828,7 @@ test('F16. Enviar otra solicitud limpia el formulario y un segundo envío muestr
   await expect(page.getByText(radicadoDos, { exact: true })).toHaveCount(1);
   expect(peticiones).toHaveLength(2);
   expect(peticiones[1].cuerpo?.nombre).toBe('Segunda Persona');
-  expect(peticiones[1].cuerpo?.servicio).toBe('argos');
+  expect(peticiones[1].cuerpo?.servicio).toBe('otro-servicio');
 });
 
 test('F17. Un 422 con campos muestra cada mensaje del servidor junto a su campo y conserva lo escrito', async ({
@@ -861,7 +850,7 @@ test('F17. Un 422 con campos muestra cada mensaje del servidor junto a su campo 
   const datos: DatosFormulario = {
     nombre: 'Persona con error de servidor',
     telefono: '+57 (310) 774-0572',
-    servicio: 'atenea',
+    servicio: 'otro-servicio',
     mensaje: 'Un mensaje que se conserva.',
     publicidad: true,
   };
@@ -910,7 +899,7 @@ test('F18. Un 422 con documentos o textos muestra el mensaje de recargar documen
   const datos: DatosFormulario = {
     nombre: 'Persona con documentos viejos',
     telefono: '310 774 0572',
-    servicio: 'faro',
+    servicio: 'servicio-principal',
     mensaje: 'Mensaje conservado.',
   };
 
@@ -955,7 +944,7 @@ test('F19. Un 422 rechazado y otros campos no mapeados muestran el mensaje de er
   const datos: DatosFormulario = {
     nombre: 'Persona con rechazo',
     telefono: '310 774 0572',
-    servicio: 'agora',
+    servicio: 'otro-servicio',
     mensaje: 'Mensaje conservado en el rechazo.',
   };
   for (const respuesta of respuestas) {
@@ -983,7 +972,7 @@ test('F20. Los estados 400, 403, 413, 415 y 500 muestran el mensaje general en l
   const datos: DatosFormulario = {
     nombre: 'Persona con error del servidor',
     telefono: '+57 (310) 774-0572',
-    servicio: 'dedalo',
+    servicio: 'otro-servicio',
     mensaje: 'Mensaje conservado tras el error.',
     publicidad: true,
   };
@@ -1016,7 +1005,7 @@ test('F21. Un 429 muestra el mensaje de límite y conserva lo escrito', async ({
   const datos: DatosFormulario = {
     nombre: 'Persona con límite',
     telefono: '+57 (310) 774-0572',
-    servicio: 'menu-qr',
+    servicio: 'asesoria',
     mensaje: 'Mensaje conservado tras el límite.',
   };
   await llenar(page, datos);
@@ -1042,7 +1031,7 @@ test('F22. Sin conexión o con respuesta que no es JSON muestra el mensaje de co
   const datos: DatosFormulario = {
     nombre: 'Persona sin conexión',
     telefono: '310 774 0572',
-    servicio: 'seccion-adicional',
+    servicio: 'asesoria',
     mensaje: 'Mensaje conservado sin conexión.',
   };
 
@@ -1094,7 +1083,7 @@ test('F24. El modo demostración no hace petición, muestra su mensaje y valida 
   const datos: DatosFormulario = {
     nombre: 'Persona en demo',
     telefono: '310 774 0572',
-    servicio: 'hermes',
+    servicio: 'otro-servicio',
     mensaje: 'Mensaje de demostración.',
     publicidad: true,
   };
@@ -1354,7 +1343,7 @@ test('F30. Sin respuesta en 15 s, AbortController corta el envío y muestra el m
   const datos: DatosFormulario = {
     nombre: 'Ana María Pérez',
     telefono: '310 774 0572',
-    servicio: 'faro',
+    servicio: 'servicio-principal',
     mensaje: 'Quiero una página para mi negocio.',
   };
   await llenar(page, datos);
@@ -1386,7 +1375,7 @@ test('F31. Un 201 con cuerpo nulo, incompleto o con tipos inválidos da error ge
   const datos: DatosFormulario = {
     nombre: 'Persona con respuesta rara',
     telefono: '310 774 0572',
-    servicio: 'faro',
+    servicio: 'servicio-principal',
     mensaje: 'Mensaje para una respuesta rara.',
   };
   const casos: unknown[] = [
@@ -1434,7 +1423,7 @@ test('F32. Un 422 con un solo campo, valores no texto o combinaciones aplica sol
   const datos: DatosFormulario = {
     nombre: 'Persona con 422 variable',
     telefono: '310 774 0572',
-    servicio: 'agora',
+    servicio: 'otro-servicio',
     mensaje: 'Mensaje conservado en el 422.',
   };
   const form = page.locator('#contacto form');
@@ -1530,7 +1519,7 @@ test('F33. Un error del servidor con cuerpo HTML se responde según el código y
   const datos: DatosFormulario = {
     nombre: 'Persona con error HTML',
     telefono: '310 774 0572',
-    servicio: 'faro',
+    servicio: 'servicio-principal',
     mensaje: 'Mensaje conservado tras un error HTML.',
   };
   for (const [codigo, mensaje] of [

@@ -141,7 +141,7 @@ test('E1. Un envío correcto sin publicidad guarda la solicitud y el consentimie
   const datos: DatosEnvio = {
     nombre: 'Cliente Sin Publicidad',
     telefono: '+57 (310) 774-0572',
-    servicio: 'faro',
+    servicio: 'servicio-principal',
     mensaje: 'Quiero una página para mi negocio.',
   };
   const radicado = await enviarFormulario(page, datos);
@@ -149,7 +149,7 @@ test('E1. Un envío correcto sin publicidad guarda la solicitud y el consentimie
   expect(solicitudEnBase(radicado)).toEqual({
     radicado,
     tipo: 'cotizacion',
-    servicio: 'faro',
+    servicio: 'servicio-principal',
     nombre: 'Cliente Sin Publicidad',
     telefono: '+573107740572',
     mensaje: 'Quiero una página para mi negocio.',
@@ -196,7 +196,7 @@ test('E3. Las huellas de terminos y datos-personales coinciden con el SHA-256 de
   const radicado = await enviarFormulario(page, {
     nombre: 'Cliente De Huellas',
     telefono: '310 774 0572',
-    servicio: 'hermes',
+    servicio: 'otro-servicio',
     mensaje: 'Quiero revisar las huellas legales.',
   });
   const consentimiento = consentimientoEnBase(radicado);
@@ -224,14 +224,14 @@ test('E4. Dos envíos seguidos dan radicados consecutivos', async ({ page }) => 
   const primero = await enviarFormulario(page, {
     nombre: 'Cliente Consecutivo Uno',
     telefono: '310 774 0572',
-    servicio: 'faro',
+    servicio: 'servicio-principal',
     mensaje: 'Primer envío consecutivo.',
   });
   await page.getByRole('button', { name: 'Enviar otra solicitud' }).click();
   const segundo = await enviarFormulario(page, {
     nombre: 'Cliente Consecutivo Dos',
     telefono: '310 774 0572',
-    servicio: 'faro',
+    servicio: 'servicio-principal',
     mensaje: 'Segundo envío consecutivo.',
   });
 
@@ -250,7 +250,7 @@ test('E5. Un doble clic deja una sola fila nueva en solicitudes', async ({ page 
   const form = page.locator('#contacto form');
   await form.locator('[name="nombre"]').fill('Cliente Doble Clic');
   await form.locator('[name="telefono"]').fill('310 774 0572');
-  await form.locator('[name="servicio"]').selectOption('agora');
+  await form.locator('[name="servicio"]').selectOption('otro-servicio');
   await form.locator('[name="mensaje"]').fill('Un solo clic vale.');
   await form.locator('[name="terminos"]').check();
   await form.locator('[name="datos"]').check();
@@ -270,7 +270,7 @@ test('E6. Un envío sin una casilla obligatoria no deja filas nuevas y muestra e
     const form = page.locator('#contacto form');
     await form.locator('[name="nombre"]').fill('Cliente Sin Casilla');
     await form.locator('[name="telefono"]').fill('310 774 0572');
-    await form.locator('[name="servicio"]').selectOption('atenea');
+    await form.locator('[name="servicio"]').selectOption('otro-servicio');
     await form.locator('[name="mensaje"]').fill('Mensaje sin la casilla obligatoria.');
     await form.locator(`[name="${faltante}"]`).uncheck();
     for (const otra of ['terminos', 'datos'] as const) {
@@ -316,7 +316,7 @@ test('E7. La página servida por Apache no da errores de consola, incluidas viol
   const radicado = await enviarFormulario(page, {
     nombre: 'Cliente Sin Errores',
     telefono: '310 774 0572',
-    servicio: 'argos',
+    servicio: 'otro-servicio',
     mensaje: 'Comprobando consola y CSP.',
   });
   expect(radicado).toMatch(/^SW-\d{8}-\d{4}$/);
