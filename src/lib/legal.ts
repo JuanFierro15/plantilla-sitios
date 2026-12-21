@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, statSync, type Stats } from 'node:fs';
+import { readFileSync, readdirSync, statSync, type Stats } from 'node:fs';
 import path from 'node:path';
 import { negocio } from './negocio.ts';
 
@@ -443,7 +443,7 @@ function recorrerArchivosMd(
 }
 
 export function validarFechasCrudas(origen: string = origenLegal()): void {
-  if (!existsSync(origen)) return;
+  if (statSiExiste(origen) === null) return;
   const archivosMd: Array<{ relativa: string; absoluta: string }> = [];
   recorrerArchivosMd(origen, '', archivosMd);
 
@@ -573,7 +573,7 @@ export function validarFechasCrudas(origen: string = origenLegal()): void {
 }
 
 export function leerArchivosLegales(origen: string = origenLegal()): ArchivoLegalLeido[] {
-  if (!existsSync(origen)) return [];
+  if (statSiExiste(origen) === null) return [];
   const nombres = readdirSync(origen).sort();
   const archivos: ArchivoLegalLeido[] = [];
   for (const nombre of nombres) {

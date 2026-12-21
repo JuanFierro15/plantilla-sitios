@@ -548,3 +548,19 @@ test('Revisión PR 5. Una carpeta de documento que no se puede leer detiene el s
   const datos = JSON.parse(readFileSync(salida, 'utf8')) as { documentos: Record<string, unknown> };
   expect(Object.keys(datos.documentos)).toContain('reembolso');
 });
+
+test('Revisión PR 5. Una versión que no cabe en un entero seguro se rechaza: el servidor exige un entero', () => {
+  const dir = temporal();
+  const origen = path.join(dir, 'legal');
+  cpSync(legalFixture, origen, { recursive: true });
+  const carpeta = path.join(origen, 'cookies');
+  const grande = path.join(carpeta, 'v99999999999999999999.md');
+  const original = readFileSync(path.join(carpeta, 'v1.md'), 'utf8');
+  rmSync(path.join(carpeta, 'v1.md'));
+  writeFileSync(grande, original.replace(/^version: 1$/m, 'version: 99999999999999999999'), 'utf8');
+  const salida = path.join(dir, 'salida.json');
+  const resultado = correr(['--origen', origen, '--fecha', '2026-03-01', '--salida', salida]);
+  expect(resultado.codigo).toBe(1);
+  expect(resultado.stderr).toBe(`La versión de ${grande} es demasiado grande\n`);
+  expect(existsSync(salida)).toBe(false);
+});

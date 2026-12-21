@@ -288,6 +288,9 @@ for (const nombreCarpeta of entradas) {
     if (version < 1) {
       fallar(`La versión de ${rutaArchivo} debe ser 1 o mayor`);
     }
+    if (!Number.isSafeInteger(version)) {
+      fallar(`La versión de ${rutaArchivo} es demasiado grande`);
+    }
     if (version !== numero) {
       fallar(
         `La versión ${version} de ${rutaArchivo} no coincide con el número del archivo ${archivo}`,
