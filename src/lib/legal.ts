@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync, type Stats } from 'node:fs';
 import path from 'node:path';
 import { negocio } from './negocio.ts';
 
@@ -282,23 +282,41 @@ export function origenLegal(): string {
   return path.resolve(process.cwd(), 'src', 'content', 'legal');
 }
 
+/**
+ * Solo "no existe" (ENOENT, también un enlace roto, o ENOTDIR) cuenta como
+ * ausencia. Cualquier otro error de lectura (permisos, E/S) se relanza: un
+ * documento que no se puede leer nunca se trata como quitado.
+ */
+export function esArchivoInexistente(error: unknown): boolean {
+  const codigo = (error as { code?: unknown } | null)?.code;
+  return codigo === 'ENOENT' || codigo === 'ENOTDIR';
+}
+
+function statSiExiste(ruta: string): Stats | null {
+  try {
+    return statSync(ruta);
+  } catch (error) {
+    if (esArchivoInexistente(error)) return null;
+    throw error;
+  }
+}
+
 function documentoLegalPresente(
   documento: DocumentoLegal,
   origen: string = origenLegal(),
 ): boolean {
   const carpeta = path.join(origen, documento);
+  let nombres: string[];
   try {
-    return readdirSync(carpeta).some((nombre) => {
-      if (!/^v\d+\.md$/.test(nombre)) return false;
-      try {
-        return statSync(path.join(carpeta, nombre)).isFile();
-      } catch {
-        return false;
-      }
-    });
-  } catch {
-    return false;
+    nombres = readdirSync(carpeta);
+  } catch (error) {
+    if (esArchivoInexistente(error)) return false;
+    throw error;
   }
+  return nombres.some(
+    (nombre) =>
+      /^v\d+\.md$/.test(nombre) && statSiExiste(path.join(carpeta, nombre))?.isFile() === true,
+  );
 }
 
 /**
@@ -413,12 +431,8 @@ function recorrerArchivosMd(
 ): void {
   for (const nombre of readdirSync(carpeta).sort()) {
     const absoluta = path.join(carpeta, nombre);
-    let info;
-    try {
-      info = statSync(absoluta);
-    } catch {
-      continue;
-    }
+    const info = statSiExiste(absoluta);
+    if (info === null) continue;
     const relativa = prefijo === '' ? nombre : `${prefijo}/${nombre}`;
     if (info.isDirectory()) {
       recorrerArchivosMd(absoluta, relativa, salida);
@@ -565,25 +579,15 @@ export function leerArchivosLegales(origen: string = origenLegal()): ArchivoLega
   for (const nombre of nombres) {
     if (!(DOCUMENTOS as readonly string[]).includes(nombre)) continue;
     const rutaCarpeta = path.join(origen, nombre);
-    let infoCarpeta;
-    try {
-      infoCarpeta = statSync(rutaCarpeta);
-    } catch {
-      continue;
-    }
-    if (!infoCarpeta.isDirectory()) continue;
+    const infoCarpeta = statSiExiste(rutaCarpeta);
+    if (infoCarpeta === null || !infoCarpeta.isDirectory()) continue;
     const archivosVersion = readdirSync(rutaCarpeta)
       .filter((archivo) => /^v\d+\.md$/.test(archivo))
       .sort((a, b) => Number(a.slice(1, -3)) - Number(b.slice(1, -3)));
     for (const archivoVersion of archivosVersion) {
       const rutaAbsoluta = path.join(rutaCarpeta, archivoVersion);
-      let infoArchivo;
-      try {
-        infoArchivo = statSync(rutaAbsoluta);
-      } catch {
-        continue;
-      }
-      if (!infoArchivo.isFile()) continue;
+      const infoArchivo = statSiExiste(rutaAbsoluta);
+      if (infoArchivo === null || !infoArchivo.isFile()) continue;
       const contenido = normalizarSaltos(readFileSync(rutaAbsoluta, 'utf8'));
       const vista = rutaVisible(rutaAbsoluta);
       const front = leerMapaFrontMatter(contenido, vista);

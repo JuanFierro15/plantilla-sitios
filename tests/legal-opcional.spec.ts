@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -13,6 +14,7 @@ import path from 'node:path';
 import {
   DOCUMENTOS,
   documentosPublicados,
+  esArchivoInexistente,
   problemasEnlacesLegales,
   problemasFrenoFinal,
 } from '../src/lib/legal.ts';
@@ -774,5 +776,67 @@ test('C10. Dos builds seguidos en el mismo proceso no heredan los documentos del
     rmSync(conReembolso.carpeta, { recursive: true, force: true });
     rmSync(sinReembolso.carpeta, { recursive: true, force: true });
     rmSync(carpeta, { recursive: true, force: true });
+  }
+});
+
+function negarLectura(ruta: string): () => void {
+  if (process.platform === 'win32') {
+    const usuario = process.env.USERNAME ?? '';
+    const resultado = spawnSync('icacls', [ruta, '/deny', `${usuario}:(R)`], {
+      encoding: 'utf8',
+    });
+    if (resultado.status !== 0) {
+      throw new Error(`No se pudo negar la lectura de ${ruta}: ${resultado.stderr}`);
+    }
+    return () => {
+      spawnSync('icacls', [ruta, '/remove:d', usuario], { encoding: 'utf8' });
+    };
+  }
+  chmodSync(ruta, 0o000);
+  return () => {
+    chmodSync(ruta, 0o755);
+  };
+}
+
+test('Revisión PR 5. Solo ENOENT y ENOTDIR cuentan como documento inexistente', () => {
+  expect(esArchivoInexistente({ code: 'ENOENT' })).toBe(true);
+  expect(esArchivoInexistente({ code: 'ENOTDIR' })).toBe(true);
+  expect(esArchivoInexistente({ code: 'EPERM' })).toBe(false);
+  expect(esArchivoInexistente({ code: 'EACCES' })).toBe(false);
+  expect(esArchivoInexistente({ code: 'ELOOP' })).toBe(false);
+  expect(esArchivoInexistente({ code: 'EIO' })).toBe(false);
+  expect(esArchivoInexistente(new Error('sin código'))).toBe(false);
+  expect(esArchivoInexistente(null)).toBe(false);
+  expect(esArchivoInexistente(undefined)).toBe(false);
+});
+
+test('Revisión PR 5. Un reembolso que no se puede leer detiene el build y no se publica el sitio sin él', () => {
+  test.setTimeout(180_000);
+  const copia = crearCopia('legal-opcional-reembolso-ilegible', { limpia: true });
+  const salida = path.join(copia.carpeta, 'dist');
+  try {
+    // Sin enlaces a /legal/reembolso: así la revisión de enlaces no lo delata.
+    const rutaTerminos = path.join(copia.origen, 'terminos', 'v1.md');
+    writeFileSync(
+      rutaTerminos,
+      leer(rutaTerminos).replace(/\(\/legal\/reembolso\)/g, '(#retracto)'),
+      'utf8',
+    );
+    const reembolso = path.join(copia.origen, 'reembolso');
+    expect(documentosPublicados(copia.origen)).toContain('reembolso');
+
+    const restaurar = negarLectura(reembolso);
+    let build;
+    try {
+      expect(() => documentosPublicados(copia.origen)).toThrow(/^(EPERM|EACCES): .*scandir/);
+      build = ejecutarBuild({ LEGAL_ORIGEN_PRUEBAS: rutaRelativa(copia.origen) }, salida);
+    } finally {
+      restaurar();
+    }
+    expect(build.estado, build.salida).not.toBe(0);
+    expect(build.salida).toMatch(/EPERM|EACCES/);
+    expect(existsSync(path.join(salida, 'index.html'))).toBe(false);
+  } finally {
+    rmSync(copia.carpeta, { recursive: true, force: true });
   }
 });

@@ -89,6 +89,12 @@ const ID_SERVICIO_RESERVADOS = new Set(['pqr', 'datos-personales']);
 const CONTROL_ETIQUETA = /[\u0000-\u001F\u007F\u0080-\u009F\u2028\u2029]/u;
 const ESPACIO_EXTREMO = /^[\s\u180E]|[\s\u180E]$/u;
 
+// Solo "no existe" (ENOENT, también un enlace roto, o ENOTDIR) cuenta como
+// ausencia; cualquier otro error de lectura detiene el script.
+function esArchivoInexistente(error) {
+  return error?.code === 'ENOENT' || error?.code === 'ENOTDIR';
+}
+
 function esObjetoJson(valor) {
   return valor !== null && typeof valor === 'object' && !Array.isArray(valor);
 }
@@ -155,6 +161,9 @@ function leerFormulario(ruta) {
     if (typeof casillas[clave] !== 'string' || casillas[clave].trim() === '') {
       fallar(`En ${ruta}, casillas debe tener un texto no vacío en ${clave}`);
     }
+    if (!casillas[clave].isWellFormed()) {
+      fallar(`En ${ruta}, el texto de la casilla ${clave} tiene caracteres Unicode mal formados`);
+    }
     if ([...casillas[clave]].length > 300) {
       fallar(`El texto de la casilla ${clave} no puede pasar de 300 caracteres`);
     }
@@ -212,18 +221,27 @@ for (const nombreCarpeta of entradas) {
   let infoCarpeta;
   try {
     infoCarpeta = statSync(rutaCarpeta);
-  } catch {
-    continue;
+  } catch (error) {
+    if (esArchivoInexistente(error)) continue;
+    fallar(`No se pudo leer la carpeta ${rutaCarpeta}`);
   }
   if (!infoCarpeta.isDirectory()) continue;
 
-  const archivos = readdirSync(rutaCarpeta)
+  let nombresCarpeta;
+  try {
+    nombresCarpeta = readdirSync(rutaCarpeta);
+  } catch {
+    fallar(`No se pudo leer la carpeta ${rutaCarpeta}`);
+  }
+  const archivos = nombresCarpeta
     .filter((archivo) => /^v\d+\.md$/.test(archivo))
     .filter((archivo) => {
+      const rutaArchivo = path.join(rutaCarpeta, archivo);
       try {
-        return statSync(path.join(rutaCarpeta, archivo)).isFile();
-      } catch {
-        return false;
+        return statSync(rutaArchivo).isFile();
+      } catch (error) {
+        if (esArchivoInexistente(error)) return false;
+        fallar(`No se pudo leer el archivo ${rutaArchivo}`);
       }
     })
     .sort();
@@ -267,6 +285,9 @@ for (const nombreCarpeta of entradas) {
       fallar(`La versión de ${rutaArchivo} no es un número entero`);
     }
     const version = Number(versionTexto);
+    if (version < 1) {
+      fallar(`La versión de ${rutaArchivo} debe ser 1 o mayor`);
+    }
     if (version !== numero) {
       fallar(
         `La versión ${version} de ${rutaArchivo} no coincide con el número del archivo ${archivo}`,

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -467,4 +468,83 @@ test('C12. Un documento obligatorio con v1.md de enlace roto cuenta como ausente
     expect(resultado.stderr, documento).toBe(`Falta el documento obligatorio ${documento}\n`);
     expect(existsSync(salida), documento).toBe(false);
   }
+});
+
+function negarLectura(ruta: string): () => void {
+  if (process.platform === 'win32') {
+    const usuario = process.env.USERNAME ?? '';
+    const resultado = spawnSync('icacls', [ruta, '/deny', `${usuario}:(R)`], {
+      encoding: 'utf8',
+    });
+    if (resultado.status !== 0) {
+      throw new Error(`No se pudo negar la lectura de ${ruta}: ${resultado.stderr}`);
+    }
+    return () => {
+      spawnSync('icacls', [ruta, '/remove:d', usuario], { encoding: 'utf8' });
+    };
+  }
+  chmodSync(ruta, 0o000);
+  return () => {
+    chmodSync(ruta, 0o755);
+  };
+}
+
+test('Revisión PR 5. Una casilla con un sustituto UTF-16 suelto se rechaza (en la primera y la última casilla)', () => {
+  for (const clave of ['terminos', 'publicidad']) {
+    const formulario = base();
+    formulario.casillas[clave] = 'Texto con \ud800 suelto';
+    afirmarErrorFormulario(
+      JSON.stringify(formulario),
+      `En {ruta}, el texto de la casilla ${clave} tiene caracteres Unicode mal formados`,
+    );
+  }
+});
+
+test('Revisión PR 5. Una versión 0 se rechaza: el servidor exige versión 1 o mayor', () => {
+  const dir = temporal();
+  const origen = path.join(dir, 'legal');
+  cpSync(legalFixture, origen, { recursive: true });
+  const carpeta = path.join(origen, 'cookies');
+  const v0 = path.join(carpeta, 'v0.md');
+  const original = readFileSync(path.join(carpeta, 'v1.md'), 'utf8');
+  rmSync(path.join(carpeta, 'v1.md'));
+  writeFileSync(v0, original.replace(/^version: 1$/m, 'version: 0'), 'utf8');
+  const salida = path.join(dir, 'salida.json');
+  const resultado = correr(['--origen', origen, '--fecha', '2026-03-01', '--salida', salida]);
+  expect(resultado.codigo).toBe(1);
+  expect(resultado.stderr).toBe(`La versión de ${v0} debe ser 1 o mayor\n`);
+  expect(existsSync(salida)).toBe(false);
+});
+
+test('Revisión PR 5. Una carpeta de documento que no se puede leer detiene el script y no cuenta como ausente', () => {
+  const dir = temporal();
+  const origen = path.join(dir, 'legal');
+  cpSync(legalFixture, origen, { recursive: true });
+  const reembolso = path.join(origen, 'reembolso');
+  mkdirSync(reembolso, { recursive: true });
+  writeFileSync(
+    path.join(reembolso, 'v1.md'),
+    readFileSync(path.join(origen, 'cookies', 'v1.md'), 'utf8').replace(
+      /^documento: cookies$/m,
+      'documento: reembolso',
+    ),
+    'utf8',
+  );
+  const salida = path.join(dir, 'salida.json');
+  const restaurar = negarLectura(reembolso);
+  let resultado;
+  try {
+    resultado = correr(['--origen', origen, '--fecha', '2026-03-01', '--salida', salida]);
+  } finally {
+    restaurar();
+  }
+  expect(resultado.codigo).toBe(1);
+  expect(resultado.stderr).toBe(`No se pudo leer la carpeta ${reembolso}\n`);
+  expect(existsSync(salida)).toBe(false);
+
+  // Con la lectura restaurada, el mismo origen sí publica reembolso.
+  const otra = correr(['--origen', origen, '--fecha', '2026-03-01', '--salida', salida]);
+  expect(otra.codigo, otra.stderr).toBe(0);
+  const datos = JSON.parse(readFileSync(salida, 'utf8')) as { documentos: Record<string, unknown> };
+  expect(Object.keys(datos.documentos)).toContain('reembolso');
 });
