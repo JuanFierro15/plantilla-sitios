@@ -23,6 +23,9 @@ function ejecutarBuild(
   delete env.SITIO_PRUEBA_SEO;
   delete env.SITIO_FINAL;
   delete env.LEGAL_ORIGEN_PRUEBAS;
+  for (const clave of Object.keys(env)) {
+    if (clave.toUpperCase() === 'FORMULARIO_ORIGEN_PRUEBAS') delete env[clave];
+  }
   for (const [clave, valor] of Object.entries(variables)) {
     env[clave] = valor;
   }
@@ -308,7 +311,7 @@ function propiedadesDefinidas(css: string): Map<string, string> {
   // Una declaración comentada no define nada para el navegador.
   const sinComentarios = css.replace(/\/\*[\s\S]*?\*\//g, '');
   for (const coincidencia of sinComentarios.matchAll(
-    /(?<![\w-])(--[a-zA-Z0-9_-]+)\s*:\s*([^;{}]+);/g,
+    /(?<![\w-])(--[a-zA-Z0-9_-]+)\s*:\s*([^;{}]+)(?:;|(?=\}))/g,
   )) {
     definidas.set(coincidencia[1], coincidencia[2].trim());
   }
@@ -318,7 +321,7 @@ function propiedadesDefinidas(css: string): Map<string, string> {
 function variablesCssFaltantes(componente: string, tokensCss: string): string[] {
   const usadas = [
     ...new Set(
-      [...componente.matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)/g)].map(
+      [...componente.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)/g)].map(
         (coincidencia) => coincidencia[1],
       ),
     ),
@@ -406,6 +409,22 @@ test('P3. El componente solo usa variables CSS definidas en tokens.css o en su p
   `;
   expect(variablesCssFaltantes(conComentarios, tokensCss)).toEqual(['--azul-egeo']);
 
+  const sinPuntoYComaFinal = `
+    <style>
+      .pieza { --_sin-cierre: 1rem }
+      .otra { gap: var(--_sin-cierre); }
+    </style>
+  `;
+  expect(variablesCssFaltantes(sinPuntoYComaFinal, tokensCss)).toEqual([]);
+
+  const usoComentado = `
+    <style>
+      /* color: var(--azul-egeo); */
+      .pieza { color: var(--color-texto); }
+    </style>
+  `;
+  expect(variablesCssFaltantes(usoComentado, tokensCss)).toEqual([]);
+
   const definidas = propiedadesDefinidas(tokensCss);
   expect(definidas.get('--color-error')).toBe('#b91c1c');
   expect(definidas.get('--color-borde')).toBe('#6b7280');
@@ -467,4 +486,40 @@ test('P5. La portada tiene la sección de contacto con su h2 y el formulario den
     );
   });
   expect(vaDespuesDelPrimerParrafo).toBe(true);
+});
+
+test('P7. Con SITIO_FINAL=1, opcionesFormulario ignora FORMULARIO_ORIGEN_PRUEBAS y lee el archivo real', async () => {
+  const { opcionesFormulario } = await import('../../src/lib/opciones-formulario.ts');
+  const carpeta = path.join(BASE_BUILD, 'p7');
+  mkdirSync(carpeta, { recursive: true });
+  const archivo = path.join(carpeta, 'formulario.json');
+  writeFileSync(
+    archivo,
+    JSON.stringify({
+      casillas: { terminos: 'T', datos: 'D', publicidad: 'P' },
+      servicios: { 'solo-pruebas': 'Solo pruebas' },
+    }),
+  );
+  const antes = {
+    origen: process.env.FORMULARIO_ORIGEN_PRUEBAS,
+    final: process.env.SITIO_FINAL,
+  };
+  try {
+    process.env.FORMULARIO_ORIGEN_PRUEBAS = archivo;
+    delete process.env.SITIO_FINAL;
+    expect(Object.keys(opcionesFormulario().servicios)).toEqual(['solo-pruebas']);
+
+    process.env.SITIO_FINAL = '1';
+    expect(Object.keys(opcionesFormulario().servicios)).toEqual([
+      'servicio-principal',
+      'otro-servicio',
+      'asesoria',
+    ]);
+  } finally {
+    if (antes.origen === undefined) delete process.env.FORMULARIO_ORIGEN_PRUEBAS;
+    else process.env.FORMULARIO_ORIGEN_PRUEBAS = antes.origen;
+    if (antes.final === undefined) delete process.env.SITIO_FINAL;
+    else process.env.SITIO_FINAL = antes.final;
+    rmSync(carpeta, { recursive: true, force: true });
+  }
 });
