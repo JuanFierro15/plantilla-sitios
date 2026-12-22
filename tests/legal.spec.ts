@@ -1968,7 +1968,9 @@ test('35. El título legal agrega el sufijo solo si cabe en 70 caracteres', () =
   expect(
     tituloPaginaLegal('Política de tratamiento de datos personales y privacidad', 'Nombre del negocio'),
   ).toBe('Política de tratamiento de datos personales y privacidad');
-  expect(tituloPaginaLegal('T')).toBe(`T | ${negocio.nombre}`);
+  // Sin segundo argumento usa el nombre del negocio, que puede ser muy largo.
+  const conNombreReal = `T | ${negocio.nombre}`;
+  expect(tituloPaginaLegal('T')).toBe(conNombreReal.length <= 70 ? conNombreReal : 'T');
 });
 
 test('36. Las descripciones legales son las de la plantilla y cada página las publica', async ({
