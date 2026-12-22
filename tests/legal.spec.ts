@@ -18,7 +18,6 @@ import path from 'node:path';
 import {
   DESCRIPCIONES_LEGALES,
   DOCUMENTOS,
-  DOCUMENTOS_CON_PAGINA,
   elegirVigente,
   esProblemaTituloLegalPermitido,
   fechaHoyBogota,
@@ -35,12 +34,26 @@ import {
   versionesAnteriores,
   versionesPublicadas,
 } from '../src/lib/legal.ts';
+import { negocio } from '../src/lib/negocio.ts';
 import { esquemaLegal } from '../src/components/legal/esquema.ts';
 
 const RAIZ = process.cwd();
 const TEST_RESULTS = path.resolve(RAIZ, 'test-results');
-const FECHA_VERSION = '2026-12-20';
-const LINEA_VERSION = 'Versión 1 · Vigente desde el 20 de diciembre de 2026';
+const CARPETA_LEGAL_REAL = path.join(RAIZ, 'src', 'content', 'legal');
+const MESES_LARGOS = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre',
+] as const;
 
 const PAGINAS = [
   {
@@ -64,6 +77,87 @@ const PAGINAS = [
     enlacePie: 'Reembolso y retracto',
   },
 ] as const;
+
+interface VersionReal {
+  archivo: string;
+  version: number;
+  vigencia: string;
+}
+
+function hoyEnBogota(): string {
+  const partes = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Bogota',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const valor = (tipo: string): string =>
+    partes.find((parte) => parte.type === tipo)?.value ?? '';
+  return `${valor('year')}-${valor('month')}-${valor('day')}`;
+}
+
+function fechaLargaPropia(fecha: string): string {
+  const [anio, mes, dia] = fecha.split('-');
+  return `${Number(dia)} de ${MESES_LARGOS[Number(mes) - 1]} de ${anio}`;
+}
+
+function leerVersionReal(documento: string, archivo: string): VersionReal {
+  const contenido = readFileSync(
+    path.join(CARPETA_LEGAL_REAL, documento, archivo),
+    'utf8',
+  ).replace(/\r\n/g, '\n');
+  const version = /^version:\s*(\d+)\s*$/m.exec(contenido)?.[1];
+  const vigencia = /^vigencia:\s*(\d{4}-\d{2}-\d{2})\s*$/m.exec(contenido)?.[1];
+  if (!version || !vigencia) {
+    throw new Error(`No se pudo leer version y vigencia de src/content/legal/${documento}/${archivo}.`);
+  }
+  return { archivo, version: Number(version), vigencia };
+}
+
+function versionesReales(documento: string): VersionReal[] {
+  const carpeta = path.join(CARPETA_LEGAL_REAL, documento);
+  if (!existsSync(carpeta)) return [];
+  return readdirSync(carpeta)
+    .filter((archivo) => /^v\d+\.md$/.test(archivo))
+    .map((archivo) => leerVersionReal(documento, archivo))
+    .sort((a, b) => a.version - b.version);
+}
+
+function paginasDelSitio(): Array<(typeof PAGINAS)[number]> {
+  const publicados = new Set<string>();
+  for (const entrada of readdirSync(CARPETA_LEGAL_REAL, { withFileTypes: true })) {
+    if (!entrada.isDirectory()) continue;
+    const carpeta = path.join(CARPETA_LEGAL_REAL, entrada.name);
+    if (
+      readdirSync(carpeta, { withFileTypes: true }).some(
+        (archivo) => archivo.isFile() && /^v\d+\.md$/.test(archivo.name),
+      )
+    ) {
+      publicados.add(entrada.name);
+    }
+  }
+  for (const obligatorio of ['terminos', 'datos-personales', 'cookies']) {
+    expect(publicados.has(obligatorio), `${obligatorio} debe tener un v<n>.md`).toBe(true);
+  }
+  return PAGINAS.filter((pagina) => publicados.has(pagina.documento));
+}
+
+function versionesEnVigor(documento: string, hoy = hoyEnBogota()): VersionReal[] {
+  return versionesReales(documento).filter((version) => version.vigencia <= hoy);
+}
+
+function versionVigenteReal(documento: string, hoy = hoyEnBogota()): VersionReal {
+  const enVigor = versionesEnVigor(documento, hoy);
+  const vigente = [...enVigor].sort((a, b) => b.version - a.version)[0];
+  if (!vigente) {
+    throw new Error(`El documento ${documento} no tiene versión vigente el ${hoy}.`);
+  }
+  return vigente;
+}
+
+function lineaDeVersion(version: VersionReal): string {
+  return `Versión ${version.version} · Vigente desde el ${fechaLargaPropia(version.vigencia)}`;
+}
 
 function rutaRelativa(rutaAbsoluta: string): string {
   return path.relative(RAIZ, rutaAbsoluta).split(path.sep).join('/');
@@ -105,7 +199,7 @@ function crearCopiaLegal(nombre: string): { carpeta: string; origen: string } {
   rmSync(carpeta, { recursive: true, force: true });
   mkdirSync(carpeta, { recursive: true });
   const origen = path.join(carpeta, 'legal');
-  cpSync(path.join(RAIZ, 'src', 'content', 'legal'), origen, { recursive: true });
+  cpSync(path.join(RAIZ, 'tests', 'fixtures', 'legal'), origen, { recursive: true });
   return { carpeta, origen };
 }
 
@@ -119,7 +213,7 @@ function crearCopiaLimpiaV1(nombre: string): { carpeta: string; origen: string }
       }
     }
     const original = readFileSync(
-      path.join(RAIZ, 'src', 'content', 'legal', documento, 'v1.md'),
+      path.join(RAIZ, 'tests', 'fixtures', 'legal', documento, 'v1.md'),
       'utf8',
     ).replace(/\r\n/g, '\n');
     const v1 = original
@@ -133,7 +227,7 @@ function crearCopiaLimpiaV1(nombre: string): { carpeta: string; origen: string }
 
 function contenidoTerminos(numero: number, vigencia: string, borrador: boolean, extra = ''): string {
   const base = readFileSync(
-    path.join(RAIZ, 'src', 'content', 'legal', 'terminos', 'v1.md'),
+    path.join(RAIZ, 'tests', 'fixtures', 'legal', 'terminos', 'v1.md'),
     'utf8',
   )
     .replace(/\r\n/g, '\n')
@@ -196,21 +290,36 @@ async function enfocarConTab(page: Page, nombre: string, etiquetaEsperada: strin
 test('1. Las cuatro páginas vigentes responden 200 con su h1, versión, título, descripción y canonical', async ({
   page,
 }) => {
-  for (const pagina of PAGINAS) {
+  const paginas = paginasDelSitio();
+  const hoy = hoyEnBogota();
+  for (const pagina of paginas) {
     const url = `/legal/${pagina.documento}/`;
     const respuesta = await page.goto(url);
     expect(respuesta?.status(), url).toBe(200);
 
-    const titulosEsperados: Record<string, string> = {
-      terminos: 'Términos y condiciones | Nombre del negocio',
-      'datos-personales': 'Política de tratamiento de datos personales y privacidad',
-      cookies: 'Política de cookies | Nombre del negocio',
-      reembolso: 'Política de reembolso y retracto | Nombre del negocio',
-    };
-    await expect(page).toHaveTitle(titulosEsperados[pagina.documento]);
+    const tituloConSufijo = `${pagina.titulo} | ${negocio.nombre}`;
+    const tituloActual = await page.title();
+    expect(
+      [tituloConSufijo, pagina.titulo],
+      `título de ${pagina.documento}`,
+    ).toContain(tituloActual);
+    expect(tituloActual.length, `largo del título de ${pagina.documento}`).toBeLessThanOrEqual(70);
+
     await expect(page.locator('h1')).toHaveCount(1);
     await expect(page.locator('h1')).toHaveText(pagina.titulo);
-    await expect(page.getByText(LINEA_VERSION, { exact: true })).toBeVisible();
+
+    const enVigor = versionesEnVigor(pagina.documento, hoy);
+    const vigente = versionVigenteReal(pagina.documento, hoy);
+    const archivoVigente = `v${vigente.version}.md`;
+    expect(
+      existsSync(path.join(CARPETA_LEGAL_REAL, pagina.documento, archivoVigente)),
+      `debe existir ${archivoVigente}`,
+    ).toBe(true);
+    const vigenciaArchivo = leerVersionReal(pagina.documento, archivoVigente).vigencia;
+    expect(vigenciaArchivo, `${archivoVigente} vigencia`).toBe(vigente.vigencia);
+    await expect(
+      page.getByText(lineaDeVersion(vigente), { exact: true }),
+    ).toBeVisible();
 
     const descripcion = await page.locator('meta[name="description"]').getAttribute('content');
     expect(descripcion, `descripción de ${pagina.documento}`).not.toBeNull();
@@ -223,14 +332,19 @@ test('1. Las cuatro páginas vigentes responden 200 con su h1, versión, título
     );
     await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
     await expect(page.getByText('Esta versión ya no está vigente.', { exact: true })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Versiones anteriores' })).toHaveCount(0);
+    await expect(
+      page.getByRole('heading', { name: 'Versiones anteriores' }),
+    ).toHaveCount(enVigor.length > 1 ? 1 : 0);
 
     await expect(page.locator('header.legal-barra a[href="/"]')).toHaveCount(2);
     await expect(page.getByRole('link', { name: 'Volver al inicio' })).toHaveAttribute('href', '/');
     await expect(page.locator('footer.pie')).toBeVisible();
 
     const descargar = page.getByRole('link', { name: 'Descargar' });
-    await expect(descargar).toHaveAttribute('href', `/legal/${pagina.documento}/v1.md`);
+    await expect(descargar).toHaveAttribute(
+      'href',
+      `/legal/${pagina.documento}/${archivoVigente}`,
+    );
     await expect(descargar).toHaveAttribute('download', '');
     await expect(page.getByRole('button', { name: 'Imprimir' })).toBeVisible();
 
@@ -252,19 +366,30 @@ test('2. Las páginas fechadas responden 200 con noindex y sin canonical; aviso 
   page,
   request,
 }) => {
-  for (const pagina of PAGINAS) {
-    const url = `/legal/${pagina.documento}/${FECHA_VERSION}/`;
-    const respuesta = await page.goto(url);
-    expect(respuesta?.status(), url).toBe(200);
-    await expect(page.locator('h1')).toHaveText(pagina.titulo);
-    await expect(page.getByText(LINEA_VERSION, { exact: true })).toBeVisible();
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
-      'content',
-      'noindex, nofollow',
-    );
-    await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
-    await expect(page.locator('meta[property="og:url"]')).toHaveCount(0);
-    await expect(page.getByText('Esta versión ya no está vigente.', { exact: true })).toHaveCount(0);
+  const paginas = paginasDelSitio();
+  const hoy = hoyEnBogota();
+  for (const pagina of paginas) {
+    const enVigor = versionesEnVigor(pagina.documento, hoy);
+    const vigente = versionVigenteReal(pagina.documento, hoy);
+    for (const version of enVigor) {
+      const url = `/legal/${pagina.documento}/${version.vigencia}/`;
+      const respuesta = await page.goto(url);
+      expect(respuesta?.status(), url).toBe(200);
+      await expect(page.locator('h1')).toHaveText(pagina.titulo);
+      await expect(page.getByText(lineaDeVersion(version), { exact: true })).toBeVisible();
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+        'content',
+        'noindex, nofollow',
+      );
+      await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+      await expect(page.locator('meta[property="og:url"]')).toHaveCount(0);
+      const aviso = page.getByText('Esta versión ya no está vigente.', { exact: true });
+      if (version.version === vigente.version) {
+        await expect(aviso).toHaveCount(0);
+      } else {
+        await expect(aviso).toBeVisible();
+      }
+    }
   }
 
   const ausente = await request.get('/legal/aviso-privacidad/');
@@ -273,7 +398,7 @@ test('2. Las páginas fechadas responden 200 con noindex y sin canonical; aviso 
   const sitemapRespuesta = await request.get('/sitemap-0.xml');
   expect(sitemapRespuesta.status()).toBe(200);
   const sitemap = await sitemapRespuesta.text();
-  for (const pagina of PAGINAS) {
+  for (const pagina of paginas) {
     expect(sitemap).toContain(`<loc>https://ejemplo.com/legal/${pagina.documento}/</loc>`);
   }
   expect(sitemap).not.toMatch(/\/legal\/[\w-]+\/\d{4}-\d{2}-\d{2}\//);
@@ -283,83 +408,96 @@ test('3. Desde el pie de / se llega a cada documento legal y ninguno da 404', as
   page,
   request,
 }) => {
+  const paginas = paginasDelSitio();
   await page.goto('/');
   const enlaces = page.locator('footer.pie a[href^="/legal/"]');
-  await expect(enlaces).toHaveCount(4);
+  await expect(enlaces).toHaveCount(paginas.length);
   const hrefs = await enlaces.evaluateAll((elementos) =>
     elementos.map((elemento) => elemento.getAttribute('href')),
   );
-  expect(hrefs).toEqual([
-    '/legal/terminos',
-    '/legal/datos-personales',
-    '/legal/cookies',
-    '/legal/reembolso',
-  ]);
+  expect(hrefs).toEqual(paginas.map((pagina) => `/legal/${pagina.documento}`));
 
   for (const href of hrefs) {
     const respuesta = await request.get(href!);
     expect(respuesta.status(), href!).toBe(200);
   }
 
-  for (const indice of [1, 3]) {
+  for (const indice of [1, paginas.length - 1]) {
     await page.goto('/');
     const enlace = page.locator('footer.pie a[href^="/legal/"]').nth(indice);
-    await expect(enlace).toHaveText(PAGINAS[indice].enlacePie);
+    await expect(enlace).toHaveText(paginas[indice].enlacePie);
     const esperaRespuesta = page.waitForResponse(
       (respuesta) =>
         respuesta.request().resourceType() === 'document' && respuesta.url().includes('/legal/'),
     );
     await enlace.click();
     const respuesta = await esperaRespuesta;
-    expect(respuesta.status(), `clic en ${PAGINAS[indice].documento}`).toBe(200);
-    await expect(page.locator('h1')).toHaveText(PAGINAS[indice].titulo);
+    expect(respuesta.status(), `clic en ${paginas[indice].documento}`).toBe(200);
+    await expect(page.locator('h1')).toHaveText(paginas[indice].titulo);
   }
 });
 
 test('4. El .md de cada versión responde 200 y su SHA-256 coincide con el archivo y con vigentes.mjs', async ({
   request,
 }) => {
+  const paginas = paginasDelSitio();
+  const hoy = hoyEnBogota();
   mkdirSync(TEST_RESULTS, { recursive: true });
   const salida = path.join(TEST_RESULTS, 'legal-vigentes-prueba.json');
   rmSync(salida, { force: true });
   try {
     const script = spawnSync(
       process.execPath,
-      ['scripts/vigentes.mjs', '--fecha', FECHA_VERSION, '--salida', salida],
+      ['scripts/vigentes.mjs', '--salida', salida],
       { cwd: RAIZ, encoding: 'utf8' },
     );
     expect(script.status, `${script.stdout}\n${script.stderr}`).toBe(0);
     const vigentes = JSON.parse(readFileSync(salida, 'utf8')) as {
-      documentos: Record<string, { version: number; huella: string }>;
+      documentos: Record<string, { version: number; vigencia: string; huella: string }>;
     };
 
-    for (const documento of DOCUMENTOS_CON_PAGINA) {
-      const carpeta = path.join(RAIZ, 'src', 'content', 'legal', documento);
-      const archivos = readdirSync(carpeta)
-        .filter((archivo) => /^v\d+\.md$/.test(archivo))
-        .sort();
-      expect(archivos.length, documento).toBeGreaterThan(0);
+    for (const pagina of paginas) {
+      const documento = pagina.documento;
+      const carpeta = path.join(CARPETA_LEGAL_REAL, documento);
+      const versiones = versionesReales(documento);
+      expect(versiones.length, documento).toBeGreaterThan(0);
 
-      for (const archivo of archivos) {
-        const url = `/legal/${documento}/${archivo}`;
+      for (const version of versiones) {
+        const url = `/legal/${documento}/${version.archivo}`;
         const respuesta = await request.get(url);
-        expect(respuesta.status(), url).toBe(200);
-        const tipo = (respuesta.headers()['content-type'] ?? '').toLowerCase();
-        expect(tipo, url).toContain('text/markdown');
+        if (version.vigencia <= hoy) {
+          expect(respuesta.status(), url).toBe(200);
+          const tipo = (respuesta.headers()['content-type'] ?? '').toLowerCase();
+          expect(tipo, url).toContain('text/markdown');
 
-        const cuerpo = await respuesta.body();
-        const huellaRespuesta = createHash('sha256').update(cuerpo).digest('hex');
-        const fuente = readFileSync(path.join(carpeta, archivo), 'utf8').replace(/\r\n/g, '\n');
-        const huellaArchivo = createHash('sha256').update(fuente, 'utf8').digest('hex');
-        expect(huellaRespuesta, `${url} frente al archivo`).toBe(huellaArchivo);
-
-        const numero = Number(archivo.slice(1, -3));
-        if (vigentes.documentos[documento]?.version === numero) {
-          expect(huellaRespuesta, `${url} frente a vigentes.mjs`).toBe(
-            vigentes.documentos[documento].huella,
+          const cuerpo = await respuesta.body();
+          const huellaRespuesta = createHash('sha256').update(cuerpo).digest('hex');
+          const fuente = readFileSync(path.join(carpeta, version.archivo), 'utf8').replace(
+            /\r\n/g,
+            '\n',
           );
+          const huellaArchivo = createHash('sha256').update(fuente, 'utf8').digest('hex');
+          expect(huellaRespuesta, `${url} frente al archivo`).toBe(huellaArchivo);
+        } else {
+          expect(respuesta.status(), `${url} con vigencia futura`).toBe(404);
         }
       }
+
+      const vigente = versionVigenteReal(documento, hoy);
+      const fuenteVigente = readFileSync(
+        path.join(carpeta, vigente.archivo),
+        'utf8',
+      ).replace(/\r\n/g, '\n');
+      const huellaVigente = createHash('sha256')
+        .update(fuenteVigente, 'utf8')
+        .digest('hex');
+      expect(vigentes.documentos[documento], `${documento} en vigentes.mjs`).toBeDefined();
+      expect(vigentes.documentos[documento].version, `${documento} versión vigente`).toBe(
+        vigente.version,
+      );
+      expect(vigentes.documentos[documento].huella, `${documento} huella vigente`).toBe(
+        huellaVigente,
+      );
     }
   } finally {
     rmSync(salida, { force: true });
@@ -367,18 +505,36 @@ test('4. El .md de cada versión responde 200 y su SHA-256 coincide con el archi
 });
 
 test('5. Las marcas PENDIENTE y EJEMPLO se muestran resaltadas sin corchetes', async ({ page }) => {
-  await page.goto('/legal/datos-personales/');
-  const marcas = page.locator('mark.legal-marca');
-  await expect(marcas).toHaveCount(17);
-  const textos = await marcas.allTextContents();
-  for (const texto of textos) {
-    expect(texto).toMatch(/^(Pendiente|Ejemplo): \S/);
+  test.setTimeout(120_000);
+  const salida = path.join(TEST_RESULTS, 'legal-marcas-fixture');
+  rmSync(salida, { recursive: true, force: true });
+  try {
+    const build = ejecutarBuild(`npx astro build --outDir ${rutaRelativa(salida)}`, {
+      LEGAL_ORIGEN_PRUEBAS: 'tests/fixtures/legal',
+    });
+    expect(build.estado, build.salida).toBe(0);
+    const htmlFixture = readFileSync(
+      path.join(salida, 'legal', 'datos-personales', 'index.html'),
+      'utf8',
+    );
+    await page.setContent(htmlFixture, { waitUntil: 'domcontentloaded' });
+    const marcas = page.locator('mark.legal-marca');
+    await expect(marcas).toHaveCount(17);
+    const textos = await marcas.allTextContents();
+    for (const texto of textos) {
+      expect(texto).toMatch(/^(Pendiente|Ejemplo): \S/);
+    }
+    await expect(marcas.first()).toContainText(
+      'Pendiente: nombre de la persona natural o razón social de la empresa',
+    );
+    const visibleFixture = await page.locator('main').innerText();
+    expect(visibleFixture).not.toContain('[[');
+    expect(visibleFixture).not.toContain(']]');
+  } finally {
+    rmSync(salida, { recursive: true, force: true });
   }
-  await expect(marcas.first()).toContainText(
-    'Pendiente: nombre de la persona natural o razón social de la empresa',
-  );
 
-  for (const pagina of PAGINAS) {
+  for (const pagina of paginasDelSitio()) {
     await page.goto(`/legal/${pagina.documento}/`);
     const visible = await page.locator('main').innerText();
     expect(visible, pagina.documento).not.toContain('[[');
@@ -401,7 +557,7 @@ test('6. Sin desborde horizontal a 360 y 1440 px, axe sin violaciones graves y t
   page,
 }) => {
   test.setTimeout(120_000);
-  for (const pagina of PAGINAS) {
+  for (const pagina of paginasDelSitio()) {
     const url = `/legal/${pagina.documento}/`;
     for (const ancho of [360, 1440]) {
       await page.setViewportSize({ width: ancho, height: 800 });
@@ -431,9 +587,13 @@ test('7. Las páginas legales no traen scripts en línea ni atributos on*, y Imp
   page,
   request,
 }) => {
-  const urls = PAGINAS.flatMap((pagina) => [
+  const paginas = paginasDelSitio();
+  const hoy = hoyEnBogota();
+  const urls = paginas.flatMap((pagina) => [
     `/legal/${pagina.documento}/`,
-    `/legal/${pagina.documento}/${FECHA_VERSION}/`,
+    ...versionesEnVigor(pagina.documento, hoy).map(
+      (version) => `/legal/${pagina.documento}/${version.vigencia}/`,
+    ),
   ]);
   for (const url of urls) {
     const respuesta = await request.get(url);
@@ -477,7 +637,9 @@ test('8. Con @media print solo se ven el título, la versión y el texto', async
   await expect(page.locator('.legal-acciones')).toBeHidden();
   await expect(page.locator('footer.pie')).toBeHidden();
   await expect(page.locator('h1')).toBeVisible();
-  await expect(page.getByText(LINEA_VERSION, { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(lineaDeVersion(versionVigenteReal('terminos')), { exact: true }),
+  ).toBeVisible();
   await expect(page.locator('.legal-lectura')).toBeVisible();
   await expect(page.locator('.legal-lectura p').first()).toBeVisible();
 });
@@ -577,32 +739,32 @@ test('11. El esquema rechaza front matter inválido y acepta los valores límite
   }
 });
 
-test('12. El freno del build final falla con los documentos reales y con demo o pruebas', async () => {
+test('12. El freno del build final falla con los documentos de prueba y con demo o pruebas', async () => {
   test.setTimeout(240_000);
   const carpetaReal = path.join(TEST_RESULTS, 'legal-final-real');
   const carpetaDemo = path.join(TEST_RESULTS, 'legal-final-demo');
   const carpetaPruebas = path.join(TEST_RESULTS, 'legal-final-pruebas');
   try {
     const real = ejecutarBuild(
-      `node scripts/build-final.mjs --outDir ${rutaRelativa(carpetaReal)}`,
-      {},
+      `npx astro build --outDir ${rutaRelativa(carpetaReal)}`,
+      { SITIO_FINAL: '1', LEGAL_ORIGEN_PRUEBAS: 'tests/fixtures/legal' },
     );
     expect(real.estado, real.salida).not.toBe(0);
     expect(real.salida).toMatch(/build final/i);
     expect(real.salida).toContain(
-      'src/content/legal/terminos/v1.md: es borrador y tiene 9 marcas PENDIENTE y 3 marcas EJEMPLO',
+      'tests/fixtures/legal/terminos/v1.md: es borrador y tiene 9 marcas PENDIENTE y 3 marcas EJEMPLO',
     );
     expect(real.salida).toContain(
-      'src/content/legal/datos-personales/v1.md: es borrador y tiene 9 marcas PENDIENTE y 8 marcas EJEMPLO',
+      'tests/fixtures/legal/datos-personales/v1.md: es borrador y tiene 9 marcas PENDIENTE y 8 marcas EJEMPLO',
     );
     expect(real.salida).toContain(
-      'src/content/legal/cookies/v1.md: es borrador y tiene 1 marca PENDIENTE y 1 marca EJEMPLO',
+      'tests/fixtures/legal/cookies/v1.md: es borrador y tiene 1 marca PENDIENTE y 1 marca EJEMPLO',
     );
     expect(real.salida).toContain(
-      'src/content/legal/reembolso/v1.md: es borrador y tiene 3 marcas PENDIENTE y 2 marcas EJEMPLO',
+      'tests/fixtures/legal/reembolso/v1.md: es borrador y tiene 3 marcas PENDIENTE y 2 marcas EJEMPLO',
     );
     expect(real.salida).toContain(
-      'src/content/legal/aviso-privacidad/v1.md: es borrador y tiene 3 marcas PENDIENTE y 1 marca EJEMPLO',
+      'tests/fixtures/legal/aviso-privacidad/v1.md: es borrador y tiene 3 marcas PENDIENTE y 1 marca EJEMPLO',
     );
 
     const demo = ejecutarBuild(
@@ -932,7 +1094,7 @@ test('17. La lectura legal valida rutas externas, front matter mal formado y ent
     const externo = mkdtempSync(path.join(tmpdir(), 'pharos-legal-'));
     externos.push(externo);
     const origenExterno = path.join(externo, 'legal');
-    cpSync(path.join(RAIZ, 'src', 'content', 'legal'), origenExterno, { recursive: true });
+    cpSync(path.join(RAIZ, 'tests', 'fixtures', 'legal'), origenExterno, { recursive: true });
     const problemasExternos = problemasFrenoFinal(origenExterno, '2026-12-20');
     const rutaExternaTerminos = path
       .join(origenExterno, 'terminos', 'v1.md')
@@ -1488,11 +1650,12 @@ test('25. El freno del build final corre también en astro:build:start con build
     const salidaReal = path.join(carpeta, 'salida-real');
     const real = ejecutarBuild(`node ${scriptRel} ${rutaRelativa(salidaReal)}`, {
       SITIO_FINAL: '1',
+      LEGAL_ORIGEN_PRUEBAS: 'tests/fixtures/legal',
     });
     expect(real.estado, real.salida).not.toBe(0);
     expect(real.salida).toMatch(/build final se detuvo/i);
     expect(real.salida).toContain(
-      'src/content/legal/terminos/v1.md: es borrador y tiene 9 marcas PENDIENTE y 3 marcas EJEMPLO',
+      'tests/fixtures/legal/terminos/v1.md: es borrador y tiene 9 marcas PENDIENTE y 3 marcas EJEMPLO',
     );
 
     const salidaDemo = path.join(carpeta, 'salida-demo');
@@ -1512,36 +1675,6 @@ test('25. El freno del build final corre también en astro:build:start con build
     expect(pruebas.salida).toMatch(/build final no puede ser demo ni de pruebas/i);
   } finally {
     rmSync(carpeta, { recursive: true, force: true });
-  }
-});
-
-test('26. build-final no hereda LEGAL_ORIGEN_PRUEBAS y sigue fallando por los documentos reales', () => {
-  test.setTimeout(180_000);
-  const copia = crearCopiaLimpiaV1('legal-final-no-hereda-origen');
-  const salida = path.join(TEST_RESULTS, 'legal-build-final-no-hereda');
-  const salidaMinusculas = path.join(TEST_RESULTS, 'legal-build-final-no-hereda-minusculas');
-  try {
-    const resultado = ejecutarBuild(`node scripts/build-final.mjs --outDir ${rutaRelativa(salida)}`, {
-      LEGAL_ORIGEN_PRUEBAS: rutaRelativa(copia.origen),
-    });
-    expect(resultado.estado, resultado.salida).not.toBe(0);
-    expect(resultado.salida).toContain(
-      'src/content/legal/terminos/v1.md: es borrador y tiene 9 marcas PENDIENTE y 3 marcas EJEMPLO',
-    );
-    expect(resultado.salida).toContain('src/content/legal/aviso-privacidad/v1.md: es borrador');
-
-    const minusculas = ejecutarBuild(
-      `node scripts/build-final.mjs --outDir ${rutaRelativa(salidaMinusculas)}`,
-      { legal_origen_pruebas: rutaRelativa(copia.origen) },
-    );
-    expect(minusculas.estado, minusculas.salida).not.toBe(0);
-    expect(minusculas.salida).toContain(
-      'src/content/legal/terminos/v1.md: es borrador y tiene 9 marcas PENDIENTE y 3 marcas EJEMPLO',
-    );
-  } finally {
-    rmSync(copia.carpeta, { recursive: true, force: true });
-    rmSync(salida, { recursive: true, force: true });
-    rmSync(salidaMinusculas, { recursive: true, force: true });
   }
 });
 
@@ -1582,9 +1715,13 @@ test('27. La fecha del build se calcula una sola vez por proceso', () => {
 });
 
 test('28. El script de Imprimir queda dentro de body y antes de </body>', async ({ request }) => {
-  const urls = PAGINAS.flatMap((pagina) => [
+  const paginas = paginasDelSitio();
+  const hoy = hoyEnBogota();
+  const urls = paginas.flatMap((pagina) => [
     `/legal/${pagina.documento}/`,
-    `/legal/${pagina.documento}/${FECHA_VERSION}/`,
+    ...versionesEnVigor(pagina.documento, hoy).map(
+      (version) => `/legal/${pagina.documento}/${version.vigencia}/`,
+    ),
   ]);
   for (const url of urls) {
     const respuesta = await request.get(url);
@@ -1827,9 +1964,7 @@ test('35. El título legal agrega el sufijo solo si cabe en 70 caracteres', () =
   expect(tituloPaginaLegal('Política de tratamiento de datos personales y privacidad')).toBe(
     'Política de tratamiento de datos personales y privacidad',
   );
-  expect(tituloPaginaLegal('Términos y condiciones')).toBe(
-    'Términos y condiciones | Nombre del negocio',
-  );
+  expect(tituloPaginaLegal('T')).toBe(`T | ${negocio.nombre}`);
 });
 
 test('36. Las descripciones legales son las de la plantilla y cada página las publica', async ({
@@ -1848,11 +1983,11 @@ test('36. Las descripciones legales son las de la plantilla y cada página las p
       'Aviso breve que resume quién trata tus datos personales cuando envías el formulario de contacto, para qué los usa y cómo puedes ejercer tus derechos.',
   };
   expect(DESCRIPCIONES_LEGALES).toEqual(esperadas);
-  for (const documento of DOCUMENTOS_CON_PAGINA) {
-    await page.goto(`/legal/${documento}/`);
+  for (const pagina of paginasDelSitio()) {
+    await page.goto(`/legal/${pagina.documento}/`);
     await expect(page.locator('meta[name="description"]')).toHaveAttribute(
       'content',
-      esperadas[documento],
+      esperadas[pagina.documento],
     );
   }
 });
@@ -1862,19 +1997,15 @@ test('37. Pie, barra y copyright usan el nombre del negocio y no dejan rastro de
 }) => {
   // El año del build, en hora de Colombia, calculado aparte del código del pie.
   const anio = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Bogota', year: 'numeric' }).format(new Date());
-  const enlaces = [
-    'Términos y condiciones',
-    'Tratamiento de datos personales',
-    'Política de cookies',
-    'Reembolso y retracto',
-  ];
-  const rutas = ['/', ...DOCUMENTOS_CON_PAGINA.map((documento) => `/legal/${documento}/`)];
+  const paginas = paginasDelSitio();
+  const enlaces = paginas.map((pagina) => pagina.enlacePie);
+  const rutas = ['/', ...paginas.map((pagina) => `/legal/${pagina.documento}/`)];
   for (const ruta of rutas) {
     const respuesta = await page.goto(ruta);
     expect(respuesta?.status(), ruta).toBe(200);
     await expect(page.locator('footer.pie'), `un pie en ${ruta}`).toHaveCount(1);
     await expect(page.locator('footer.pie a[href^="/legal/"]')).toHaveText(enlaces);
-    await expect(page.locator('footer.pie')).toContainText(`© ${anio} Nombre del negocio`);
+    await expect(page.locator('footer.pie')).toContainText(`© ${anio} ${negocio.nombre}`);
     await expect(page.locator('footer.pie img, header.legal-barra img')).toHaveCount(0);
     expect(await page.title(), ruta).not.toContain('Pharos');
     const cabecera =
@@ -1883,11 +2014,11 @@ test('37. Pie, barra y copyright usan el nombre del negocio y no dejan rastro de
     expect(`${cabecera} ${pie}`.toLowerCase(), ruta).not.toContain('pharos');
   }
 
-  for (const documento of DOCUMENTOS_CON_PAGINA) {
-    await page.goto(`/legal/${documento}/`);
+  for (const pagina of paginas) {
+    await page.goto(`/legal/${pagina.documento}/`);
     const enlacesInicio = page.locator('header.legal-barra a[href="/"]');
     await expect(enlacesInicio).toHaveCount(2);
-    await expect(enlacesInicio).toHaveText(['Nombre del negocio', 'Volver al inicio']);
+    await expect(enlacesInicio).toHaveText([negocio.nombre, 'Volver al inicio']);
   }
 });
 

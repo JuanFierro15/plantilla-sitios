@@ -7,6 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -293,10 +294,17 @@ test('da la huella escrita a mano para v2.md con LF y con CRLF', () => {
   );
 });
 
-test('con el origen real y la fecha 2026-12-20 da los cinco documentos en versión 1', () => {
+test('con el origen de pruebas y la fecha 2026-12-20 da los cinco documentos en versión 1', () => {
   const dir = temporal();
-  const salida = path.join(dir, 'real.json');
-  const resultado = correr(['--fecha', '2026-12-20', '--salida', salida]);
+  const salida = path.join(dir, 'pruebas.json');
+  const resultado = correr([
+    '--origen',
+    'tests/fixtures/legal',
+    '--fecha',
+    '2026-12-20',
+    '--salida',
+    salida,
+  ]);
   expect(resultado.codigo).toBe(0);
   const datos = leerSalida(salida);
   expect(datos.fecha).toBe('2026-12-20');
@@ -312,6 +320,33 @@ test('con el origen real y la fecha 2026-12-20 da los cinco documentos en versi�
     expect(documento.vigencia).toBe('2026-12-20');
     expect(documento.borrador).toBe(true);
     expect(documento.huella).toMatch(/^[0-9a-f]{64}$/);
+  }
+  expect(datos.casillas).toEqual(CASILLAS_ESPERADAS);
+  expect(datos.servicios).toEqual(SERVICIOS_ESPERADOS);
+});
+
+test('con el origen real y sin --fecha respeta los obligatorios, el reembolso opcional y la huella de cada versión', () => {
+  const dir = temporal();
+  const salida = path.join(dir, 'real.json');
+  const resultado = correr(['--salida', salida]);
+  expect(resultado.codigo).toBe(0);
+  const datos = leerSalida(salida);
+  expect(datos.fecha).toMatch(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/);
+
+  const legalReal = path.join(raiz, 'src', 'content', 'legal');
+  const carpetaReembolso = path.join(legalReal, 'reembolso');
+  const tieneReembolso =
+    existsSync(carpetaReembolso) &&
+    readdirSync(carpetaReembolso).some((archivo) => /^v\d+\.md$/.test(archivo));
+  const esperados = ['aviso-privacidad', 'cookies', 'datos-personales', 'terminos'];
+  if (tieneReembolso) esperados.push('reembolso');
+  expect(Object.keys(datos.documentos).sort()).toEqual(esperados.sort());
+
+  for (const [documento, datosDocumento] of Object.entries(datos.documentos)) {
+    const archivo = path.join(legalReal, documento, `v${datosDocumento.version}.md`);
+    const contenido = readFileSync(archivo, 'utf8').replace(/\r\n/g, '\n');
+    const huella = createHash('sha256').update(contenido, 'utf8').digest('hex');
+    expect(datosDocumento.huella, `${documento} v${datosDocumento.version}.md`).toBe(huella);
   }
   expect(datos.casillas).toEqual(CASILLAS_ESPERADAS);
   expect(datos.servicios).toEqual(SERVICIOS_ESPERADOS);

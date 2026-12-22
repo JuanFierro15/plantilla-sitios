@@ -8,20 +8,13 @@ use PHPUnit\Framework\TestCase;
 
 final class DocumentacionServidorTest extends TestCase
 {
-    public function testReadmeDocumentaElServidorAntesDeComandos(): void
+    public function testReadmeDocumentaElServidor(): void
     {
         $raiz = dirname(__DIR__, 2);
-        $ruta = $raiz . '/README.md';
+        $ruta = $raiz . '/servidor/README.md';
         $this->assertFileExists($ruta);
         $contenido = (string) file_get_contents($ruta);
 
-        $inicio = strpos($contenido, '## Servidor del formulario');
-        $comandos = strpos($contenido, '## Comandos');
-        $this->assertIsInt($inicio);
-        $this->assertIsInt($comandos);
-        $this->assertLessThan($comandos, $inicio);
-
-        $seccion = substr($contenido, $inicio, $comandos - $inicio);
         $obligatorios = [
             'servidor/publico/solicitud.php',
             'public_html/api/solicitud.php',
@@ -61,11 +54,8 @@ final class DocumentacionServidorTest extends TestCase
             'Docker',
         ];
         foreach ($obligatorios as $texto) {
-            $this->assertStringContainsString($texto, $seccion, $texto);
+            $this->assertStringContainsString($texto, $contenido, $texto);
         }
-
-        $seccionComandos = substr($contenido, $comandos);
-        $this->assertStringContainsString('npm run test:servidor', $seccionComandos);
 
         $this->assertFileExists($raiz . '/servidor/publico/solicitud.php');
         $this->assertFileExists($raiz . '/servidor/privado/config.ejemplo.php');

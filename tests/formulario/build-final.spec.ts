@@ -71,6 +71,7 @@ test('BF1. build-final genera vigentes.json con la misma fecha del build y solo 
   expect(status, salida).toBe(0);
   expect(eventos.map((evento) => evento.kind)).toEqual(['build', 'vigentes']);
   expect(eventos[0].args.slice(-3)).toEqual(['build', '--outDir', 'dist-x']);
+  expect(eventos[0].env.SITIO_FINAL).toBe('1');
   expect(eventos[1].args.slice(1)).toEqual(['--fecha', '2026-12-20']);
   expect(path.basename(eventos[1].args[0])).toBe('vigentes.mjs');
 });
@@ -112,6 +113,29 @@ test('BF5. build-final no pasa FORMULARIO_ORIGEN_PRUEBAS al build aunque cambie 
     for (const evento of eventos) {
       const filtradas = Object.keys(evento.env).filter(
         (clave) => clave.toUpperCase() === 'FORMULARIO_ORIGEN_PRUEBAS',
+      );
+      expect(filtradas, `${variable} en ${evento.kind}`).toEqual([]);
+    }
+  }
+});
+
+test('BF6. build-final no pasa LEGAL_ORIGEN_PRUEBAS al build aunque cambie de mayúsculas', () => {
+  for (const variable of [
+    'LEGAL_ORIGEN_PRUEBAS',
+    'legal_origen_pruebas',
+    'Legal_Origen_Pruebas',
+  ]) {
+    const { status, eventos, salida } = correr(
+      ['2026-12-20T15:00:00Z'],
+      {},
+      [],
+      { [variable]: 'tests/fixtures/legal' },
+    );
+    expect(status, salida).toBe(0);
+    expect(eventos.map((evento) => evento.kind)).toEqual(['build', 'vigentes']);
+    for (const evento of eventos) {
+      const filtradas = Object.keys(evento.env).filter(
+        (clave) => clave.toUpperCase() === 'LEGAL_ORIGEN_PRUEBAS',
       );
       expect(filtradas, `${variable} en ${evento.kind}`).toEqual([]);
     }

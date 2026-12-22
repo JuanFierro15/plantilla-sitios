@@ -83,6 +83,17 @@ async function abrir(page: Page, ruta = '/'): Promise<void> {
   await expect(page.locator('#contacto form')).toHaveCount(1);
 }
 
+async function versionLegalEnPagina(
+  page: Page,
+  documento: 'terminos' | 'datos-personales',
+): Promise<number> {
+  await page.goto(`/legal/${documento}/`);
+  const texto = ((await page.locator('.legal-version').textContent()) ?? '').trim();
+  const coincidencia = /^Versión (\d+) · Vigente desde el /.exec(texto);
+  expect(coincidencia, `${documento}: ${texto}`).not.toBeNull();
+  return Number(coincidencia![1]);
+}
+
 interface DatosFormulario {
   nombre?: string;
   telefono?: string;
@@ -584,6 +595,8 @@ test('F9. El envío manda el JSON exacto con publicidad en false y pagina sin qu
   page,
 }) => {
   const peticiones = await interceptar(page, responderJson(201, { radicado: RADICADO, fecha: FECHA }));
+  const versionTerminos = await versionLegalEnPagina(page, 'terminos');
+  const versionDatos = await versionLegalEnPagina(page, 'datos-personales');
   await abrir(page, '/?utm=origen#contacto');
   const datos: DatosFormulario = {
     nombre: '  Ana María  ',
@@ -620,7 +633,7 @@ test('F9. El envío manda el JSON exacto con publicidad en false y pagina sin qu
     servicio: 'otro-servicio',
     mensaje: '  Hola, quiero información.  ',
     casillas: { terminos: true, datos: true, publicidad: false },
-    documentos: { terminos: 1, 'datos-personales': 1 },
+    documentos: { terminos: versionTerminos, 'datos-personales': versionDatos },
     textos: {
       terminos: TEXTOS.terminos,
       datos: TEXTOS.datos,

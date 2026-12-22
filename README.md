@@ -128,114 +128,8 @@ No borres `tests/formulario/build-final.spec.ts`, `tests/formulario/fake-child-p
 
 ## Servidor del formulario
 
-El formulario envía los datos a `servidor/publico/solicitud.php`, que usa el
-código privado de `servidor/privado/` para guardar la solicitud y el
-consentimiento en MySQL y avisar por correo. En el hosting compartido se
-instala así:
-
-1. **Base de datos y usuarios.** Crea la base de datos (por ejemplo `sitio`) y
-   dos usuarios:
-
-   - El usuario del sitio (por ejemplo `sitio_web`) solo necesita
-     `SELECT, INSERT, UPDATE, DELETE` sobre la base. Es el que usa
-     `solicitud.php` al atender un envío.
-   - El usuario de administración (por ejemplo `sitio_admin`) es el que corre
-     las migraciones; necesita permisos para crear tablas, índices y
-     disparadores. Las migraciones de `servidor/migraciones/` crean las tablas
-     (`001_tablas.sql`) y dos disparadores sobre `consentimientos`
-     (`002_disparadores_consentimientos.sql`) que impiden editar o borrar
-     consentimientos: solo se pueden insertar. Para crear disparadores, MySQL
-     pide el privilegio `TRIGGER` y, si el registro binario está activado,
-     además `SUPER` o `log_bin_trust_function_creators = 1`; el usuario del
-     sitio no debe tener permisos para crear ni borrar disparadores.
-
-2. **Archivos públicos y privados.**
-
-   - Sube `servidor/publico/solicitud.php` a `public_html/api/solicitud.php`.
-   - Copia el contenido de `servidor/privado/` a la carpeta privada
-     `servidor-formulario/`, al lado de `public_html` (fuera de la web). Allí
-     van también `config.php`, `vigentes.json` y las dependencias de Composer:
-     instálalas en esa misma carpeta con `composer install --no-dev` (el repo
-     usa `composer install --working-dir=/home/sitio/servidor-formulario --no-interaction --no-progress`
-     en `scripts/probar-servidor.mjs` para las pruebas), para que exista
-     `servidor-formulario/vendor/autoload.php`. Así no se instala PHPUnit en el
-     hosting.
-   - Sube `servidor/migraciones/` a la carpeta `migraciones/` que está junto a
-     `servidor-formulario/` (fuera de `public_html`; en Docker se monta en
-     `/home/sitio/migraciones`, junto a `/home/sitio/servidor-formulario`).
-     `migrar.php` busca las migraciones primero en
-     `dirname(__DIR__) . '/migraciones'`, es decir, en esa carpeta hermana de
-     `servidor-formulario/`, y si no existe ahí, dentro de
-     `servidor-formulario/migraciones/`.
-
-3. **Configuración.** Copia `servidor/privado/config.ejemplo.php` como
-   `servidor-formulario/config.php` y llena cada clave:
-
-   - `origenes`: lista de orígenes permitidos para la página y para la
-     cabecera `Origin` de las peticiones (esquema y dominio, con barra final
-     opcional; sin ruta). El servidor compara `Origin` contra esta lista pero
-     no envía cabeceras CORS.
-   - `limite_por_hora`: envíos permitidos por hora desde una misma IP.
-   - `sal_ip`: sal larga y aleatoria de 16 caracteres o más; no uses la del
-     ejemplo. Con la sal de ejemplo o una más corta, el formulario responde
-     error interno.
-   - `prefijo_radicado`: de 2 a 4 letras mayúsculas sin tilde (por ejemplo
-     `SW`). Identifica las solicitudes de este sitio y forma los radicados
-     `<PREFIJO>-AAAAMMDD-NNNN`. No se cambia después de publicar, porque los
-     radicados anteriores dejarían de reconocerse (incluido `titular.php`).
-   - `vigentes`: ruta al archivo `vigentes.json` (por ejemplo
-     `__DIR__ . '/vigentes.json'`).
-   - `base_datos`: conexión MySQL con el usuario del sitio (`sitio_web`).
-   - `base_datos_admin`: conexión MySQL con el usuario de administración
-     (`sitio_admin`), que usan las migraciones.
-   - `correo`: servidor SMTP, remitente y destinatarios del aviso. Si falta o
-     está mal configurado, la solicitud se guarda igual pero no se envía el
-     aviso.
-
-4. **Publicar y subir `vigentes.json`.** Compila el sitio y sube `dist/` como
-   se explica en [Publicar el sitio final en Apache o LiteSpeed](#publicar-el-sitio-final-en-apache-o-litespeed).
-   Cada vez que recompiles el sitio, sube `vigentes.json` a la ruta de la clave
-   `vigentes` de `config.php`. Ese archivo trae los documentos, las casillas y
-   la clave `servicios`: un objeto con los ids y las etiquetas visibles de las
-   opciones de "¿Qué te interesa?". Las casillas y `servicios` salen de
-   `src/lib/formulario.json`. Las opciones `pqr` ("Petición, queja o
-   reclamo") y `datos-personales` ("Mis datos personales") son fijas del
-   servidor y no van en `servicios`. Si `vigentes.json` falta, no se puede leer
-   o no trae `servicios` con la forma esperada, el formulario responde `500`
-   `{"error":"interno"}` y no guarda la solicitud.
-
-5. **Migraciones y atención de derechos.** Desde la carpeta
-   `servidor-formulario/`, corre:
-
-   ```bash
-   php migrar.php
-   ```
-
-   Aplica las migraciones pendientes de `servidor/migraciones/` con el usuario
-   `base_datos_admin` y las anota en la tabla `migraciones`; si no hay
-   pendientes, no cambia nada.
-
-   Para suprimir datos, registrar eventos y buscar solicitudes por teléfono,
-   `php titular.php` se corre desde la misma carpeta y solo funciona en la
-   línea de comandos. Los comandos que acepta su ayuda son:
-
-   ```bash
-   php titular.php suprimir <radicado> --canal <canal> --atendio <nombre> [--detalle <texto>]
-   php titular.php evento <tipo> [--radicado <radicado>] --canal <canal> --atendio <nombre> [--detalle <texto>]
-   php titular.php buscar <telefono>
-   ```
-
-   Los canales válidos son `whatsapp`, `telefono`, `correo`, `formulario` y
-   `presencial`; los tipos de evento son `revocacion`, `baja-publicidad`,
-   `consulta` y `reclamo` (`revocacion` y `baja-publicidad` exigen
-   `--radicado`). `suprimir` borra nombre, teléfono y mensaje de la solicitud,
-   la marca como `suprimida` y registra el evento; el radicado debe tener el
-   prefijo configurado en `prefijo_radicado`. Si `prefijo_radicado` falta o no
-   es válido, `titular.php` sale con código 1 sin tocar la base.
-
-6. **Pruebas.** `npm run test:servidor` corre las pruebas PHPUnit del servidor
-   contra MySQL 8.0 y Mailpit en Docker. Necesita Docker instalado y no usa tu
-   PHP local.
+El formulario usa el servidor PHP y MySQL que vive en `servidor/`.
+La instalación, la configuración y las pruebas están en [servidor/README.md](servidor/README.md).
 
 ## Comandos
 
@@ -249,10 +143,11 @@ npm run check         # revisa tipos y errores de Astro
 npm test              # ejecuta las pruebas de Playwright
 npm run test:servidor # corre las pruebas PHPUnit del servidor en Docker
 npm run test:formulario # pruebas de punta a punta del formulario (necesita Docker)
+npm run test:cliente # simula los datos de un cliente y corre Playwright en una copia
 ```
 
 `npm test` compila en `dist-pruebas/`, que está en `.gitignore` y nunca se sube al hosting.
 
-La suite completa (tipos, página, servidor y formulario) corre en GitHub Actions en cada push de un PR y en `main`: `.github/workflows/ci.yml`. En tu computador basta con las pruebas de lo que cambiaste, por ejemplo `npm test -- tests/seo.spec.ts`; el PR se fusiona cuando la suite de su último commit pasa.
+`npm run test:cliente` es de la plantilla: copia el repositorio a `.cliente-simulado/`, aplica los datos de un cliente de prueba y corre Playwright en esa copia; en los sitios de clientes no se usa.
 
-**Aviso:** varias pruebas esperan los datos de ejemplo. Al cambiar el nombre del negocio, completar los textos legales, borrar `src/content/legal/reembolso/` o reemplazar este README, fallan aunque el sitio esté bien. Mientras se resuelve la [issue #9 de la plantilla](https://github.com/JuanFierro15/plantilla-sitios/issues/9), actualiza en esas pruebas los valores esperados.
+La suite completa (tipos, página, servidor, formulario y cliente simulado) corre en GitHub Actions en cada push de un PR y en `main`: `.github/workflows/ci.yml`. En tu computador basta con las pruebas de lo que cambiaste, por ejemplo `npm test -- tests/seo.spec.ts`; el PR se fusiona cuando la suite de su último commit pasa.

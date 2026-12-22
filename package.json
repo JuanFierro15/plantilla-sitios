@@ -15,7 +15,8 @@
     "test": "playwright test",
     "vigentes": "node scripts/vigentes.mjs",
     "test:servidor": "node scripts/probar-servidor.mjs",
-    "test:formulario": "node scripts/probar-formulario.mjs"
+    "test:formulario": "node scripts/probar-formulario.mjs",
+    "test:cliente": "node scripts/probar-cliente.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "3.7.8",

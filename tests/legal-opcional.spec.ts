@@ -104,7 +104,7 @@ function crearCopia(
   rmSync(carpeta, { recursive: true, force: true });
   mkdirSync(carpeta, { recursive: true });
   const origen = path.join(carpeta, 'legal');
-  cpSync(path.join(RAIZ, 'src', 'content', 'legal'), origen, { recursive: true });
+  cpSync(path.join(RAIZ, 'tests', 'fixtures', 'legal'), origen, { recursive: true });
   if (opciones.limpia) {
     for (const documento of DOCUMENTOS) {
       const rutaV1 = path.join(origen, documento, 'v1.md');
