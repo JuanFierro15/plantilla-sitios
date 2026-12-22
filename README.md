@@ -118,7 +118,7 @@ En la demo (`SITIO_DEMO=1`) el formulario valida igual que en producción pero n
 Si un cliente no lleva formulario:
 
 1. En `src/pages/index.astro`, quita el `import` de `Formulario` y la sección `#contacto` completa junto con su regla `#contacto` del `<style>`; o, si la sección se queda con otro contenido, el `import` y solo el `<div data-seccion="formulario">`.
-2. Borra `src/components/formulario/`, `src/lib/opciones-formulario.ts`, `tests/formulario/formulario.spec.ts`, `tests/formulario/formulario.e2e.ts`, `tests/formulario/formulario-plantilla.spec.ts`, `tests/formulario/probar-formulario.spec.ts`, `tests/formulario/config.formulario.php`, `scripts/probar-formulario.mjs`, `playwright.formulario.config.ts` y `servidor/docker/compose.formulario.yaml`, y quita el script `test:formulario` de `package.json`.
+2. Borra `src/components/formulario/`, `src/lib/opciones-formulario.ts`, `tests/formulario/formulario.spec.ts`, `tests/formulario/formulario.e2e.ts`, `tests/formulario/formulario-plantilla.spec.ts`, `tests/formulario/probar-formulario.spec.ts`, `tests/formulario/config.formulario.php`, `scripts/probar-formulario.mjs`, `playwright.formulario.config.ts` y `servidor/docker/compose.formulario.yaml`, y quita el script `test:formulario` de `package.json` y el trabajo `formulario` completo de `.github/workflows/ci.yml` (si se queda, el CI falla en cada PR). El trabajo `servidor` se queda: prueba `servidor/`, que sigue en el repositorio.
 3. No subas `servidor/` ni `vigentes.json` al hosting.
 4. Revisa en los textos legales las secciones que hablan del formulario.
 
@@ -252,3 +252,7 @@ npm run test:formulario # pruebas de punta a punta del formulario (necesita Dock
 ```
 
 `npm test` compila en `dist-pruebas/`, que está en `.gitignore` y nunca se sube al hosting.
+
+La suite completa (tipos, página, servidor y formulario) corre en GitHub Actions en cada push de un PR y en `main`: `.github/workflows/ci.yml`. En tu computador basta con las pruebas de lo que cambiaste, por ejemplo `npm test -- tests/seo.spec.ts`; el PR se fusiona cuando la suite de su último commit pasa.
+
+**Aviso:** varias pruebas esperan los datos de ejemplo. Al cambiar el nombre del negocio, completar los textos legales, borrar `src/content/legal/reembolso/` o reemplazar este README, fallan aunque el sitio esté bien. Mientras se resuelve la [issue #9 de la plantilla](https://github.com/JuanFierro15/plantilla-sitios/issues/9), actualiza en esas pruebas los valores esperados.
