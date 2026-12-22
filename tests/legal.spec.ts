@@ -298,12 +298,9 @@ test('1. Las cuatro páginas vigentes responden 200 con su h1, versión, título
     expect(respuesta?.status(), url).toBe(200);
 
     const tituloConSufijo = `${pagina.titulo} | ${negocio.nombre}`;
-    const tituloActual = await page.title();
-    expect(
-      [tituloConSufijo, pagina.titulo],
-      `título de ${pagina.documento}`,
-    ).toContain(tituloActual);
-    expect(tituloActual.length, `largo del título de ${pagina.documento}`).toBeLessThanOrEqual(70);
+    await expect(page, `título de ${pagina.documento}`).toHaveTitle(
+      tituloConSufijo.length <= 70 ? tituloConSufijo : pagina.titulo,
+    );
 
     await expect(page.locator('h1')).toHaveCount(1);
     await expect(page.locator('h1')).toHaveText(pagina.titulo);
@@ -389,6 +386,13 @@ test('2. Las páginas fechadas responden 200 con noindex y sin canonical; aviso 
       } else {
         await expect(aviso).toBeVisible();
       }
+    }
+    for (const futura of versionesReales(pagina.documento).filter(
+      (version) => version.vigencia > hoy,
+    )) {
+      const url = `/legal/${pagina.documento}/${futura.vigencia}/`;
+      const respuesta = await request.get(url);
+      expect(respuesta.status(), `${url} con vigencia futura`).toBe(404);
     }
   }
 
@@ -1961,9 +1965,9 @@ test('35. El título legal agrega el sufijo solo si cabe en 70 caracteres', () =
     `Términos y condiciones | ${nombre70}`,
   );
   expect(tituloPaginaLegal('Términos y condiciones', nombre71)).toBe('Términos y condiciones');
-  expect(tituloPaginaLegal('Política de tratamiento de datos personales y privacidad')).toBe(
-    'Política de tratamiento de datos personales y privacidad',
-  );
+  expect(
+    tituloPaginaLegal('Política de tratamiento de datos personales y privacidad', 'Nombre del negocio'),
+  ).toBe('Política de tratamiento de datos personales y privacidad');
   expect(tituloPaginaLegal('T')).toBe(`T | ${negocio.nombre}`);
 });
 

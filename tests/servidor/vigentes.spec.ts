@@ -325,13 +325,18 @@ test('con el origen de pruebas y la fecha 2026-12-20 da los cinco documentos en 
   expect(datos.servicios).toEqual(SERVICIOS_ESPERADOS);
 });
 
-test('con el origen real y sin --fecha respeta los obligatorios, el reembolso opcional y la huella de cada versión', () => {
+test('con el origen real y sin --fecha da la versión vigente hoy de cada documento, con su huella y el reembolso opcional', () => {
+  const hoyEnBogota = () =>
+    new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bogota' }).format(new Date());
   const dir = temporal();
   const salida = path.join(dir, 'real.json');
+  const antes = hoyEnBogota();
   const resultado = correr(['--salida', salida]);
+  const despues = hoyEnBogota();
   expect(resultado.codigo).toBe(0);
   const datos = leerSalida(salida);
-  expect(datos.fecha).toMatch(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/);
+  // Dos valores solo si la medianoche cae en medio de la corrida.
+  expect([antes, despues]).toContain(datos.fecha);
 
   const legalReal = path.join(raiz, 'src', 'content', 'legal');
   const carpetaReembolso = path.join(legalReal, 'reembolso');
@@ -343,10 +348,25 @@ test('con el origen real y sin --fecha respeta los obligatorios, el reembolso op
   expect(Object.keys(datos.documentos).sort()).toEqual(esperados.sort());
 
   for (const [documento, datosDocumento] of Object.entries(datos.documentos)) {
-    const archivo = path.join(legalReal, documento, `v${datosDocumento.version}.md`);
-    const contenido = readFileSync(archivo, 'utf8').replace(/\r\n/g, '\n');
-    const huella = createHash('sha256').update(contenido, 'utf8').digest('hex');
-    expect(datosDocumento.huella, `${documento} v${datosDocumento.version}.md`).toBe(huella);
+    const carpeta = path.join(legalReal, documento);
+    const vigente = readdirSync(carpeta)
+      .filter((archivo) => /^v\d+\.md$/.test(archivo))
+      .map((archivo) => {
+        const contenido = readFileSync(path.join(carpeta, archivo), 'utf8').replace(/\r\n/g, '\n');
+        return {
+          version: Number(archivo.slice(1, -3)),
+          vigencia: /^vigencia:\s*(\d{4}-\d{2}-\d{2})\s*$/m.exec(contenido)?.[1] ?? '',
+          huella: createHash('sha256').update(contenido, 'utf8').digest('hex'),
+        };
+      })
+      .filter((version) => version.vigencia !== '' && version.vigencia <= datos.fecha)
+      .sort((a, b) => b.version - a.version)[0];
+    expect(vigente, `${documento} con versión vigente el ${datos.fecha}`).toBeDefined();
+    expect(datosDocumento.version, `versión vigente de ${documento}`).toBe(vigente.version);
+    expect(datosDocumento.vigencia, `vigencia de ${documento}`).toBe(vigente.vigencia);
+    expect(datosDocumento.huella, `huella de ${documento} v${vigente.version}.md`).toBe(
+      vigente.huella,
+    );
   }
   expect(datos.casillas).toEqual(CASILLAS_ESPERADAS);
   expect(datos.servicios).toEqual(SERVICIOS_ESPERADOS);

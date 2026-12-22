@@ -1241,12 +1241,10 @@ test('sin-reembolso exige nombres v<n>.md exactos en reembolso y en términos', 
       path.join(raiz, 'src', 'content', 'legal', 'reembolso', 'v1.md'),
       '---\nversion: 1\n---\n\nTexto.\n',
     );
-    for (const invalido of nombresInvalidos) {
-      escribir(
-        path.join(raiz, 'src', 'content', 'legal', 'terminos', invalido),
-        '---\nversion: 1\n---\n\nSin sección.\n',
-      );
-    }
+    escribir(
+      path.join(raiz, 'src', 'content', 'legal', 'terminos', nombre),
+      '---\nversion: 1\n---\n\nSin sección.\n',
+    );
     expect(() => modulo.aplicarVariante('sin-reembolso', raiz), nombre).toThrow(
       /^No se encontraron archivos v<n>\.md en src\/content\/legal\/terminos$/,
     );
