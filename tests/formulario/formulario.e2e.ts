@@ -75,6 +75,17 @@ interface DatosEnvio {
   datos?: boolean;
 }
 
+async function versionLegalEnPagina(
+  page: Page,
+  documento: 'terminos' | 'datos-personales',
+): Promise<number> {
+  await page.goto(`/legal/${documento}/`);
+  const texto = ((await page.locator('.legal-version').textContent()) ?? '').trim();
+  const coincidencia = /^Versión (\d+) · Vigente desde el /.exec(texto);
+  expect(coincidencia, `${documento}: ${texto}`).not.toBeNull();
+  return Number(coincidencia![1]);
+}
+
 async function enviarFormulario(page: Page, datos: DatosEnvio): Promise<string> {
   const form = page.locator('#contacto form');
   await form.locator('[name="nombre"]').fill(datos.nombre);
@@ -137,6 +148,8 @@ function consentimientoEnBase(radicado: string): Record<string, unknown> {
 test('E1. Un envío correcto sin publicidad guarda la solicitud y el consentimiento con versiones, textos y pagina_url', async ({
   page,
 }) => {
+  const versionTerminos = await versionLegalEnPagina(page, 'terminos');
+  const versionDatos = await versionLegalEnPagina(page, 'datos-personales');
   await page.goto('/');
   const datos: DatosEnvio = {
     nombre: 'Cliente Sin Publicidad',
@@ -158,9 +171,9 @@ test('E1. Un envío correcto sin publicidad guarda la solicitud y el consentimie
   expect(consentimiento).toMatchObject({
     radicado,
     pagina_url: `http://localhost:${PUERTO}/`,
-    terminos_version: 1,
+    terminos_version: versionTerminos,
     terminos_texto: TEXTOS.terminos,
-    datos_version: 1,
+    datos_version: versionDatos,
     datos_texto: TEXTOS.datos,
     obligatorias_marcadas: 1,
     publicidad: 0,

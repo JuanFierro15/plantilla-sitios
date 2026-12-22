@@ -1,5 +1,6 @@
 planificacion/
 node_modules/
+.cliente-simulado/
 dist/
 dist-pruebas/
 dist-formulario/

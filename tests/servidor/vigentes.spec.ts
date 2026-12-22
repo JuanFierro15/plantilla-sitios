@@ -7,6 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -293,10 +294,17 @@ test('da la huella escrita a mano para v2.md con LF y con CRLF', () => {
   );
 });
 
-test('con el origen real y la fecha 2026-12-20 da los cinco documentos en versi처n 1', () => {
+test('con el origen de pruebas y la fecha 2026-12-20 da los cinco documentos en versi처n 1', () => {
   const dir = temporal();
-  const salida = path.join(dir, 'real.json');
-  const resultado = correr(['--fecha', '2026-12-20', '--salida', salida]);
+  const salida = path.join(dir, 'pruebas.json');
+  const resultado = correr([
+    '--origen',
+    'tests/fixtures/legal',
+    '--fecha',
+    '2026-12-20',
+    '--salida',
+    salida,
+  ]);
   expect(resultado.codigo).toBe(0);
   const datos = leerSalida(salida);
   expect(datos.fecha).toBe('2026-12-20');
@@ -312,6 +320,53 @@ test('con el origen real y la fecha 2026-12-20 da los cinco documentos en versi�
     expect(documento.vigencia).toBe('2026-12-20');
     expect(documento.borrador).toBe(true);
     expect(documento.huella).toMatch(/^[0-9a-f]{64}$/);
+  }
+  expect(datos.casillas).toEqual(CASILLAS_ESPERADAS);
+  expect(datos.servicios).toEqual(SERVICIOS_ESPERADOS);
+});
+
+test('con el origen real y sin --fecha da la versi처n vigente hoy de cada documento, con su huella y el reembolso opcional', () => {
+  const hoyEnBogota = () =>
+    new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bogota' }).format(new Date());
+  const dir = temporal();
+  const salida = path.join(dir, 'real.json');
+  const antes = hoyEnBogota();
+  const resultado = correr(['--salida', salida]);
+  const despues = hoyEnBogota();
+  expect(resultado.codigo).toBe(0);
+  const datos = leerSalida(salida);
+  // Dos valores solo si la medianoche cae en medio de la corrida.
+  expect([antes, despues]).toContain(datos.fecha);
+
+  const legalReal = path.join(raiz, 'src', 'content', 'legal');
+  const carpetaReembolso = path.join(legalReal, 'reembolso');
+  const tieneReembolso =
+    existsSync(carpetaReembolso) &&
+    readdirSync(carpetaReembolso).some((archivo) => /^v\d+\.md$/.test(archivo));
+  const esperados = ['aviso-privacidad', 'cookies', 'datos-personales', 'terminos'];
+  if (tieneReembolso) esperados.push('reembolso');
+  expect(Object.keys(datos.documentos).sort()).toEqual(esperados.sort());
+
+  for (const [documento, datosDocumento] of Object.entries(datos.documentos)) {
+    const carpeta = path.join(legalReal, documento);
+    const vigente = readdirSync(carpeta)
+      .filter((archivo) => /^v\d+\.md$/.test(archivo))
+      .map((archivo) => {
+        const contenido = readFileSync(path.join(carpeta, archivo), 'utf8').replace(/\r\n/g, '\n');
+        return {
+          version: Number(archivo.slice(1, -3)),
+          vigencia: /^vigencia:\s*(\d{4}-\d{2}-\d{2})\s*$/m.exec(contenido)?.[1] ?? '',
+          huella: createHash('sha256').update(contenido, 'utf8').digest('hex'),
+        };
+      })
+      .filter((version) => version.vigencia !== '' && version.vigencia <= datos.fecha)
+      .sort((a, b) => b.version - a.version)[0];
+    expect(vigente, `${documento} con versi처n vigente el ${datos.fecha}`).toBeDefined();
+    expect(datosDocumento.version, `versi처n vigente de ${documento}`).toBe(vigente.version);
+    expect(datosDocumento.vigencia, `vigencia de ${documento}`).toBe(vigente.vigencia);
+    expect(datosDocumento.huella, `huella de ${documento} v${vigente.version}.md`).toBe(
+      vigente.huella,
+    );
   }
   expect(datos.casillas).toEqual(CASILLAS_ESPERADAS);
   expect(datos.servicios).toEqual(SERVICIOS_ESPERADOS);
