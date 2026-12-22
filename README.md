@@ -254,3 +254,5 @@ npm run test:formulario # pruebas de punta a punta del formulario (necesita Dock
 `npm test` compila en `dist-pruebas/`, que está en `.gitignore` y nunca se sube al hosting.
 
 La suite completa (tipos, página, servidor y formulario) corre en GitHub Actions en cada push de un PR y en `main`: `.github/workflows/ci.yml`. En tu computador basta con las pruebas de lo que cambiaste, por ejemplo `npm test -- tests/seo.spec.ts`; el PR se fusiona cuando la suite de su último commit pasa.
+
+**Aviso:** varias pruebas esperan los datos de ejemplo. Al cambiar el nombre del negocio, completar los textos legales, borrar `src/content/legal/reembolso/` o reemplazar este README, fallan aunque el sitio esté bien. Mientras se resuelve la [issue #9 de la plantilla](https://github.com/JuanFierro15/plantilla-sitios/issues/9), actualiza en esas pruebas los valores esperados.
