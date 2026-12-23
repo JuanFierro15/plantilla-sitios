@@ -529,8 +529,11 @@ test('las variantes formulario y completo fallan sin tocar formulario.json si fa
     expect(existsSync(ausente), variante).toBe(false);
 
     // Si no se puede leer, sale la causa y no que falta el servicio de ejemplo.
-    mkdirSync(ausente);
-    expect(() => modulo.aplicarVariante(variante, sinArchivo), variante).toThrow(/^EISDIR\b/);
+    const ilegible = carpetaTemporal(`${variante}-ilegible-`);
+    crearRaizCompleta(ilegible);
+    rmSync(path.join(ilegible, 'src', 'lib', 'formulario.json'));
+    mkdirSync(path.join(ilegible, 'src', 'lib', 'formulario.json'));
+    expect(() => modulo.aplicarVariante(variante, ilegible), variante).toThrow(/^EISDIR\b/);
 
     for (const [nombre, contenido] of Object.entries(ajenos)) {
       const raiz = carpetaTemporal(`${variante}-${nombre}-`);
