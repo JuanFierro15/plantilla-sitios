@@ -102,16 +102,20 @@ final class Titular
     }
 
     /**
+     * Encuentra un celular colombiano aunque se haya guardado de otra forma
+     * (con +57 o sin él). Cualquier otro número se busca tal como está.
+     *
      * @return list<array{radicado: string, fecha: string, tipo: string, servicio: string, estado: string}>
      */
     public function buscar(string $telefono): array
     {
+        $formas = self::formasGuardadas($telefono);
         $consulta = $this->pdo->prepare(
             'SELECT radicado, creada_utc, tipo, servicio, estado '
-            . 'FROM solicitudes WHERE telefono = ? '
+            . 'FROM solicitudes WHERE telefono IN (' . implode(', ', array_fill(0, count($formas), '?')) . ') '
             . 'ORDER BY creada_utc DESC, id DESC',
         );
-        $consulta->execute([$telefono]);
+        $consulta->execute($formas);
         $resultado = [];
         foreach ($consulta->fetchAll() as $fila) {
             $fecha = DateTimeImmutable::createFromFormat(
@@ -134,6 +138,22 @@ final class Titular
         }
 
         return $resultado;
+    }
+
+    /**
+     * No compara los últimos dígitos: un número de otro país puede terminar
+     * igual, y se mostrarían los datos de otra persona.
+     *
+     * @return list<string>
+     */
+    private static function formasGuardadas(string $telefono): array
+    {
+        if (preg_match('/^(?:(?:\+|00)?57)?(3[0-9]{9})$/D', $telefono, $partes) !== 1) {
+            return [$telefono];
+        }
+        $celular = $partes[1];
+
+        return [$celular, '57' . $celular, '+57' . $celular, '0057' . $celular];
     }
 
     private function insertarEvento(
