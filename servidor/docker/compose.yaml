@@ -40,6 +40,8 @@ services:
     volumes:
       - ../publico:/home/sitio/public_html/api
       - ../privado:/home/sitio/servidor-formulario
+      # En Windows, Docker falla a veces al leer las librerias desde la carpeta.
+      - librerias:/home/sitio/servidor-formulario/vendor
       - ../migraciones:/home/sitio/migraciones
       - ../../:/repo
       - ../../tests/servidor/config.pruebas.php:/home/sitio/servidor-formulario/config.php:ro
@@ -49,3 +51,6 @@ services:
       interval: 2s
       timeout: 5s
       retries: 40
+
+volumes:
+  librerias:
