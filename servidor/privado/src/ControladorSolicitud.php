@@ -14,6 +14,9 @@ final class ControladorSolicitud
 {
     private const MAXIMO_CUERPO = 16384;
 
+    // Lo que cabe en las columnas INT UNSIGNED de la tabla consentimientos.
+    private const VERSION_MAXIMA = 4294967295;
+
     // Esquema y dominio (con puerto opcional), sin ruta: solo se admite la barra final.
     private const FORMA_ORIGEN = '#^https?://[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*(:[0-9]{1,5})?/?$#D';
 
@@ -177,6 +180,7 @@ final class ControladorSolicitud
             if (
                 !is_int($version)
                 || $version < 1
+                || $version > self::VERSION_MAXIMA
                 || !is_string($huella)
                 || preg_match('/^[0-9a-f]{64}$/D', $huella) !== 1
             ) {
@@ -185,7 +189,11 @@ final class ControladorSolicitud
         }
         foreach (['terminos', 'datos', 'publicidad'] as $nombre) {
             $texto = $vigentes['casillas'][$nombre] ?? null;
-            if (!is_string($texto) || $texto === '') {
+            if (
+                !is_string($texto)
+                || preg_match('/^[\s\x{FEFF}]*$/Du', $texto) === 1
+                || mb_strlen($texto, 'UTF-8') > 300
+            ) {
                 throw new RuntimeException("vigentes.json: casilla {$nombre} incompleta");
             }
         }
@@ -209,7 +217,7 @@ final class ControladorSolicitud
                 || !mb_check_encoding($etiqueta, 'UTF-8')
                 || mb_strlen($etiqueta, 'UTF-8') > 100
                 || preg_match('/[\x00-\x1F\x7F\x{80}-\x{9F}\x{2028}\x{2029}]/u', $etiqueta) === 1
-                || preg_match('/^\s|\s$/u', $etiqueta) === 1
+                || preg_match('/^[\s\x{FEFF}]|[\s\x{FEFF}]$/u', $etiqueta) === 1
             ) {
                 throw new RuntimeException("vigentes.json: etiqueta del servicio {$id} no válida");
             }
