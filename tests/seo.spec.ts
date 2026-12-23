@@ -293,6 +293,76 @@ test('R5: dos páginas con el mismo título dan problema en las dos y nombran a 
   expect(normalizado.problemas.map((problema) => problema.regla)).toEqual(['R5', 'R5']);
 });
 
+test('R5: cada problema de título lleva su motivo en el detalle', () => {
+  const problemasDe = (titulo: string | null) =>
+    revisarPagina('/otra/', htmlPagina({ titulo })).problemas;
+  const problema = (mensaje: string, detalle: object) => ({
+    ruta: '/otra/',
+    regla: 'R5',
+    mensaje,
+    detalle,
+  });
+
+  expect(problemasDe(null)).toEqual([problema('falta el elemento <title>', { motivo: 'falta' })]);
+  for (const vacio of ['', '   ']) {
+    expect(problemasDe(vacio), JSON.stringify(vacio)).toEqual([
+      problema('el <title> está vacío', { motivo: 'vacio' }),
+    ]);
+  }
+  expect(problemasDe('x'.repeat(60))).toEqual([]);
+  expect(problemasDe('x'.repeat(61))).toEqual([
+    problema('el <title> mide 61 caracteres (máximo 60)', { motivo: 'largo', largo: 61 }),
+  ]);
+  expect(problemasDe('x'.repeat(75))).toEqual([
+    problema('el <title> mide 75 caracteres (máximo 60)', { motivo: 'largo', largo: 75 }),
+  ]);
+});
+
+test('R5: el detalle de un título repetido trae todas las otras rutas y no la propia', () => {
+  const detalles = (rutas: string[]) =>
+    revisarSeo(
+      rutas.map((ruta) => ({ ruta, html: htmlPagina({ titulo: 'Título repetido' }) })),
+      { configuracion: CONFIGURACION_PRUEBA },
+    ).problemas.map((problema) => ({
+      ruta: problema.ruta,
+      detalle: problema.regla === 'R5' ? problema.detalle : null,
+    }));
+
+  expect(detalles(['/a/', '/b/'])).toEqual([
+    { ruta: '/a/', detalle: { motivo: 'repetido', otras: ['/b/'] } },
+    { ruta: '/b/', detalle: { motivo: 'repetido', otras: ['/a/'] } },
+  ]);
+  expect(detalles(['/a/', '/b/', '/c/'])).toEqual([
+    { ruta: '/a/', detalle: { motivo: 'repetido', otras: ['/b/', '/c/'] } },
+    { ruta: '/b/', detalle: { motivo: 'repetido', otras: ['/a/', '/c/'] } },
+    { ruta: '/c/', detalle: { motivo: 'repetido', otras: ['/a/', '/b/'] } },
+  ]);
+});
+
+test('R5: un título largo y repetido da dos problemas, uno por cada motivo', () => {
+  const html = htmlPagina({ titulo: 'x'.repeat(61) });
+  const resultado = revisarSeo(
+    [
+      { ruta: '/a/', html },
+      { ruta: '/b/', html },
+    ],
+    { configuracion: CONFIGURACION_PRUEBA },
+  );
+
+  expect(
+    resultado.problemas.map((problema) => ({
+      ruta: problema.ruta,
+      regla: problema.regla,
+      detalle: problema.regla === 'R5' ? problema.detalle : null,
+    })),
+  ).toEqual([
+    { ruta: '/a/', regla: 'R5', detalle: { motivo: 'largo', largo: 61 } },
+    { ruta: '/a/', regla: 'R5', detalle: { motivo: 'repetido', otras: ['/b/'] } },
+    { ruta: '/b/', regla: 'R5', detalle: { motivo: 'largo', largo: 61 } },
+    { ruta: '/b/', regla: 'R5', detalle: { motivo: 'repetido', otras: ['/a/'] } },
+  ]);
+});
+
 test('R6: exige meta description de 120 a 160 caracteres inclusive', () => {
   for (const largo of [119, 120, 160, 161]) {
     const resultado = revisarPagina(

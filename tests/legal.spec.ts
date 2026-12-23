@@ -34,6 +34,8 @@ import {
   versionesAnteriores,
   versionesPublicadas,
 } from '../src/lib/legal.ts';
+import { revisarSeo } from '../src/lib/revision-seo.ts';
+import type { DetalleTitulo, ProblemaSeo } from '../src/lib/revision-seo.ts';
 import { negocio } from '../src/lib/negocio.ts';
 import { esquemaLegal } from '../src/components/legal/esquema.ts';
 
@@ -932,6 +934,7 @@ test('15. La excepción de título legal permite hasta 70 caracteres solo en pá
       regla: 'R5',
       ruta: '/legal/datos-personales/',
       mensaje: mensaje(69),
+      detalle: { motivo: 'largo', largo: 69 },
     }),
   ).toBe(true);
   expect(
@@ -939,6 +942,7 @@ test('15. La excepción de título legal permite hasta 70 caracteres solo en pá
       regla: 'R5',
       ruta: '/legal/datos-personales/',
       mensaje: mensaje(70),
+      detalle: { motivo: 'largo', largo: 70 },
     }),
   ).toBe(true);
   expect(
@@ -946,6 +950,7 @@ test('15. La excepción de título legal permite hasta 70 caracteres solo en pá
       regla: 'R5',
       ruta: '/legal/datos-personales/',
       mensaje: mensaje(71),
+      detalle: { motivo: 'largo', largo: 71 },
     }),
   ).toBe(false);
   expect(
@@ -953,6 +958,7 @@ test('15. La excepción de título legal permite hasta 70 caracteres solo en pá
       regla: 'R5',
       ruta: '/legal/terminos/',
       mensaje: mensaje(61),
+      detalle: { motivo: 'largo', largo: 61 },
     }),
   ).toBe(true);
   expect(
@@ -960,6 +966,7 @@ test('15. La excepción de título legal permite hasta 70 caracteres solo en pá
       regla: 'R5',
       ruta: '/legal/aviso-privacidad/',
       mensaje: mensaje(69),
+      detalle: { motivo: 'largo', largo: 69 },
     }),
   ).toBe(false);
   expect(
@@ -967,6 +974,7 @@ test('15. La excepción de título legal permite hasta 70 caracteres solo en pá
       regla: 'R5',
       ruta: '/legal/terminos/2026-12-19/',
       mensaje: mensaje(69),
+      detalle: { motivo: 'largo', largo: 69 },
     }),
   ).toBe(true);
   expect(
@@ -974,6 +982,7 @@ test('15. La excepción de título legal permite hasta 70 caracteres solo en pá
       regla: 'R5',
       ruta: '/legal/terminos/2026-12-19/',
       mensaje: mensaje(71),
+      detalle: { motivo: 'largo', largo: 71 },
     }),
   ).toBe(false);
   expect(
@@ -981,6 +990,7 @@ test('15. La excepción de título legal permite hasta 70 caracteres solo en pá
       regla: 'R5',
       ruta: '/legal/aviso-privacidad/2026-12-19/',
       mensaje: mensaje(69),
+      detalle: { motivo: 'largo', largo: 69 },
     }),
   ).toBe(false);
   expect(
@@ -988,6 +998,7 @@ test('15. La excepción de título legal permite hasta 70 caracteres solo en pá
       regla: 'R5',
       ruta: '/otra/',
       mensaje: mensaje(61),
+      detalle: { motivo: 'largo', largo: 61 },
     }),
   ).toBe(false);
   expect(
@@ -995,6 +1006,7 @@ test('15. La excepción de título legal permite hasta 70 caracteres solo en pá
       regla: 'R5',
       ruta: '/legal/terminos/',
       mensaje: 'el título "Términos" está repetido en /legal/terminos/2026-12-19/',
+      detalle: { motivo: 'repetido', otras: ['/legal/terminos/2026-12-19/'] },
     }),
   ).toBe(true);
   expect(
@@ -1002,6 +1014,7 @@ test('15. La excepción de título legal permite hasta 70 caracteres solo en pá
       regla: 'R5',
       ruta: '/legal/terminos/2026-12-19/',
       mensaje: 'el título "Términos" está repetido en /legal/terminos/',
+      detalle: { motivo: 'repetido', otras: ['/legal/terminos/'] },
     }),
   ).toBe(true);
   expect(
@@ -1010,6 +1023,7 @@ test('15. La excepción de título legal permite hasta 70 caracteres solo en pá
       ruta: '/legal/terminos/',
       mensaje:
         'el título "Términos" está repetido en /legal/terminos/2026-12-19/, /legal/terminos/2025-01-01/',
+      detalle: { motivo: 'repetido', otras: ['/legal/terminos/2026-12-19/', '/legal/terminos/2025-01-01/'] },
     }),
   ).toBe(true);
   expect(
@@ -1017,6 +1031,7 @@ test('15. La excepción de título legal permite hasta 70 caracteres solo en pá
       regla: 'R5',
       ruta: '/legal/terminos/',
       mensaje: 'el título "Términos" está repetido en /legal/cookies/',
+      detalle: { motivo: 'repetido', otras: ['/legal/cookies/'] },
     }),
   ).toBe(false);
   expect(
@@ -1025,6 +1040,7 @@ test('15. La excepción de título legal permite hasta 70 caracteres solo en pá
       ruta: '/legal/terminos/',
       mensaje:
         'el título "Términos" está repetido en /legal/terminos/2026-12-19/, /legal/cookies/',
+      detalle: { motivo: 'repetido', otras: ['/legal/terminos/2026-12-19/', '/legal/cookies/'] },
     }),
   ).toBe(false);
   expect(
@@ -1032,6 +1048,7 @@ test('15. La excepción de título legal permite hasta 70 caracteres solo en pá
       regla: 'R5',
       ruta: '/legal/terminos/',
       mensaje: 'el título "Términos" está repetido en /',
+      detalle: { motivo: 'repetido', otras: ['/'] },
     }),
   ).toBe(false);
   expect(
@@ -1046,6 +1063,7 @@ test('15. La excepción de título legal permite hasta 70 caracteres solo en pá
       regla: 'R5',
       ruta: '/legal/datos-personales/',
       mensaje: 'falta el elemento <title>',
+      detalle: { motivo: 'falta' },
     }),
   ).toBe(false);
 });
@@ -2050,4 +2068,183 @@ test('39. En impresión el pie de la portada también se oculta', async ({ page 
   await page.emulateMedia({ media: 'print' });
   await expect(page.locator('footer.pie')).toBeHidden();
   await expect(page.locator('main')).toBeVisible();
+});
+
+function permitido(ruta: string, detalle: DetalleTitulo, mensaje = ''): boolean {
+  return esProblemaTituloLegalPermitido({ regla: 'R5', ruta, mensaje, detalle });
+}
+
+test('40. La excepción de título legal decide por el detalle, sin leer el mensaje', () => {
+  const ruta = '/legal/datos-personales/';
+  for (const mensaje of [
+    '',
+    'el título es demasiado largo',
+    'el <title> mide 71 caracteres (máximo 60)',
+    'falta el elemento <title>',
+  ]) {
+    expect(permitido(ruta, { motivo: 'largo', largo: 70 }, mensaje), mensaje).toBe(true);
+  }
+  for (const mensaje of [
+    '',
+    'el título es demasiado largo',
+    'el <title> mide 70 caracteres (máximo 60)',
+  ]) {
+    expect(permitido(ruta, { motivo: 'largo', largo: 71 }, mensaje), mensaje).toBe(false);
+  }
+
+  const mismoDocumento: DetalleTitulo = {
+    motivo: 'repetido',
+    otras: ['/legal/datos-personales/2026-12-19/'],
+  };
+  const otroDocumento: DetalleTitulo = { motivo: 'repetido', otras: ['/legal/cookies/'] };
+  for (const mensaje of ['', 'título duplicado', 'el título "X" está repetido en /legal/cookies/']) {
+    expect(permitido(ruta, mismoDocumento, mensaje), mensaje).toBe(true);
+  }
+  for (const mensaje of [
+    '',
+    'título duplicado',
+    'el título "X" está repetido en /legal/datos-personales/2026-12-19/',
+  ]) {
+    expect(permitido(ruta, otroDocumento, mensaje), mensaje).toBe(false);
+  }
+
+  expect(permitido(ruta, { motivo: 'falta' }, 'el <title> mide 61 caracteres (máximo 60)')).toBe(
+    false,
+  );
+});
+
+test('41. Un título repetido solo se permite entre páginas del mismo documento legal', () => {
+  const repetido = (ruta: string, otras: string[]): boolean =>
+    permitido(ruta, { motivo: 'repetido', otras });
+
+  expect(
+    repetido('/legal/cookies/2026-12-19/', ['/legal/cookies/', '/legal/cookies/2025-01-01/']),
+  ).toBe(true);
+  expect(repetido('/legal/terminos/', ['/legal/cookies/'])).toBe(false);
+  expect(
+    repetido('/legal/terminos/', [
+      '/legal/terminos/2026-12-19/',
+      '/legal/terminos/2025-01-01/',
+      '/legal/reembolso/',
+    ]),
+  ).toBe(false);
+  expect(
+    repetido('/legal/terminos/', ['/legal/cookies/', '/legal/terminos/2026-12-19/']),
+  ).toBe(false);
+  expect(repetido('/legal/terminos/', ['/'])).toBe(false);
+  expect(repetido('/legal/terminos/', ['/legal/terminos/2026-12-19/', '/'])).toBe(false);
+  expect(repetido('/legal/terminos/', [])).toBe(false);
+  // Dos páginas que no son legales no comparten documento.
+  expect(repetido('/otra/', ['/'])).toBe(false);
+});
+
+test('42. Los títulos ausentes o vacíos y las demás reglas nunca se permiten en páginas legales', () => {
+  const rutas = [
+    '/legal/terminos/',
+    '/legal/datos-personales/',
+    '/legal/cookies/2026-12-19/',
+    '/legal/reembolso/',
+  ];
+  for (const ruta of rutas) {
+    expect(permitido(ruta, { motivo: 'falta' }), `falta en ${ruta}`).toBe(false);
+    expect(permitido(ruta, { motivo: 'vacio' }), `vacío en ${ruta}`).toBe(false);
+    for (const regla of ['R1', 'R2', 'R3', 'R4', 'R6', 'R7'] as const) {
+      expect(
+        esProblemaTituloLegalPermitido({
+          regla,
+          ruta,
+          mensaje: 'el <title> mide 61 caracteres (máximo 60)',
+        }),
+        `${regla} en ${ruta}`,
+      ).toBe(false);
+    }
+  }
+});
+
+test('43. Los problemas de revisarSeo pasan por la excepción de título legal', () => {
+  const pagina = (ruta: string, titulo: string): { ruta: string; html: string } => ({
+    ruta,
+    html: [
+      '<!doctype html>',
+      '<html lang="es-CO">',
+      '<head>',
+      `<title>${titulo}</title>`,
+      `<meta name="description" content="${'d'.repeat(120)}">`,
+      '</head>',
+      '<body><main><h1>Documento legal</h1></main></body>',
+      '</html>',
+    ].join('\n'),
+  });
+  const resumir = (problema: ProblemaSeo): string =>
+    `${problema.ruta} ${problema.regla === 'R5' ? problema.detalle.motivo : problema.regla}`;
+  const revisar = (paginas: Array<{ ruta: string; html: string }>) => {
+    const todos = revisarSeo(paginas).problemas;
+    return {
+      todos: todos.map(resumir),
+      quedan: todos
+        .filter((problema) => !esProblemaTituloLegalPermitido(problema))
+        .map(resumir),
+    };
+  };
+
+  const largos = revisar([
+    pagina('/legal/terminos/', 'a'.repeat(60)),
+    pagina('/legal/datos-personales/', 'b'.repeat(61)),
+    pagina('/legal/cookies/', 'c'.repeat(70)),
+    pagina('/legal/reembolso/', 'e'.repeat(71)),
+  ]);
+  expect(largos.todos).toEqual([
+    '/legal/datos-personales/ largo',
+    '/legal/cookies/ largo',
+    '/legal/reembolso/ largo',
+  ]);
+  expect(largos.quedan).toEqual(['/legal/reembolso/ largo']);
+
+  const mismoDocumento = revisar([
+    pagina('/legal/terminos/', 'Términos y condiciones'),
+    pagina('/legal/terminos/2026-12-19/', 'Términos y condiciones'),
+  ]);
+  expect(mismoDocumento.todos).toEqual([
+    '/legal/terminos/ repetido',
+    '/legal/terminos/2026-12-19/ repetido',
+  ]);
+  expect(mismoDocumento.quedan).toEqual([]);
+
+  const otroDocumento = revisar([
+    pagina('/legal/terminos/', 'Título compartido'),
+    pagina('/legal/cookies/', 'Título compartido'),
+  ]);
+  expect(otroDocumento.quedan).toEqual(['/legal/terminos/ repetido', '/legal/cookies/ repetido']);
+
+  // Largo y repetido a la vez: cada problema se decide por separado.
+  const muyLargoMismoDocumento = revisar([
+    pagina('/legal/terminos/', 'f'.repeat(71)),
+    pagina('/legal/terminos/2026-12-19/', 'f'.repeat(71)),
+  ]);
+  expect(muyLargoMismoDocumento.quedan).toEqual([
+    '/legal/terminos/ largo',
+    '/legal/terminos/2026-12-19/ largo',
+  ]);
+  const largoOtroDocumento = revisar([
+    pagina('/legal/terminos/', 'g'.repeat(65)),
+    pagina('/legal/cookies/', 'g'.repeat(65)),
+  ]);
+  expect(largoOtroDocumento.quedan).toEqual([
+    '/legal/terminos/ repetido',
+    '/legal/cookies/ repetido',
+  ]);
+});
+
+test('44. Las rutas parecidas a una página legal no tienen la excepción de título', () => {
+  for (const ruta of [
+    '/legal/',
+    '/legal/terminos',
+    '/legal/terminos/extra/',
+    '/legal/terminos/2026-12-19',
+    '/legal/terminos/2026-12-19/extra/',
+    '/otra/legal/terminos/',
+  ]) {
+    expect(permitido(ruta, { motivo: 'largo', largo: 61 }), ruta).toBe(false);
+    expect(permitido('/legal/terminos/', { motivo: 'repetido', otras: [ruta] }), ruta).toBe(false);
+  }
 });
