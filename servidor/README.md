@@ -113,9 +113,9 @@ instala así:
    es válido, `titular.php` sale con código 1 sin tocar la base.
 
    `buscar` encuentra un celular colombiano con `+57` y sin él. Un fijo o un
-   número de otro país se busca siempre tres veces, aunque la primera ya muestre
-   algo: con `+` y el código del país, con el código y sin el `+`, y sin el
-   código. Un número de otro país
+   número de otro país se busca siempre cuatro veces, aunque la primera ya
+   muestre algo: con `+` y el código del país, con el código y sin el `+`, con
+   `00` y el código, y sin el código. Un número de otro país
    escrito sin su código puede verse igual que un celular colombiano: confirma
    quién escribe antes de decirle cualquier dato.
 
