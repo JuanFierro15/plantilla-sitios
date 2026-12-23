@@ -1565,3 +1565,26 @@ test('F34. Los enlaces del aviso de privacidad dicen a los lectores de pantalla 
     await expect(enlaces.nth(i)).toHaveAttribute('target', '_blank');
   }
 });
+
+test('F35. Una palabra de 300 letras en cualquiera de las casillas se parte y no desborda la página', async ({
+  page,
+}) => {
+  for (const ancho of [360, 768, 1440]) {
+    await page.setViewportSize({ width: ancho, height: 900 });
+    for (const id of ['form-terminos', 'form-datos', 'form-publicidad']) {
+      await abrir(page);
+      const medidas = await page.locator(`#contacto label[for="${id}"]`).evaluate((etiqueta) => {
+        etiqueta.textContent = 'a'.repeat(300);
+        return {
+          pagina: document.documentElement.scrollWidth,
+          etiqueta: etiqueta.getBoundingClientRect().right,
+          formulario: etiqueta.closest('form')!.getBoundingClientRect().right,
+        };
+      });
+      expect(medidas.pagina, `página con ${id} a ${ancho}px`).toBeLessThanOrEqual(ancho);
+      expect(medidas.etiqueta, `texto de ${id} a ${ancho}px`).toBeLessThanOrEqual(
+        medidas.formulario + 0.5,
+      );
+    }
+  }
+});
