@@ -96,7 +96,10 @@ final class ProcesadorSolicitud
             );
         }
 
+        // limpiar() va solo en los envíos que se anotan: los que fallan la validación
+        // no cuentan para el límite y podrían repetirla sin tope.
         if (array_key_exists('sitio_web', $datos) && $datos['sitio_web'] !== '') {
+            $this->limite->limpiar($ahora);
             $this->pdo->beginTransaction();
             try {
                 $this->limite->anotar($huella, $ahora);
@@ -121,6 +124,7 @@ final class ProcesadorSolicitud
         $fechaBogota = $ahora->setTimezone(new DateTimeZone('America/Bogota'));
         $creadoUtc = $ahora->format('Y-m-d H:i:s');
 
+        $this->limite->limpiar($ahora);
         $this->pdo->beginTransaction();
         try {
             $radicado = $this->registro->siguienteRadicado($fechaBogota);

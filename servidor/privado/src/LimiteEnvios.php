@@ -9,10 +9,13 @@ use DateTimeZone;
 use PDO;
 use PDOException;
 use RuntimeException;
+use Throwable;
 
 final class LimiteEnvios
 {
     private const SEGUNDOS_ESPERA_CANDADO = 5;
+
+    private const MAXIMO_POR_LIMPIEZA = 100;
 
     public function __construct(
         private readonly PDO $pdo,
@@ -92,12 +95,41 @@ final class LimiteEnvios
             'INSERT INTO limite_envios (ip_huella, creado_utc) VALUES (?, ?)',
         );
         $insercion->execute([$huella, $ahora->format('Y-m-d H:i:s')]);
+    }
 
-        $limite = $ahora->modify('-24 hours')->format('Y-m-d H:i:s');
-        $limpieza = $this->pdo->prepare(
-            'DELETE FROM limite_envios WHERE creado_utc < ?',
-        );
-        $limpieza->execute([$limite]);
+    /**
+     * Borra lo anotado hace más de 24 horas. Se llama fuera de la transacción del
+     * envío. Si falla no lanza: lo que quede lo borra el siguiente envío.
+     */
+    public function limpiar(DateTimeImmutable $ahora): void
+    {
+        try {
+            $consulta = $this->pdo->prepare(
+                'SELECT id FROM limite_envios WHERE creado_utc < ? '
+                . 'ORDER BY id LIMIT ' . self::MAXIMO_POR_LIMPIEZA,
+            );
+            $consulta->execute([$ahora->modify('-24 hours')->format('Y-m-d H:i:s')]);
+            $vencidas = $consulta->fetchAll(PDO::FETCH_COLUMN);
+            if ($vencidas === []) {
+                return;
+            }
+
+            $this->pdo->beginTransaction();
+            // Una por una y por su clave: con IN o un rango, MySQL puede recorrer
+            // toda la tabla y esperar las filas sin confirmar de otros envíos.
+            $borrado = $this->pdo->prepare('DELETE FROM limite_envios WHERE id = ?');
+            foreach ($vencidas as $id) {
+                $borrado->execute([$id]);
+            }
+            $this->pdo->commit();
+        } catch (Throwable) {
+            try {
+                $this->pdo->rollBack();
+            } catch (PDOException) {
+                // No había transacción, o la conexión se cayó y MySQL ya la deshizo.
+            }
+            error_log('solicitud: no se pudo limpiar el limite');
+        }
     }
 
     private function nombreCandado(string $huella): string
