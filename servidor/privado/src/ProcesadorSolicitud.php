@@ -6,6 +6,7 @@ namespace Pharos\Formulario;
 
 use DateTimeZone;
 use PDO;
+use PDOException;
 use Throwable;
 
 final class ProcesadorSolicitud
@@ -49,8 +50,43 @@ final class ProcesadorSolicitud
      */
     public function procesar(array $datos, string $ip, string $userAgent): Respuesta
     {
-        $ahora = $this->reloj->ahora()->setTimezone(new DateTimeZone('UTC'));
         $huella = $this->limite->huella($ip);
+        $this->limite->bloquear($huella);
+        try {
+            $resultado = $this->registrar($datos, $huella, $ip, $userAgent);
+        } finally {
+            $this->limite->liberar($huella);
+        }
+        if ($resultado instanceof Respuesta) {
+            return $resultado;
+        }
+
+        // Ya sin el candado: un correo lento no frena los demás envíos.
+        try {
+            $this->notificador->notificar($resultado);
+        } catch (Throwable $excepcion) {
+            error_log('solicitud: fallo el aviso de la solicitud ' . $resultado->radicado);
+        }
+
+        return new Respuesta(201, [
+            'radicado' => $resultado->radicado,
+            'fecha' => $resultado->fecha->format('Y-m-d\TH:i:sP'),
+        ]);
+    }
+
+    /**
+     * Cuenta, valida y guarda. Se llama con el candado de la IP tomado.
+     *
+     * @param array<string, mixed> $datos
+     * @return Respuesta|SolicitudGuardada la respuesta si no se guardó nada que avisar
+     */
+    private function registrar(
+        array $datos,
+        string $huella,
+        string $ip,
+        string $userAgent,
+    ): Respuesta|SolicitudGuardada {
+        $ahora = $this->reloj->ahora()->setTimezone(new DateTimeZone('UTC'));
         $estado = $this->limite->estado($huella, $ahora);
         if (!$estado['permitido']) {
             return new Respuesta(
@@ -66,9 +102,7 @@ final class ProcesadorSolicitud
                 $this->limite->anotar($huella, $ahora);
                 $this->pdo->commit();
             } catch (Throwable $excepcion) {
-                if ($this->pdo->inTransaction()) {
-                    $this->pdo->rollBack();
-                }
+                $this->deshacer();
                 throw $excepcion;
             }
 
@@ -119,15 +153,13 @@ final class ProcesadorSolicitud
             $this->limite->anotar($huella, $ahora);
             $this->pdo->commit();
         } catch (Throwable $excepcion) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
+            $this->deshacer();
             throw $excepcion;
         }
 
-        $fechaRespuesta = $fechaBogota->format('Y-m-d\TH:i:sP');
         $etiquetaServicio = $this->vigentes['servicios'][$limpio['servicio']] ?? null;
-        $guardada = new SolicitudGuardada(
+
+        return new SolicitudGuardada(
             $radicado,
             $fechaBogota,
             $limpio['tipo'],
@@ -137,12 +169,14 @@ final class ProcesadorSolicitud
             $limpio['mensaje'],
             $etiquetaServicio,
         );
-        try {
-            $this->notificador->notificar($guardada);
-        } catch (Throwable $excepcion) {
-            error_log('solicitud: fallo el aviso de la solicitud ' . $radicado);
-        }
+    }
 
-        return new Respuesta(201, ['radicado' => $radicado, 'fecha' => $fechaRespuesta]);
+    private function deshacer(): void
+    {
+        try {
+            $this->pdo->rollBack();
+        } catch (PDOException) {
+            // Con la conexión caída MySQL ya deshace, y debe salir el error original.
+        }
     }
 }
