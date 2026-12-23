@@ -4,7 +4,7 @@ import {
   fechaLegalDelBuild,
   type DocumentoLegal,
 } from '../../lib/legal.ts';
-import { negocio } from '../../lib/negocio.ts';
+import { negocio, SITIO_DE_MUESTRA } from '../../lib/negocio.ts';
 import '../../styles/pie.css';
 
 const ENLACES: ReadonlyArray<{ documento: DocumentoLegal; href: string; texto: string }> = [
@@ -38,4 +38,5 @@ const anio = fechaLegalDelBuild().slice(0, 4);
     </ul>
   </nav>
   <p class="pie__copyright">© {anio} {negocio.nombre}</p>
+  {SITIO_DE_MUESTRA && <p>Sitio de muestra de Pharos Dev, negocio ficticio</p>}
 </footer>
