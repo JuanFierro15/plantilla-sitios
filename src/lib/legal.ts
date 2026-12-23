@@ -29,7 +29,7 @@ export const DOCUMENTOS_OBLIGATORIOS: readonly DocumentoLegal[] = [
 
 export const DESCRIPCIONES_LEGALES: Record<DocumentoLegal, string> = {
   terminos:
-    'Cómo funciona este sitio, qué pasa cuando nos escribes por el formulario de contacto y qué derechos tienes como consumidor en Colombia.',
+    'Cómo funciona este sitio, qué pasa cuando nos escribes para pedir información y qué derechos tienes como consumidor en Colombia.',
   'datos-personales':
     'Descubre qué datos tuyos recogemos, para qué los usamos, cuánto tiempo los guardamos y cómo ejercer tus derechos sobre ellos.',
   cookies:
@@ -37,7 +37,7 @@ export const DESCRIPCIONES_LEGALES: Record<DocumentoLegal, string> = {
   reembolso:
     'Te explicamos cuándo puedes ejercer el derecho de retracto, cómo pedir un reembolso y qué pasa si cancelas una compra o un servicio.',
   'aviso-privacidad':
-    'Aviso breve que resume quién trata tus datos personales cuando envías el formulario de contacto, para qué los usa y cómo puedes ejercer tus derechos.',
+    'Aviso breve que resume quién trata tus datos personales cuando nos escribes, para qué los usa y cómo puedes ejercer tus derechos.',
 };
 
 export function descripcionLegal(documento: DocumentoLegal): string {

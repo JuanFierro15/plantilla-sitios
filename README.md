@@ -31,7 +31,7 @@ Plantilla base en [Astro](https://astro.build) para los sitios estáticos de cli
 | Variable | Uso | Valor por defecto |
 | --- | --- | --- |
 | `SITIO_URL` | Variable obligatoria para compilar el sitio final: si falta o está vacía, `astro build` falla con un error. La demo (`SITIO_DEMO=1`) y las pruebas (`SITIO_PRUEBAS=1`) no la necesitan. Origen público del sitio (solo esquema y dominio); se usa en `canonical`, `og:url`, `og:image` y `robots.txt`. Debe ser un origen `http` o `https` sin ruta, sin `?` ni `#`; se acepta una sola barra final. Ejemplos válidos: `https://cliente.com` y `https://cliente.com/`. Ejemplos inválidos: `https://cliente.com/inicio`, `https://cliente.com?x=1`, `https://cliente.com/#arriba` y `ftp://cliente.com`. | `https://ejemplo.com`: sin aviso al compilar la demo o las pruebas; con aviso en `astro dev`, `astro check` y `astro preview` |
-| `SITIO_DEMO` | Si vale exactamente `1`, activa el modo demo: todas las páginas llevan `noindex, nofollow` y `robots.txt` permite el rastreo para que el buscador lea el `noindex`. Cualquier otro valor lo desactiva; si el valor no es vacío, `0` ni `1`, el build advierte y sigue sin modo demo. | Desactivado |
+| `SITIO_DEMO` | Si vale exactamente `1`, activa el modo demo: todas las páginas llevan `noindex, nofollow` y `robots.txt` permite el rastreo para que el buscador lea el `noindex`. Cualquier otro valor lo desactiva; si el valor no es vacío, `0` ni `1`, el build advierte y sigue sin modo demo. Un [sitio de muestra](#sitios-de-muestra) no se indexa con ningún valor. | Desactivado |
 | `SITIO_PRUEBAS` | Solo para pruebas: si vale exactamente `1`, inyecta la ruta `/prueba-jsonld` y compila en `dist-pruebas/` en vez de `dist/`. Nunca lo definas en producción; sin esa variable el build no incluye esa página. | Desactivado |
 | `SITIO_PRUEBA_SEO` | Solo para pruebas: si vale exactamente `1` junto con `SITIO_PRUEBAS=1`, inyecta la página `/prueba-seo`, que rompe las reglas de SEO a propósito para comprobar que el build se detiene. Sin esa variable la página no existe. | Desactivado |
 
@@ -50,6 +50,19 @@ En Cloudflare Pages las variables de entorno se definen aparte para *Production*
 No definas `SITIO_PRUEBAS` en Cloudflare Pages: es solo para la suite de pruebas y nunca debe estar en producción.
 
 La demo se publica sin indexación en buscadores gracias al modo demo. El `noindex` solo cubre las páginas HTML (no los PDF ni las imágenes de `public/`). Los encabezados de seguridad los toma Cloudflare Pages desde `public/_headers`, que se copia a `dist/_headers`.
+
+## Sitios de muestra
+
+Un sitio de muestra enseña el trabajo de la agencia con un negocio ficticio y nunca debe salir en los buscadores. En ese repositorio, pon `SITIO_DE_MUESTRA` en `true` en `src/lib/negocio.ts`. Con cualquier valor de `SITIO_DEMO`:
+
+- todas las páginas llevan `noindex, nofollow`, y las que tenían `canonical` lo conservan;
+- `robots.txt` permite el rastreo y no anuncia el sitemap;
+- el pie avisa que el negocio es ficticio;
+- la revisión de SEO del build sigue revisando todas las páginas.
+
+`SITIO_URL` se exige igual que en cualquier sitio.
+
+**En el sitio de un cliente queda en `false`.** Si alguien la deja en `true`, Google no mostraría el sitio, así que `npm run build:final` se detiene y lo dice. Para publicar una muestra con ese comando hay que declararlo: `npm run build:final -- --muestra`.
 
 ## Permitir un mapa o un video embebido
 
@@ -71,7 +84,7 @@ La directiva `form-action 'self'` bloquea los formularios que envían a otro dom
 
 ## Reglas de SEO
 
-Al terminar `npm run build`, una integración de Astro revisa el HTML solo de las páginas que genera Astro (toma la lista de páginas del build), no de los archivos `.html` copiados desde `public/`, como la verificación de Google Search Console. Aplica el mismo filtro que el sitemap: salta la `404`, `/prueba-jsonld` y, fuera del modo demo, las páginas con `<meta name="robots" content="noindex...">`. Además salta las páginas de redirección (`<meta http-equiv="refresh">`), en demo y fuera de demo. Las páginas revisadas son las del sitemap menos las que llevan `noindex` fuera de demo y las de redirección. Si alguna regla falla, el build imprime cada problema con la ruta de la página y la regla, y termina con un error. Si todo pasa, imprime `Revisión SEO: <n> páginas sin problemas`.
+Al terminar `npm run build`, una integración de Astro revisa el HTML solo de las páginas que genera Astro (toma la lista de páginas del build), no de los archivos `.html` copiados desde `public/`, como la verificación de Google Search Console. Aplica el mismo filtro que el sitemap: salta la `404`, `/prueba-jsonld` y, fuera del modo demo y de los sitios de muestra, las páginas con `<meta name="robots" content="noindex...">`. Además salta las páginas de redirección (`<meta http-equiv="refresh">`), en demo y fuera de demo. Las páginas revisadas son las del sitemap menos las que llevan `noindex` (salvo en demo y en los sitios de muestra, donde lo llevan todas) y las de redirección. Si alguna regla falla, el build imprime cada problema con la ruta de la página y la regla, y termina con un error. Si todo pasa, imprime `Revisión SEO: <n> páginas sin problemas`.
 
 Las reglas son:
 
@@ -119,8 +132,16 @@ Si un cliente no lleva formulario:
 
 1. En `src/pages/index.astro`, quita el `import` de `Formulario` y la sección `#contacto` completa junto con su regla `#contacto` del `<style>`; o, si la sección se queda con otro contenido, el `import` y solo el `<div data-seccion="formulario">`.
 2. Borra `src/components/formulario/`, `src/lib/opciones-formulario.ts`, `tests/formulario/formulario.spec.ts`, `tests/formulario/formulario.e2e.ts`, `tests/formulario/formulario-plantilla.spec.ts`, `tests/formulario/formulario-sitio.spec.ts`, `tests/formulario/probar-formulario.spec.ts`, `tests/formulario/config.formulario.php`, `scripts/probar-formulario.mjs`, `playwright.formulario.config.ts` y `servidor/docker/compose.formulario.yaml`, y quita el script `test:formulario` de `package.json` y el trabajo `formulario` completo de `.github/workflows/ci.yml` (si se queda, el CI falla en cada PR). El trabajo `servidor` se queda: prueba `servidor/`, que sigue en el repositorio.
-3. No subas `servidor/` ni `vigentes.json` al hosting.
-4. Revisa en los textos legales las secciones que hablan del formulario.
+3. En `playwright.config.ts`, quita la variable `FORMULARIO_ORIGEN_PRUEBAS` del `webServer` y su comentario. En `.gitignore`, quita `dist-formulario/` y `tests/formulario/.generado/`.
+4. En este `README.md`, quita la sección "Formulario de contacto" completa (guarda en "Servidor del formulario" los párrafos de abajo que dicen qué no borrar); la línea de `npm run test:formulario` y la palabra "formulario" de la lista de la suite completa, en "Comandos"; el paso 5 de "Publicar el sitio final en Apache o LiteSpeed", y las menciones del paso 4 de "Crear un cliente nuevo" y de "Documentos legales". En "Servidor del formulario", di que el sitio no lo usa.
+5. No subas `servidor/` ni `vigentes.json` al hosting.
+6. Ajusta los textos legales que hablan del formulario. Es un cambio de contenido: apruébalo con el cliente y con quien revisa los textos.
+   - `datos-personales`: secciones 2, 3, 4, 6 y 7. La 7 cambia de fondo, porque sin formulario el sitio no guarda datos en ningún servidor.
+   - `terminos`: la introducción y las secciones 2, 4 y 10.
+   - `reembolso`: el paso 1 de la sección 3.
+   - `cookies`: el punto sobre el envío abusivo, en "Este sitio no usa cookies".
+
+Las descripciones de las páginas legales (`src/lib/legal.ts`) sirven con y sin formulario: no hay que cambiarlas.
 
 No borres `src/content/legal/aviso-privacidad/` (el build lo exige) ni `src/lib/formulario.json` (lo lee `scripts/vigentes.mjs`). Tampoco borres `tests/fixtures/formulario.json`: lo leen las pruebas de `tests/servidor/` y `tests/probar-cliente.spec.ts`.
 
