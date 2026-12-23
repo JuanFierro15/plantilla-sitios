@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const RAIZ = process.cwd();
 const COMPONENTE = path.join(RAIZ, 'src', 'components', 'formulario', 'Formulario.astro');
@@ -233,9 +234,21 @@ test.describe('Opciones del formulario compiladas desde otro archivo', () => {
     expect(grupos[0].opciones[11]).toEqual({ valor: 'ultimo', texto: 'Último' });
   });
 
-  test('P6. Con FORMULARIO_ORIGEN_PRUEBAS vacía o solo espacios, el HTML publicado usa las opciones de la plantilla', async ({
+  test('P6. Con FORMULARIO_ORIGEN_PRUEBAS vacía o solo espacios, el HTML publicado usa las opciones de src/lib/formulario.json', async ({
     page,
   }) => {
+    const real = JSON.parse(
+      readFileSync(path.join(RAIZ, 'src', 'lib', 'formulario.json'), 'utf8'),
+    ) as {
+      casillas: { terminos: string; datos: string; publicidad: string };
+      servicios: Record<string, string>;
+    };
+    const serviciosReales = Object.entries(real.servicios).map(([valor, texto]) => ({
+      valor,
+      texto,
+    }));
+    expect(serviciosReales.length, 'servicios en src/lib/formulario.json').toBeGreaterThan(0);
+
     for (const [nombre, caso] of [
       ['vacía', casoVacio],
       ['solo espacios', casoEspacios],
@@ -266,11 +279,7 @@ test.describe('Opciones del formulario compiladas desde otro archivo', () => {
       expect(grupos, nombre).toEqual([
         {
           etiqueta: 'Servicios',
-          opciones: [
-            { valor: 'servicio-principal', texto: 'Servicio principal' },
-            { valor: 'otro-servicio', texto: 'Otro servicio' },
-            { valor: 'asesoria', texto: 'Aún no sé, quiero asesoría' },
-          ],
+          opciones: serviciosReales,
         },
         {
           etiqueta: 'Otras solicitudes',
@@ -283,24 +292,24 @@ test.describe('Opciones del formulario compiladas desde otro archivo', () => {
 
       await expect(form, nombre).toHaveAttribute(
         'data-texto-terminos',
-        'Leí y acepto los Términos y condiciones',
+        real.casillas.terminos,
       );
       await expect(form, nombre).toHaveAttribute(
         'data-texto-datos',
-        'Autorizo el tratamiento de mis datos según la Política de tratamiento de datos personales y privacidad',
+        real.casillas.datos,
       );
       await expect(form, nombre).toHaveAttribute(
         'data-texto-publicidad',
-        'Quiero recibir novedades y promociones por WhatsApp',
+        real.casillas.publicidad,
       );
       await expect(form.locator('label[for="form-terminos"]'), nombre).toHaveText(
-        'Leí y acepto los Términos y condiciones',
+        real.casillas.terminos,
       );
       await expect(form.locator('label[for="form-datos"]'), nombre).toHaveText(
-        'Autorizo el tratamiento de mis datos según la Política de tratamiento de datos personales y privacidad',
+        real.casillas.datos,
       );
       await expect(form.locator('label[for="form-publicidad"]'), nombre).toHaveText(
-        'Quiero recibir novedades y promociones por WhatsApp',
+        real.casillas.publicidad,
       );
     }
   });
@@ -488,38 +497,132 @@ test('P5. La portada tiene la sección de contacto con su h2 y el formulario den
   expect(vaDespuesDelPrimerParrafo).toBe(true);
 });
 
-test('P7. Con SITIO_FINAL=1, opcionesFormulario ignora FORMULARIO_ORIGEN_PRUEBAS y lee el archivo real', async () => {
-  const { opcionesFormulario } = await import('../../src/lib/opciones-formulario.ts');
-  const carpeta = path.join(BASE_BUILD, 'p7');
-  mkdirSync(carpeta, { recursive: true });
-  const archivo = path.join(carpeta, 'formulario.json');
-  writeFileSync(
-    archivo,
-    JSON.stringify({
-      casillas: { terminos: 'T', datos: 'D', publicidad: 'P' },
-      servicios: { 'solo-pruebas': 'Solo pruebas' },
-    }),
-  );
-  const antes = {
-    origen: process.env.FORMULARIO_ORIGEN_PRUEBAS,
-    final: process.env.SITIO_FINAL,
-  };
-  try {
-    process.env.FORMULARIO_ORIGEN_PRUEBAS = archivo;
-    delete process.env.SITIO_FINAL;
-    expect(Object.keys(opcionesFormulario().servicios)).toEqual(['solo-pruebas']);
+// Los dos archivos reales de P7 y el de pruebas van como texto, y lo esperado
+// se escribe aparte: así la prueba no compara un valor consigo mismo.
+const REAL_UN_SERVICIO = `{
+  "casillas": {
+    "terminos": "Acepto los términos del taller",
+    "datos": "Autorizo al taller a tratar mis datos",
+    "publicidad": "Quiero ofertas del taller"
+  },
+  "servicios": { "alineacion": "Alineación & balanceo" }
+}`;
 
-    process.env.SITIO_FINAL = '1';
-    expect(Object.keys(opcionesFormulario().servicios)).toEqual([
-      'servicio-principal',
-      'otro-servicio',
-      'asesoria',
-    ]);
+const REAL_CINCO_SERVICIOS = `{
+  "casillas": {
+    "terminos": "Acepto los términos de la peluquería",
+    "datos": "Autorizo a la peluquería a tratar mis datos",
+    "publicidad": "Quiero ofertas de la peluquería"
+  },
+  "servicios": {
+    "tinte": "Tinte",
+    "corte": "Corte",
+    "peinado": "Peinado",
+    "barba": "Barba",
+    "manicure": "Manicure"
+  }
+}`;
+
+const OTRO_ARCHIVO = `{
+  "casillas": { "terminos": "T de pruebas", "datos": "D de pruebas", "publicidad": "P de pruebas" },
+  "servicios": { "solo-pruebas": "Solo pruebas", "mas-pruebas": "Más pruebas" }
+}`;
+
+const LECTOR_OPCIONES =
+  'const { opcionesFormulario } = await import(process.argv[1]);' +
+  'process.stdout.write(JSON.stringify(opcionesFormulario()));';
+
+function leerOpcionesEn(carpeta: string, variables: Record<string, string>): unknown {
+  const env: Record<string, string | undefined> = { ...process.env };
+  for (const clave of Object.keys(env)) {
+    if (['FORMULARIO_ORIGEN_PRUEBAS', 'SITIO_FINAL'].includes(clave.toUpperCase())) {
+      delete env[clave];
+    }
+  }
+  const modulo = pathToFileURL(path.join(RAIZ, 'src', 'lib', 'opciones-formulario.ts')).href;
+  const resultado = spawnSync(
+    process.execPath,
+    ['--input-type=module', '-e', LECTOR_OPCIONES, modulo],
+    { cwd: carpeta, env: { ...env, ...variables }, encoding: 'utf8', timeout: 30_000 },
+  );
+  expect(resultado.status, `${JSON.stringify(variables)}: ${resultado.stderr}`).toBe(0);
+  return JSON.parse(resultado.stdout);
+}
+
+test('P7. opcionesFormulario lee src/lib/formulario.json salvo con FORMULARIO_ORIGEN_PRUEBAS, que SITIO_FINAL=1 ignora', () => {
+  const esperadoOtro = {
+    casillas: { terminos: 'T de pruebas', datos: 'D de pruebas', publicidad: 'P de pruebas' },
+    servicios: { 'solo-pruebas': 'Solo pruebas', 'mas-pruebas': 'Más pruebas' },
+  };
+  const reales = [
+    {
+      nombre: 'un servicio',
+      texto: REAL_UN_SERVICIO,
+      ids: ['alineacion'],
+      esperado: {
+        casillas: {
+          terminos: 'Acepto los términos del taller',
+          datos: 'Autorizo al taller a tratar mis datos',
+          publicidad: 'Quiero ofertas del taller',
+        },
+        servicios: { alineacion: 'Alineación & balanceo' },
+      },
+    },
+    {
+      nombre: 'cinco servicios',
+      texto: REAL_CINCO_SERVICIOS,
+      ids: ['tinte', 'corte', 'peinado', 'barba', 'manicure'],
+      esperado: {
+        casillas: {
+          terminos: 'Acepto los términos de la peluquería',
+          datos: 'Autorizo a la peluquería a tratar mis datos',
+          publicidad: 'Quiero ofertas de la peluquería',
+        },
+        servicios: {
+          tinte: 'Tinte',
+          corte: 'Corte',
+          peinado: 'Peinado',
+          barba: 'Barba',
+          manicure: 'Manicure',
+        },
+      },
+    },
+  ];
+  const base = path.join(RAIZ, 'test-results');
+  mkdirSync(base, { recursive: true });
+  const carpeta = mkdtempSync(path.join(base, 'opciones-formulario-'));
+  try {
+    mkdirSync(path.join(carpeta, 'src', 'lib'), { recursive: true });
+    writeFileSync(path.join(carpeta, 'otro.json'), OTRO_ARCHIVO, 'utf8');
+    for (const { nombre, texto, ids, esperado } of reales) {
+      writeFileSync(path.join(carpeta, 'src', 'lib', 'formulario.json'), texto, 'utf8');
+
+      const casosReal: Array<Record<string, string>> = [
+        {},
+        { FORMULARIO_ORIGEN_PRUEBAS: '' },
+        { FORMULARIO_ORIGEN_PRUEBAS: '   ' },
+        { FORMULARIO_ORIGEN_PRUEBAS: 'otro.json', SITIO_FINAL: '1' },
+      ];
+      for (const variables of casosReal) {
+        const caso = `${nombre}, archivo real con ${JSON.stringify(variables)}`;
+        const opciones = leerOpcionesEn(carpeta, variables) as typeof esperado;
+        expect(opciones, caso).toEqual(esperado);
+        expect(Object.keys(opciones.servicios), caso).toEqual(ids);
+      }
+
+      const casosOtro: Array<Record<string, string>> = [
+        { FORMULARIO_ORIGEN_PRUEBAS: 'otro.json' },
+        { FORMULARIO_ORIGEN_PRUEBAS: path.join(carpeta, 'otro.json') },
+        { FORMULARIO_ORIGEN_PRUEBAS: 'otro.json', SITIO_FINAL: '0' },
+      ];
+      for (const variables of casosOtro) {
+        const caso = `${nombre}, otro archivo con ${JSON.stringify(variables)}`;
+        const opciones = leerOpcionesEn(carpeta, variables) as typeof esperadoOtro;
+        expect(opciones, caso).toEqual(esperadoOtro);
+        expect(Object.keys(opciones.servicios), caso).toEqual(['solo-pruebas', 'mas-pruebas']);
+      }
+    }
   } finally {
-    if (antes.origen === undefined) delete process.env.FORMULARIO_ORIGEN_PRUEBAS;
-    else process.env.FORMULARIO_ORIGEN_PRUEBAS = antes.origen;
-    if (antes.final === undefined) delete process.env.SITIO_FINAL;
-    else process.env.SITIO_FINAL = antes.final;
     rmSync(carpeta, { recursive: true, force: true });
   }
 });

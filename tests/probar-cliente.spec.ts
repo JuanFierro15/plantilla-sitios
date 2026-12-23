@@ -20,9 +20,19 @@ import path from 'node:path';
 
 const RAIZ = process.cwd();
 const BASE = path.join(RAIZ, 'test-results', 'probar-cliente');
+const FORMULARIO_EJEMPLO = readFileSync(
+  path.join(RAIZ, 'tests', 'fixtures', 'formulario.json'),
+  'utf8',
+);
+
+interface Formulario {
+  casillas: Record<string, string>;
+  servicios: Record<string, string>;
+}
 
 interface ModuloCliente {
   VARIANTES: string[];
+  FORMULARIOS_CLIENTE: { uno: Formulario; varios: Formulario };
   parsearArgumentos: (argv: string[]) => {
     variante: string;
     argumentosPlaywright: string[];
@@ -159,6 +169,13 @@ function crearRaizCompleta(raiz: string): void {
     ].join('\n'),
   );
   escribir(path.join(raiz, 'README.md'), '# plantilla-sitios\n\nREADME original.\n');
+  escribir(path.join(raiz, 'src', 'lib', 'formulario.json'), FORMULARIO_EJEMPLO);
+}
+
+function leerFormulario(raiz: string): Formulario {
+  return JSON.parse(
+    readFileSync(path.join(raiz, 'src', 'lib', 'formulario.json'), 'utf8'),
+  ) as Formulario;
 }
 
 function instantanea(carpeta: string): Record<string, string> {
@@ -199,7 +216,7 @@ test('variante desconocida: falla, nombra las válidas y no crea la copia', asyn
   );
   expect(resultado).toBe(1);
   expect(errores).toBe(
-    'Variante desconocida: "desconocida". Variantes válidas: nombre, textos, sin-reembolso, completo.\n',
+    'Variante desconocida: "desconocida". Variantes válidas: nombre, textos, sin-reembolso, formulario, completo.\n',
   );
   expect(existsSync(path.join(repo, '.cliente-simulado'))).toBe(false);
 });
@@ -217,7 +234,7 @@ test('como comando: --variante desconocida imprime el error, sale con código 1 
   });
   expect(resultado.status, resultado.stderr).toBe(1);
   expect(resultado.stderr).toBe(
-    'Variante desconocida: "desconocida". Variantes válidas: nombre, textos, sin-reembolso, completo.\n',
+    'Variante desconocida: "desconocida". Variantes válidas: nombre, textos, sin-reembolso, formulario, completo.\n',
   );
   expect(readFileSync(enCurso, 'utf8')).toBe('otra corrida');
 });
@@ -239,13 +256,13 @@ test('parsearArgumentos acepta --variante <v>, rechaza valor faltante y desconoc
     argumentosPlaywright: ['--variante=nombre'],
   });
   expect(() => modulo.parsearArgumentos(['--variante'])).toThrow(
-    /^Falta el valor de --variante\. Variantes válidas: nombre, textos, sin-reembolso, completo\.$/,
+    /^Falta el valor de --variante\. Variantes válidas: nombre, textos, sin-reembolso, formulario, completo\.$/,
   );
   expect(() => modulo.parsearArgumentos(['--variante', '--grep', 'x'])).toThrow(
-    /^Falta el valor de --variante\. Variantes válidas: nombre, textos, sin-reembolso, completo\.$/,
+    /^Falta el valor de --variante\. Variantes válidas: nombre, textos, sin-reembolso, formulario, completo\.$/,
   );
   expect(() => modulo.parsearArgumentos(['--variante', 'otra'])).toThrow(
-    /^Variante desconocida: "otra"\. Variantes válidas: nombre, textos, sin-reembolso, completo\.$/,
+    /^Variante desconocida: "otra"\. Variantes válidas: nombre, textos, sin-reembolso, formulario, completo\.$/,
   );
 });
 
@@ -368,9 +385,167 @@ test('la variante completo aplica los datos de un cliente sobre una raíz mínim
   expect(v3).toContain('borrador: true');
   expect(v3).toContain('[[PENDIENTE:');
 
+  const formulario = leerFormulario(raiz);
+  expect(formulario).toEqual(modulo.FORMULARIOS_CLIENTE.uno);
+  expect(Object.keys(formulario.servicios)).toEqual(['pedidos-por-encargo']);
+
   expect(() => modulo.aplicarVariante('otra', raiz)).toThrow(
     /Variante desconocida: "otra"/,
   );
+});
+
+test('la variante formulario escribe el archivo de varios servicios y no cambia nada más', async () => {
+  const modulo = await cargarModulo();
+  expect(modulo.VARIANTES).toEqual([
+    'nombre',
+    'textos',
+    'sin-reembolso',
+    'formulario',
+    'completo',
+  ]);
+  const raiz = carpetaTemporal('formulario-');
+  crearRaizCompleta(raiz);
+  const antes = instantanea(raiz);
+  modulo.aplicarVariante('formulario', raiz);
+
+  const despues = instantanea(raiz);
+  const escrito = despues['src/lib/formulario.json'];
+  expect(despues).toEqual({ ...antes, 'src/lib/formulario.json': escrito });
+  expect(escrito.endsWith('}\n')).toBe(true);
+  const formulario = leerFormulario(raiz);
+  expect(formulario).toEqual(modulo.FORMULARIOS_CLIENTE.varios);
+  expect(Object.keys(formulario.servicios)).toEqual([
+    'pan-del-dia',
+    'tortas-personalizadas-de-bodas',
+    'servicio',
+    'desayunos-sorpresa',
+    'cafe-en-grano',
+    'refrigerios-empresas',
+  ]);
+});
+
+test('las variantes nombre, textos y sin-reembolso no cambian formulario.json', async () => {
+  const modulo = await cargarModulo();
+  for (const variante of ['nombre', 'textos', 'sin-reembolso']) {
+    const raiz = carpetaTemporal(`formulario-intacto-${variante}-`);
+    crearRaizCompleta(raiz);
+    modulo.aplicarVariante(variante, raiz);
+    expect(
+      readFileSync(path.join(raiz, 'src', 'lib', 'formulario.json'), 'utf8'),
+      variante,
+    ).toBe(FORMULARIO_EJEMPLO);
+  }
+});
+
+test('los formularios del cliente traen los casos límite y no comparten nada con el de ejemplo', async () => {
+  const { uno, varios } = (await cargarModulo()).FORMULARIOS_CLIENTE;
+  const ejemplo = JSON.parse(FORMULARIO_EJEMPLO) as Formulario;
+  expect(Object.keys(ejemplo.servicios)).toHaveLength(3);
+  expect(Object.keys(uno.servicios)).toHaveLength(1);
+  expect(Object.keys(varios.servicios)).toHaveLength(6);
+
+  const textosDeUno = [...Object.values(uno.casillas), ...Object.values(uno.servicios)].join('\n');
+  for (const caracter of ['&', '"', '<', "'", '🥐']) {
+    expect(textosDeUno, caracter).toContain(caracter);
+  }
+
+  expect([...'tortas-personalizadas-de-bodas']).toHaveLength(30);
+  expect(varios.servicios['tortas-personalizadas-de-bodas']).toBe('Tortas de boda');
+  expect([...varios.servicios['desayunos-sorpresa']]).toHaveLength(100);
+  expect(varios.servicios.servicio).toBe('Servicio de mesa para eventos');
+  expect([...varios.casillas.datos]).toHaveLength(300);
+  const ids = Object.keys(varios.servicios);
+  expect(ids).not.toEqual([...ids].sort());
+  expect(ids).not.toEqual([...ids].sort().reverse());
+
+  const datosDe = (formulario: Formulario) => [
+    ...Object.keys(formulario.servicios),
+    ...Object.values(formulario.servicios),
+    ...Object.values(formulario.casillas),
+  ];
+  const delEjemplo = new Set(datosDe(ejemplo));
+  expect(delEjemplo.size).toBe(9);
+  for (const [nombre, formulario] of Object.entries({ uno, varios })) {
+    const repetidos = datosDe(formulario).filter((dato) => delEjemplo.has(dato));
+    expect(repetidos, nombre).toEqual([]);
+  }
+});
+
+test('scripts/vigentes.mjs acepta los formularios del cliente y conserva sus servicios en orden', async () => {
+  const { uno, varios } = (await cargarModulo()).FORMULARIOS_CLIENTE;
+  for (const [nombre, formulario] of Object.entries({ uno, varios })) {
+    const dir = carpetaTemporal(`vigentes-${nombre}-`);
+    const archivo = path.join(dir, 'formulario.json');
+    const salida = path.join(dir, 'vigentes.json');
+    escribir(archivo, JSON.stringify(formulario));
+    const resultado = spawnSync(
+      process.execPath,
+      [
+        path.join(RAIZ, 'scripts', 'vigentes.mjs'),
+        '--origen',
+        path.join(RAIZ, 'tests', 'servidor', 'fixtures', 'legal'),
+        '--fecha',
+        '2026-03-01',
+        '--formulario',
+        archivo,
+        '--salida',
+        salida,
+      ],
+      { cwd: RAIZ, encoding: 'utf8', timeout: 30_000 },
+    );
+    expect(resultado.stderr, nombre).toBe('');
+    expect(resultado.status, nombre).toBe(0);
+    const datos = JSON.parse(readFileSync(salida, 'utf8')) as Formulario;
+    expect(datos.casillas, nombre).toEqual(formulario.casillas);
+    expect(datos.servicios, nombre).toEqual(formulario.servicios);
+    expect(Object.keys(datos.servicios), nombre).toEqual(Object.keys(formulario.servicios));
+  }
+});
+
+test('las variantes formulario y completo fallan sin tocar formulario.json si falta o ya no es el de ejemplo', async () => {
+  const modulo = await cargarModulo();
+  const casillas = { terminos: 'T', datos: 'D', publicidad: 'P' };
+  const ajenos: Record<string, string> = {
+    'otro-id': JSON.stringify({ casillas, servicios: { corte: 'Corte' } }),
+    'id-como-etiqueta': JSON.stringify({ casillas, servicios: { corte: 'servicio-principal' } }),
+    'id-fuera-de-servicios': JSON.stringify({
+      casillas,
+      'servicio-principal': 'Servicio principal',
+      servicios: { corte: 'Corte' },
+    }),
+    'sin-servicios': JSON.stringify({ casillas }),
+    'servicios-nulo': JSON.stringify({ casillas, servicios: null }),
+    nulo: 'null',
+    'no-es-json': '{ "servicios": { "servicio-principal": "Servicio principal" }',
+  };
+  for (const variante of ['formulario', 'completo']) {
+    const sinArchivo = carpetaTemporal(`${variante}-sin-formulario-`);
+    crearRaizCompleta(sinArchivo);
+    const ausente = path.join(sinArchivo, 'src', 'lib', 'formulario.json');
+    rmSync(ausente);
+    expect(() => modulo.aplicarVariante(variante, sinArchivo), variante).toThrow(
+      /^No se encontró el archivo del formulario en src\/lib\/formulario\.json$/,
+    );
+    expect(existsSync(ausente), variante).toBe(false);
+
+    // Si no se puede leer, sale la causa y no que falta el servicio de ejemplo.
+    const ilegible = carpetaTemporal(`${variante}-ilegible-`);
+    crearRaizCompleta(ilegible);
+    rmSync(path.join(ilegible, 'src', 'lib', 'formulario.json'));
+    mkdirSync(path.join(ilegible, 'src', 'lib', 'formulario.json'));
+    expect(() => modulo.aplicarVariante(variante, ilegible), variante).toThrow(/^EISDIR\b/);
+
+    for (const [nombre, contenido] of Object.entries(ajenos)) {
+      const raiz = carpetaTemporal(`${variante}-${nombre}-`);
+      crearRaizCompleta(raiz);
+      const ruta = path.join(raiz, 'src', 'lib', 'formulario.json');
+      escribir(ruta, contenido);
+      expect(() => modulo.aplicarVariante(variante, raiz), `${variante}: ${nombre}`).toThrow(
+        /^No se encontró el servicio de ejemplo "servicio-principal" en src\/lib\/formulario\.json$/,
+      );
+      expect(readFileSync(ruta, 'utf8'), `${variante}: ${nombre}`).toBe(contenido);
+    }
+  }
 });
 
 test('una copia vieja se borra sin seguir sus enlaces ni tocar el checkout', async () => {
@@ -1017,6 +1192,12 @@ test('cada variante aplica solo su parte', async () => {
       'utf8',
     ),
   ).not.toContain('Retracto y reembolso');
+
+  // Basta con formulario.json: la variante no necesita ningún otro archivo.
+  const formulario = carpetaTemporal('variante-formulario-');
+  escribir(path.join(formulario, 'src', 'lib', 'formulario.json'), FORMULARIO_EJEMPLO);
+  modulo.aplicarVariante('formulario', formulario);
+  expect(leerFormulario(formulario)).toEqual(modulo.FORMULARIOS_CLIENTE.varios);
 });
 
 test('matarArbol usa taskkill en Windows y kill en otros sistemas, y respeta procesos ya terminados', async () => {

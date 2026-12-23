@@ -15,9 +15,44 @@ import {
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const VARIANTES = ['nombre', 'textos', 'sin-reembolso', 'completo'];
+export const VARIANTES = ['nombre', 'textos', 'sin-reembolso', 'formulario', 'completo'];
 export const NOMBRE_CLIENTE = 'Panadería & Café La Espiga';
 export const VIGENCIA_CLIENTE = '2026-12-21';
+
+// Los src/lib/formulario.json del cliente simulado. No comparten ids, etiquetas
+// ni textos con el de ejemplo: así falla la prueba que dependa de él. `uno`
+// trae un solo servicio y caracteres que el HTML debe escapar; `varios`, los
+// largos máximos (id de 30, etiqueta de 100 y casilla de 300 caracteres), un id
+// igual al nombre del campo y los ids sin orden alfabético.
+export const FORMULARIOS_CLIENTE = {
+  uno: {
+    casillas: {
+      terminos: 'He leído las condiciones de venta de "La Espiga" & las acepto',
+      datos: 'La panadería puede usar mis datos para responderme (respuesta en <24 horas)',
+      publicidad: "Avísenme cuando haya pan caliente y galletas con M&M's 🥐",
+    },
+    servicios: {
+      'pedidos-por-encargo': 'Tortas & "ponqués" por encargo',
+    },
+  },
+  varios: {
+    casillas: {
+      terminos: 'Conozco y acepto las condiciones de venta de la panadería',
+      datos:
+        'Autorizo a la panadería a guardar y usar mi nombre, mi teléfono y mi mensaje para responder esta solicitud, preparar mi cotización, coordinar entregas y atender reclamos, según su política de tratamiento de datos personales, y sé que puedo pedir que los consulten, corrijan o borren cuando lo decida.',
+      publicidad: 'Quiero enterarme de los panes nuevos y las ofertas de la semana',
+    },
+    servicios: {
+      'pan-del-dia': 'Pan del día a domicilio',
+      'tortas-personalizadas-de-bodas': 'Tortas de boda',
+      servicio: 'Servicio de mesa para eventos',
+      'desayunos-sorpresa':
+        'Desayunos sorpresa con pan artesanal, café, fruta, jugo natural, globos y una tarjeta con tu mensaje',
+      'cafe-en-grano': 'Café en grano',
+      'refrigerios-empresas': 'Refrigerios para empresas',
+    },
+  },
+};
 
 const RUTA_SCRIPT = fileURLToPath(import.meta.url);
 const RAIZ = path.resolve(path.dirname(RUTA_SCRIPT), '..');
@@ -237,6 +272,25 @@ function aplicarSinReembolso(raiz) {
   }
 }
 
+function aplicarFormulario(raiz, formulario) {
+  const ruta = path.join(raiz, 'src', 'lib', 'formulario.json');
+  if (!existsSync(ruta)) {
+    throw mensajeNoEncontrado(raiz, ruta, 'el archivo del formulario');
+  }
+  const idEjemplo = 'servicio-principal';
+  const contenido = readFileSync(ruta, 'utf8');
+  let servicios;
+  try {
+    servicios = JSON.parse(contenido).servicios;
+  } catch {
+    // Un archivo que no es JSON tampoco es el de ejemplo: falla abajo.
+  }
+  if (!Object.hasOwn(servicios ?? {}, idEjemplo)) {
+    throw mensajeNoEncontrado(raiz, ruta, `el servicio de ejemplo "${idEjemplo}"`);
+  }
+  writeFileSync(ruta, `${JSON.stringify(formulario, null, 2)}\n`, 'utf8');
+}
+
 function reemplazarReadme(raiz) {
   const ruta = path.join(raiz, 'README.md');
   if (!existsSync(ruta)) {
@@ -293,10 +347,13 @@ export function aplicarVariante(variante, raiz = RAIZ) {
     aplicarTextos(raiz);
   } else if (variante === 'sin-reembolso') {
     aplicarSinReembolso(raiz);
+  } else if (variante === 'formulario') {
+    aplicarFormulario(raiz, FORMULARIOS_CLIENTE.varios);
   } else {
     aplicarNombre(raiz);
     aplicarTextos(raiz);
     aplicarSinReembolso(raiz);
+    aplicarFormulario(raiz, FORMULARIOS_CLIENTE.uno);
     reemplazarReadme(raiz);
     agregarVersionesTerminos(raiz);
   }

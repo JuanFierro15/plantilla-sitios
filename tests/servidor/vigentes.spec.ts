@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const script = path.join(raiz, 'scripts', 'vigentes.mjs');
 const legalFixture = path.join(raiz, 'tests', 'servidor', 'fixtures', 'legal');
-const casillasReal = path.join(raiz, 'src', 'lib', 'formulario.json');
+const formularioPrueba = path.join(raiz, 'tests', 'fixtures', 'formulario.json');
 
 const CASILLAS_ESPERADAS = {
   terminos: 'Leí y acepto los Términos y condiciones',
@@ -184,7 +184,7 @@ test('elige la versión de número mayor cuya vigencia ya llegó', () => {
     '--fecha',
     '2026-02-28',
     '--formulario',
-    casillasReal,
+    formularioPrueba,
     '--salida',
     febrero,
   ]);
@@ -205,7 +205,7 @@ test('elige la versión de número mayor cuya vigencia ya llegó', () => {
     '--fecha',
     '2026-03-01',
     '--formulario',
-    casillasReal,
+    formularioPrueba,
     '--salida',
     marzo,
   ]);
@@ -242,7 +242,7 @@ test('elige el número de versión mayor aunque otra versión tenga vigencia má
     '--fecha',
     '2026-07-01',
     '--formulario',
-    casillasReal,
+    formularioPrueba,
     '--salida',
     salida,
   ]);
@@ -259,7 +259,7 @@ test('da la huella escrita a mano para v2.md con LF y con CRLF', () => {
     '--fecha',
     '2026-03-01',
     '--formulario',
-    casillasReal,
+    formularioPrueba,
     '--salida',
     salidaLf,
   ]);
@@ -284,7 +284,7 @@ test('da la huella escrita a mano para v2.md con LF y con CRLF', () => {
     '--fecha',
     '2026-03-01',
     '--formulario',
-    casillasReal,
+    formularioPrueba,
     '--salida',
     salidaCrlf,
   ]);
@@ -302,6 +302,8 @@ test('con el origen de pruebas y la fecha 2026-12-20 da los cinco documentos en 
     'tests/fixtures/legal',
     '--fecha',
     '2026-12-20',
+    '--formulario',
+    'tests/fixtures/formulario.json',
     '--salida',
     salida,
   ]);
@@ -368,8 +370,15 @@ test('con el origen real y sin --fecha da la versión vigente hoy de cada docume
       vigente.huella,
     );
   }
-  expect(datos.casillas).toEqual(CASILLAS_ESPERADAS);
-  expect(datos.servicios).toEqual(SERVICIOS_ESPERADOS);
+
+  const formularioReal = JSON.parse(
+    readFileSync(path.join(raiz, 'src', 'lib', 'formulario.json'), 'utf8'),
+  ) as Pick<SalidaVigentes, 'casillas' | 'servicios'>;
+  const idsReales = Object.keys(formularioReal.servicios);
+  expect(idsReales.length, 'servicios en src/lib/formulario.json').toBeGreaterThan(0);
+  expect(datos.casillas).toEqual(formularioReal.casillas);
+  expect(datos.servicios).toEqual(formularioReal.servicios);
+  expect(Object.keys(datos.servicios)).toEqual(idsReales);
 });
 
 test('usa por defecto origen, casillas, fecha y salida relativos al directorio actual', () => {
@@ -419,7 +428,7 @@ test('falla si un documento no tiene versión vigente en la fecha', () => {
     '--fecha',
     '2026-02-28',
     '--formulario',
-    casillasReal,
+    formularioPrueba,
     '--salida',
     salida,
   ]);
@@ -446,7 +455,7 @@ test('falla si documento no es igual al nombre de su carpeta', () => {
     '--fecha',
     '2026-01-01',
     '--formulario',
-    casillasReal,
+    formularioPrueba,
     '--salida',
     salida,
   ]);
@@ -473,7 +482,7 @@ test('falla si version no es igual al número del nombre del archivo', () => {
     '--fecha',
     '2026-01-01',
     '--formulario',
-    casillasReal,
+    formularioPrueba,
     '--salida',
     salida,
   ]);
@@ -500,7 +509,7 @@ test('falla si version no es un número entero', () => {
     '--fecha',
     '2026-01-01',
     '--formulario',
-    casillasReal,
+    formularioPrueba,
     '--salida',
     salida,
   ]);
@@ -523,7 +532,7 @@ test('falla si hay dos archivos con el mismo número', () => {
     '--fecha',
     '2026-01-01',
     '--formulario',
-    casillasReal,
+    formularioPrueba,
     '--salida',
     salida,
   ]);
@@ -548,7 +557,7 @@ for (const campo of ['titulo', 'documento', 'version', 'vigencia', 'borrador']) 
       '--fecha',
       '2026-01-01',
       '--formulario',
-      casillasReal,
+      formularioPrueba,
       '--salida',
       salida,
     ]);
@@ -577,7 +586,7 @@ for (const vigencia of ['2026-02-30', '2026-13-01', '19-12-2026', '2026-1-1']) {
       '--fecha',
       '2026-01-01',
       '--formulario',
-      casillasReal,
+      formularioPrueba,
       '--salida',
       salida,
     ]);
@@ -599,7 +608,7 @@ for (const fecha of ['2026-13-01', '2026-02-30', '19-12-2026', '2026-1-1']) {
       '--fecha',
       fecha,
       '--formulario',
-      casillasReal,
+      formularioPrueba,
       '--salida',
       salida,
     ]);
@@ -702,7 +711,7 @@ test('en un error no sobrescribe una salida que ya existía', () => {
     '--fecha',
     '2025-12-31',
     '--formulario',
-    casillasReal,
+    formularioPrueba,
     '--salida',
     salida,
   ]);
@@ -717,7 +726,7 @@ test('falla si una opción no tiene valor al final', () => {
   const dir = temporal();
   const salidaImplicita = path.join(dir, 'servidor', 'privado', 'vigentes.json');
   const resultado = correr(
-    ['--origen', legalFixture, '--fecha', '2026-03-01', '--formulario', casillasReal, '--salida'],
+    ['--origen', legalFixture, '--fecha', '2026-03-01', '--formulario', formularioPrueba, '--salida'],
     dir,
   );
   afirmarError(resultado, salidaImplicita, 'Falta el valor de --salida');
@@ -728,7 +737,7 @@ test('falla si una opción no tiene valor al final', () => {
     '--origen',
     legalFixture,
     '--formulario',
-    casillasReal,
+    formularioPrueba,
     '--salida',
     salida,
     '--fecha',
@@ -745,7 +754,7 @@ test('falla con un argumento no reconocido', () => {
     '--fecha',
     '2026-03-01',
     '--formulario',
-    casillasReal,
+    formularioPrueba,
     '--salida',
     salida,
     '--desconocido',
@@ -778,7 +787,7 @@ test('tolera líneas en blanco dentro del front matter', () => {
     '--fecha',
     '2026-01-01',
     '--formulario',
-    casillasReal,
+    formularioPrueba,
     '--salida',
     salida,
   ]);
@@ -818,7 +827,7 @@ test('falla si no se puede leer la carpeta de origen', () => {
     '--fecha',
     '2026-03-01',
     '--formulario',
-    casillasReal,
+    formularioPrueba,
     '--salida',
     salida,
   ]);
@@ -841,7 +850,7 @@ test('ignora una entrada del origen cuyo stat falla', () => {
     '--fecha',
     '2026-01-01',
     '--formulario',
-    casillasReal,
+    formularioPrueba,
     '--salida',
     salida,
   ]);
@@ -866,7 +875,7 @@ test('ignora un archivo de versión cuyo stat falla', () => {
     '--fecha',
     '2026-01-01',
     '--formulario',
-    casillasReal,
+    formularioPrueba,
     '--salida',
     salida,
   ]);
@@ -891,7 +900,7 @@ test('ignora una carpeta llamada v1.md', () => {
     '--fecha',
     '2026-01-01',
     '--formulario',
-    casillasReal,
+    formularioPrueba,
     '--salida',
     salida,
   ]);
@@ -913,7 +922,7 @@ test('falla si no se puede leer un archivo de versión', () => {
       '--fecha',
       '2026-01-01',
       '--formulario',
-      casillasReal,
+      formularioPrueba,
       '--salida',
       salida,
     ]);
@@ -942,7 +951,7 @@ test('falla si un archivo no tiene front matter válido', () => {
       '--fecha',
       '2026-01-01',
       '--formulario',
-      casillasReal,
+      formularioPrueba,
       '--salida',
       salida,
     ]);
@@ -972,7 +981,7 @@ test('falla si un campo del front matter está vacío', () => {
       '--fecha',
       '2026-01-01',
       '--formulario',
-      casillasReal,
+      formularioPrueba,
       '--salida',
       salida,
     ]);
@@ -998,7 +1007,7 @@ test('falla si version no es un entero aunque Number la acepte', () => {
       '--fecha',
       '2026-01-01',
       '--formulario',
-      casillasReal,
+      formularioPrueba,
       '--salida',
       salida,
     ]);
@@ -1024,7 +1033,7 @@ test('falla si borrador no es true ni false', () => {
       '--fecha',
       '2026-01-01',
       '--formulario',
-      casillasReal,
+      formularioPrueba,
       '--salida',
       salida,
     ]);
@@ -1047,7 +1056,7 @@ test('falla si no se puede escribir el archivo de salida', () => {
     '--fecha',
     '2026-03-01',
     '--formulario',
-    casillasReal,
+    formularioPrueba,
     '--salida',
     salida,
   ]);
@@ -1069,7 +1078,7 @@ test('ignora archivos sueltos en el origen y archivos que no son versiones', () 
     '--fecha',
     '2026-01-01',
     '--formulario',
-    casillasReal,
+    formularioPrueba,
     '--salida',
     salida,
   ]);
