@@ -88,6 +88,10 @@ const FORMA_ID_SERVICIO = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const ID_SERVICIO_RESERVADOS = new Set(['pqr', 'datos-personales']);
 const CONTROL_ETIQUETA = /[\u0000-\u001F\u007F\u0080-\u009F\u2028\u2029]/u;
 const ESPACIO_EXTREMO = /^[\s\u180E]|[\s\u180E]$/u;
+// El \s de PHP incluye U+0085 y el de JavaScript no: aquí se nombra aparte.
+const CASILLA_EN_BLANCO = /^[\s\u0085\u180E]*$/u;
+// Lo que cabe en las columnas INT UNSIGNED de la tabla consentimientos.
+const VERSION_MAXIMA = 4294967295;
 
 // Solo "no existe" (ENOENT, también un enlace roto, o ENOTDIR) cuenta como
 // ausencia; cualquier otro error de lectura detiene el script.
@@ -158,7 +162,7 @@ function leerFormulario(ruta) {
     );
   }
   for (const clave of esperadas) {
-    if (typeof casillas[clave] !== 'string' || casillas[clave].trim() === '') {
+    if (typeof casillas[clave] !== 'string' || CASILLA_EN_BLANCO.test(casillas[clave])) {
       fallar(`En ${ruta}, casillas debe tener un texto no vacío en ${clave}`);
     }
     if (!casillas[clave].isWellFormed()) {
@@ -288,7 +292,7 @@ for (const nombreCarpeta of entradas) {
     if (version < 1) {
       fallar(`La versión de ${rutaArchivo} debe ser 1 o mayor`);
     }
-    if (!Number.isSafeInteger(version)) {
+    if (version > VERSION_MAXIMA) {
       fallar(`La versión de ${rutaArchivo} es demasiado grande`);
     }
     if (version !== numero) {

@@ -1,0 +1,109 @@
+{
+  "versiones": {
+    "validos": [
+      { "caso": "1", "valor": 1 },
+      { "caso": "4294967295, el máximo de INT UNSIGNED", "valor": 4294967295 }
+    ],
+    "invalidos": [
+      { "caso": "0", "valor": 0 },
+      { "caso": "4294967296", "valor": 4294967296 },
+      { "caso": "9007199254740991", "valor": 9007199254740991 },
+      { "caso": "9007199254740992", "valor": 9007199254740992 }
+    ]
+  },
+  "casillas": {
+    "validos": [
+      { "caso": "1 carácter", "valor": "x" },
+      { "caso": "1 emoji", "valor": "😀" },
+      { "caso": "300 caracteres con tilde", "valor": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé" },
+      { "caso": "300 emojis", "valor": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀" },
+      { "caso": "espacios al inicio y al final con texto", "valor": "  Acepto las condiciones  " },
+      { "caso": "U+00A0, U+FEFF y U+180E alrededor de texto", "valor": "\u00a0\ufeff\u180eAcepto\u180e\ufeff\u00a0" }
+    ],
+    "invalidos": [
+      { "caso": "vacía", "valor": "" },
+      { "caso": "solo espacios", "valor": "   " },
+      { "caso": "solo U+00A0", "valor": "\u00a0" },
+      { "caso": "solo U+FEFF", "valor": "\ufeff" },
+      { "caso": "solo U+180E", "valor": "\u180e" },
+      { "caso": "solo U+0085", "valor": "\u0085" },
+      { "caso": "mezcla de blancos", "valor": " \u00a0\ufeff\u180e" },
+      { "caso": "salto de línea y tabulación", "valor": "\n\t" },
+      { "caso": "301 caracteres", "valor": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+      { "caso": "301 emojis", "valor": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀" },
+      { "caso": "un número", "valor": 3 }
+    ]
+  },
+  "servicios": {
+    "validos": [
+      { "caso": "una sola opción", "valor": {"solo": "La única opción"} },
+      { "caso": "dos opciones", "valor": {"corte": "Corte de cabello", "barba": "Arreglo de barba"} }
+    ],
+    "invalidos": [
+      { "caso": "objeto vacío", "valor": {} },
+      { "caso": "lista vacía", "valor": [] },
+      { "caso": "lista", "valor": ["faro"] },
+      { "caso": "texto", "valor": "faro" },
+      { "caso": "null", "valor": null }
+    ]
+  },
+  "ids": {
+    "validos": [
+      { "caso": "1 carácter", "valor": "a" },
+      { "caso": "30 caracteres", "valor": "abcdefghijklmnopqrstuvwxyz1234" },
+      { "caso": "letra y dígito", "valor": "corte2" },
+      { "caso": "guion y dígitos", "valor": "plan-360" },
+      { "caso": "dos guiones", "valor": "corte-y-barba" }
+    ],
+    "invalidos": [
+      { "caso": "vacío", "valor": "" },
+      { "caso": "31 caracteres", "valor": "abcdefghijklmnopqrstuvwxyz12345" },
+      { "caso": "mayúscula inicial", "valor": "Faro" },
+      { "caso": "mayúscula interior", "valor": "fAro" },
+      { "caso": "empieza por dígito", "valor": "1corte" },
+      { "caso": "empieza por guion", "valor": "-corte" },
+      { "caso": "termina en guion", "valor": "corte-" },
+      { "caso": "doble guion", "valor": "corte--fino" },
+      { "caso": "guion bajo", "valor": "corte_fino" },
+      { "caso": "con tilde", "valor": "corté" },
+      { "caso": "mayúscula tras guion", "valor": "menu-Qr" },
+      { "caso": "espacio al inicio", "valor": " corte" },
+      { "caso": "salto de línea final", "valor": "corte\n" },
+      { "caso": "reservado pqr", "valor": "pqr" },
+      { "caso": "reservado datos-personales", "valor": "datos-personales" }
+    ]
+  },
+  "etiquetas": {
+    "validos": [
+      { "caso": "1 carácter", "valor": "C" },
+      { "caso": "100 caracteres con tildes", "valor": "áéíóúñÁÉÍÓáéíóúñÁÉÍÓáéíóúñÁÉÍÓáéíóúñÁÉÍÓáéíóúñÁÉÍÓáéíóúñÁÉÍÓáéíóúñÁÉÍÓáéíóúñÁÉÍÓáéíóúñÁÉÍÓáéíóúñÁÉÍÓ" },
+      { "caso": "100 emojis", "valor": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀" },
+      { "caso": "ampersand, ángulos y comillas", "valor": "Corte & barba <\"premium\">" },
+      { "caso": "U+FEFF en medio", "valor": "Corte\ufeffbarba" }
+    ],
+    "invalidos": [
+      { "caso": "vacía", "valor": "" },
+      { "caso": "espacio al inicio", "valor": " Corte" },
+      { "caso": "espacio al final", "valor": "Corte " },
+      { "caso": "U+00A0 al inicio", "valor": "\u00a0Corte" },
+      { "caso": "U+00A0 al final", "valor": "Corte\u00a0" },
+      { "caso": "U+FEFF al inicio", "valor": "\ufeffCorte" },
+      { "caso": "U+FEFF al final", "valor": "Corte\ufeff" },
+      { "caso": "U+180E al inicio", "valor": "\u180eCorte" },
+      { "caso": "U+180E al final", "valor": "Corte\u180e" },
+      { "caso": "salto de línea", "valor": "Cor\nte" },
+      { "caso": "tabulación", "valor": "Cor\tte" },
+      { "caso": "U+0000", "valor": "Cor\u0000te" },
+      { "caso": "U+001F", "valor": "Cor\u001fte" },
+      { "caso": "U+007F", "valor": "Cor\u007fte" },
+      { "caso": "U+0080", "valor": "Cor\u0080te" },
+      { "caso": "U+0085", "valor": "Cor\u0085te" },
+      { "caso": "U+009F", "valor": "Cor\u009fte" },
+      { "caso": "U+2028", "valor": "Cor\u2028te" },
+      { "caso": "U+2029", "valor": "Cor\u2029te" },
+      { "caso": "101 caracteres", "valor": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+      { "caso": "101 emojis", "valor": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀" },
+      { "caso": "un número", "valor": 42 }
+    ]
+  }
+}
