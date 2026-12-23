@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -11,7 +12,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { borrarCopia, copiarArchivos, enlazarNodeModules } from '../scripts/probar-cliente.mjs';
+import { borrarCopia, enlazarNodeModules } from '../scripts/probar-cliente.mjs';
 import { negocio, SITIO_DE_MUESTRA } from '../src/lib/negocio.ts';
 
 // Cada prueba compila una copia del repositorio con SITIO_DE_MUESTRA puesta a
@@ -21,6 +22,8 @@ const RAIZ = process.cwd();
 const BASE = path.join(RAIZ, 'test-results', 'sitio-de-muestra');
 const NOINDEX = '<meta name="robots" content="noindex, nofollow">';
 const AVISO = 'Sitio de muestra de Pharos Dev, negocio ficticio';
+const NO_SE_COPIA =
+  /^(?:node_modules|test-results|playwright-report|dist(?:-.+)?|\.(?:git|astro|codegraph|cliente-simulado))$/;
 const VARIABLES = [
   'SITIO_DEMO',
   'SITIO_PRUEBAS',
@@ -45,8 +48,13 @@ function copiaCon(muestra: boolean): string {
   bases.push(base);
   // borrarCopia solo limpia una carpeta con este nombre.
   const copia = path.join(base, '.cliente-simulado');
+  // Sin git: el cliente simulado del CI corre en una carpeta que git ignora.
   mkdirSync(copia);
-  copiarArchivos(RAIZ, copia);
+  for (const nombre of readdirSync(RAIZ)) {
+    if (!NO_SE_COPIA.test(nombre)) {
+      cpSync(path.join(RAIZ, nombre), path.join(copia, nombre), { recursive: true });
+    }
+  }
   enlazarNodeModules(path.join(RAIZ, 'node_modules'), path.join(copia, 'node_modules'));
 
   const ruta = path.join(copia, 'src', 'lib', 'negocio.ts');
@@ -247,6 +255,7 @@ test('M4. build:final se detiene si SITIO_DE_MUESTRA y --muestra no coinciden, y
 });
 
 test('M5. La plantilla trae SITIO_DE_MUESTRA en false, para que un cliente nuevo nazca indexable', () => {
-  test.skip(negocio.nombre !== 'Nombre del negocio', 'Este repositorio ya es de un cliente o una muestra.');
+  const nombre: string = negocio.nombre;
+  test.skip(nombre !== 'Nombre del negocio', 'Este repositorio ya es de un cliente o una muestra.');
   expect(SITIO_DE_MUESTRA).toBe(false);
 });
