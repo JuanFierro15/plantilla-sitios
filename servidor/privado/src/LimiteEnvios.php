@@ -7,9 +7,16 @@ namespace Pharos\Formulario;
 use DateTimeImmutable;
 use DateTimeZone;
 use PDO;
+use PDOException;
+use RuntimeException;
+use Throwable;
 
 final class LimiteEnvios
 {
+    private const SEGUNDOS_ESPERA_CANDADO = 5;
+
+    private const MAXIMO_POR_LIMPIEZA = 100;
+
     public function __construct(
         private readonly PDO $pdo,
         private readonly string $salIp,
@@ -20,6 +27,31 @@ final class LimiteEnvios
     public function huella(string $ip): string
     {
         return hash('sha256', $ip . $this->salIp);
+    }
+
+    /**
+     * Pone en fila los envíos de una misma IP: sin esto, varios a la vez leen la
+     * misma cuenta y pasan todos.
+     */
+    public function bloquear(string $huella): void
+    {
+        $consulta = $this->pdo->prepare('SELECT GET_LOCK(?, ?)');
+        $consulta->execute([$this->nombreCandado($huella), self::SEGUNDOS_ESPERA_CANDADO]);
+        // 0 si venció la espera, NULL si hubo un error.
+        if ((int) $consulta->fetchColumn() !== 1) {
+            throw new RuntimeException('No se obtuvo el candado del limite de envios');
+        }
+    }
+
+    public function liberar(string $huella): void
+    {
+        try {
+            $consulta = $this->pdo->prepare('SELECT RELEASE_LOCK(?)');
+            $consulta->execute([$this->nombreCandado($huella)]);
+        } catch (PDOException) {
+            // MySQL lo suelta al cerrar la conexión.
+            error_log('solicitud: no se pudo soltar el candado del limite');
+        }
     }
 
     /**
@@ -63,11 +95,47 @@ final class LimiteEnvios
             'INSERT INTO limite_envios (ip_huella, creado_utc) VALUES (?, ?)',
         );
         $insercion->execute([$huella, $ahora->format('Y-m-d H:i:s')]);
+    }
 
-        $limite = $ahora->modify('-24 hours')->format('Y-m-d H:i:s');
-        $limpieza = $this->pdo->prepare(
-            'DELETE FROM limite_envios WHERE creado_utc < ?',
-        );
-        $limpieza->execute([$limite]);
+    /**
+     * Borra lo anotado hace más de 24 horas. Se llama fuera de la transacción del
+     * envío. Si falla no lanza: lo que quede lo borra el siguiente envío.
+     */
+    public function limpiar(DateTimeImmutable $ahora): void
+    {
+        try {
+            $consulta = $this->pdo->prepare(
+                'SELECT id FROM limite_envios WHERE creado_utc < ? '
+                . 'ORDER BY id LIMIT ' . self::MAXIMO_POR_LIMPIEZA,
+            );
+            $consulta->execute([$ahora->modify('-24 hours')->format('Y-m-d H:i:s')]);
+            $vencidas = $consulta->fetchAll(PDO::FETCH_COLUMN);
+            if ($vencidas === []) {
+                return;
+            }
+
+            $this->pdo->beginTransaction();
+            // Una por una y por su clave: con IN o un rango, MySQL puede recorrer
+            // toda la tabla y esperar las filas sin confirmar de otros envíos.
+            $borrado = $this->pdo->prepare('DELETE FROM limite_envios WHERE id = ?');
+            foreach ($vencidas as $id) {
+                $borrado->execute([$id]);
+            }
+            $this->pdo->commit();
+        } catch (Throwable) {
+            try {
+                $this->pdo->rollBack();
+            } catch (PDOException) {
+                // No había transacción, o la conexión se cayó y MySQL ya la deshizo.
+            }
+            error_log('solicitud: no se pudo limpiar el limite');
+        }
+    }
+
+    private function nombreCandado(string $huella): string
+    {
+        // Los nombres de GET_LOCK son comunes a todo el servidor de MySQL: la
+        // huella con sal no deja ver ni calcular de qué IP es cada candado.
+        return 'limite_envios_' . substr($huella, 0, 40);
     }
 }

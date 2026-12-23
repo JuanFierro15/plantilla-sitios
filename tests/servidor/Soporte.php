@@ -130,13 +130,17 @@ final class Soporte
     /**
      * @param list<array<string, mixed>|string> $cuerpos
      * @param list<string> $cabeceras
+     * @param list<string>|null $origenes la IP de origen de cada petición (127.0.1.x)
      * @return list<array{status: int, cabeceras: array<string, string>, cuerpo: string, json: mixed}>
      */
-    public static function peticionesSimultaneas(array $cuerpos, array $cabeceras = []): array
-    {
+    public static function peticionesSimultaneas(
+        array $cuerpos,
+        array $cabeceras = [],
+        ?array $origenes = null,
+    ): array {
         $multi = curl_multi_init();
         $manejadores = [];
-        foreach ($cuerpos as $cuerpo) {
+        foreach ($cuerpos as $indice => $cuerpo) {
             $ch = curl_init(self::URL);
             curl_setopt_array($ch, [
                 CURLOPT_CUSTOMREQUEST => 'POST',
@@ -147,6 +151,11 @@ final class Soporte
                     ? json_encode($cuerpo, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)
                     : $cuerpo,
             ]);
+            if ($origenes !== null) {
+                // Con localhost, curl podría ir por IPv6 y no usar esa dirección.
+                curl_setopt($ch, CURLOPT_URL, str_replace('//localhost/', '//127.0.0.1/', self::URL));
+                curl_setopt($ch, CURLOPT_INTERFACE, $origenes[$indice]);
+            }
             curl_multi_add_handle($multi, $ch);
             $manejadores[] = $ch;
         }

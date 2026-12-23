@@ -49,7 +49,11 @@ instala así:
      cabecera `Origin` de las peticiones (esquema y dominio, con barra final
      opcional; sin ruta). El servidor compara `Origin` contra esta lista pero
      no envía cabeceras CORS.
-   - `limite_por_hora`: envíos permitidos por hora desde una misma IP.
+   - `limite_por_hora`: envíos permitidos por hora desde una misma IP. Los
+     envíos simultáneos de una IP se atienden uno por uno, así que una ráfaga
+     tampoco pasa el límite. El que espere más de 5 segundos responde error
+     interno y no se guarda. Los registros del límite con más de 24 horas los
+     borran los envíos siguientes que cuentan para el límite, hasta 100 cada uno.
    - `sal_ip`: sal larga y aleatoria de 16 caracteres o más; no uses la del
      ejemplo. Con la sal de ejemplo o una más corta, el formulario responde
      error interno.
