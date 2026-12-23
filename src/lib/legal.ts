@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, statSync, type Stats } from 'node:fs';
 import path from 'node:path';
 import { negocio } from './negocio.ts';
+import type { ProblemaSeo } from './revision-seo.ts';
 
 export const DOCUMENTOS = [
   'terminos',
@@ -66,22 +67,19 @@ function documentoDePaginaLegal(ruta: string): DocumentoLegal | null {
 // Los títulos legales son los del documento y pueden superar los 60
 // caracteres del límite general de SEO; la misma versión vigente y su página
 // fechada comparten título. El resto de las reglas de título sigue aplicando.
-export function esProblemaTituloLegalPermitido(problema: {
-  regla: string;
-  ruta: string;
-  mensaje: string;
-}): boolean {
+export function esProblemaTituloLegalPermitido(problema: ProblemaSeo): boolean {
   if (problema.regla !== 'R5') return false;
   const documento = documentoDePaginaLegal(problema.ruta);
   if (documento === null) return false;
-  const largo = /^el <title> mide (\d+) caracteres \(máximo 60\)$/.exec(problema.mensaje);
-  if (largo !== null) {
-    return Number(largo[1]) <= MAX_LARGO_TITULO_LEGAL;
+  const { detalle } = problema;
+  if (detalle.motivo === 'largo') {
+    return detalle.largo <= MAX_LARGO_TITULO_LEGAL;
   }
-  const repetido = /^el título ".+" está repetido en (.+)$/.exec(problema.mensaje);
-  if (repetido === null) return false;
-  const otras = repetido[1].split(', ');
-  return otras.length > 0 && otras.every((ruta) => documentoDePaginaLegal(ruta) === documento);
+  if (detalle.motivo !== 'repetido') return false;
+  return (
+    detalle.otras.length > 0 &&
+    detalle.otras.every((ruta) => documentoDePaginaLegal(ruta) === documento)
+  );
 }
 
 const MESES = [

@@ -19,11 +19,15 @@ export interface OpcionesRevision {
   esDemo?: boolean;
 }
 
-export interface ProblemaSeo {
-  ruta: string;
-  regla: ReglaSeo;
-  mensaje: string;
-}
+export type DetalleTitulo =
+  | { motivo: 'falta' }
+  | { motivo: 'vacio' }
+  | { motivo: 'largo'; largo: number }
+  | { motivo: 'repetido'; otras: string[] };
+
+export type ProblemaSeo =
+  | { ruta: string; regla: 'R5'; mensaje: string; detalle: DetalleTitulo }
+  | { ruta: string; regla: Exclude<ReglaSeo, 'R5'>; mensaje: string };
 
 export interface ResultadoRevision {
   revisadas: number;
@@ -414,8 +418,11 @@ export function revisarSeo(
   }
 
   const problemas: ProblemaSeo[] = [];
-  const agregar = (ruta: string, regla: ReglaSeo, mensaje: string): void => {
+  const agregar = (ruta: string, regla: Exclude<ReglaSeo, 'R5'>, mensaje: string): void => {
     problemas.push({ ruta, regla, mensaje });
+  };
+  const agregarTitulo = (ruta: string, mensaje: string, detalle: DetalleTitulo): void => {
+    problemas.push({ ruta, regla: 'R5', mensaje, detalle });
   };
 
   for (const dato of datos) {
@@ -503,14 +510,14 @@ export function revisarSeo(
 
     // R5: título presente, no vacío, de 60 caracteres o menos y único.
     if (dato.titulo === null) {
-      agregar(dato.ruta, 'R5', 'falta el elemento <title>');
+      agregarTitulo(dato.ruta, 'falta el elemento <title>', { motivo: 'falta' });
     } else if (dato.titulo === '') {
-      agregar(dato.ruta, 'R5', 'el <title> está vacío');
+      agregarTitulo(dato.ruta, 'el <title> está vacío', { motivo: 'vacio' });
     } else if (dato.titulo.length > 60) {
-      agregar(
+      agregarTitulo(
         dato.ruta,
-        'R5',
         `el <title> mide ${dato.titulo.length} caracteres (máximo 60)`,
+        { motivo: 'largo', largo: dato.titulo.length },
       );
     }
     if (dato.titulo) {
@@ -518,10 +525,10 @@ export function revisarSeo(
       const rutas = rutasPorTitulo.get(clave) ?? [];
       if (rutas.length > 1) {
         const otras = rutas.filter((ruta) => ruta !== dato.ruta);
-        agregar(
+        agregarTitulo(
           dato.ruta,
-          'R5',
           `el título "${dato.titulo}" está repetido en ${otras.join(', ')}`,
+          { motivo: 'repetido', otras },
         );
       }
     }
