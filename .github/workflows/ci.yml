@@ -53,6 +53,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:cliente
+      - run: npm run test:cliente -- --variante formulario tests/formulario tests/servidor
       - uses: actions/upload-artifact@v7
         if: ${{ failure() }}
         with:
@@ -84,6 +85,14 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:formulario
+      # Repite la prueba con los datos del cliente simulado. Los aplica sobre
+      # el checkout del CI, que se desecha: no lo hagas en un computador,
+      # porque cambia los archivos del repositorio.
+      - name: Punta a punta con los datos del cliente simulado
+        if: github.repository == 'JuanFierro15/plantilla-sitios'
+        run: |
+          node --input-type=module -e "import { aplicarVariante } from './scripts/probar-cliente.mjs'; aplicarVariante('completo');"
+          npm run test:formulario
       - uses: actions/upload-artifact@v7
         if: ${{ failure() }}
         with:

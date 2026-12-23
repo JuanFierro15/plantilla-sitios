@@ -24,6 +24,9 @@ export default defineConfig({
       SITIO_URL: 'https://ejemplo.com',
       SITIO_DEMO: '',
       SITIO_PRUEBAS: '1',
+      // Cada cliente cambia src/lib/formulario.json: las pruebas del
+      // comportamiento usan un archivo fijo para no depender de sus textos.
+      FORMULARIO_ORIGEN_PRUEBAS: 'tests/fixtures/formulario.json',
     },
   },
 });

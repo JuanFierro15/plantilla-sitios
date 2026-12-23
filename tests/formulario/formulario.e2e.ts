@@ -1,16 +1,27 @@
 import { test, expect, type Page } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const PUERTO = process.env.FORMULARIO_PUERTO ?? '8088';
 const RAIZ = process.cwd();
-const TEXTOS = {
-  terminos: 'Leí y acepto los Términos y condiciones',
-  datos:
-    'Autorizo el tratamiento de mis datos según la Política de tratamiento de datos personales y privacidad',
-  publicidad: 'Quiero recibir novedades y promociones por WhatsApp',
-} as const;
+
+// Esta prueba corre siempre con el archivo real del sitio, que cada cliente
+// cambia: los textos y los ids se leen de él.
+const FORMULARIO = JSON.parse(
+  readFileSync(path.join(RAIZ, 'src', 'lib', 'formulario.json'), 'utf8'),
+) as {
+  casillas: { terminos: string; datos: string; publicidad: string };
+  servicios: Record<string, string>;
+};
+const TEXTOS = FORMULARIO.casillas;
+const IDS_SERVICIO = Object.keys(FORMULARIO.servicios);
+if (IDS_SERVICIO.length === 0) {
+  throw new Error('src/lib/formulario.json no tiene servicios: la prueba necesita al menos uno.');
+}
+const PRIMER_SERVICIO = IDS_SERVICIO[0];
+const ULTIMO_SERVICIO = IDS_SERVICIO[IDS_SERVICIO.length - 1];
 
 function correrDocker(argumentos: string[]): string {
   const resultado = spawnSync(
@@ -90,7 +101,7 @@ async function enviarFormulario(page: Page, datos: DatosEnvio): Promise<string> 
   const form = page.locator('#contacto form');
   await form.locator('[name="nombre"]').fill(datos.nombre);
   await form.locator('[name="telefono"]').fill(datos.telefono);
-  await form.locator('[name="servicio"]').selectOption(datos.servicio);
+  await form.locator('[name="servicio"]').selectOption({ value: datos.servicio });
   await form.locator('[name="mensaje"]').fill(datos.mensaje);
   if (datos.terminos !== false) {
     await form.locator('[name="terminos"]').check();
@@ -154,7 +165,7 @@ test('E1. Un envío correcto sin publicidad guarda la solicitud y el consentimie
   const datos: DatosEnvio = {
     nombre: 'Cliente Sin Publicidad',
     telefono: '+57 (310) 774-0572',
-    servicio: 'servicio-principal',
+    servicio: PRIMER_SERVICIO,
     mensaje: 'Quiero una página para mi negocio.',
   };
   const radicado = await enviarFormulario(page, datos);
@@ -162,7 +173,7 @@ test('E1. Un envío correcto sin publicidad guarda la solicitud y el consentimie
   expect(solicitudEnBase(radicado)).toEqual({
     radicado,
     tipo: 'cotizacion',
-    servicio: 'servicio-principal',
+    servicio: PRIMER_SERVICIO,
     nombre: 'Cliente Sin Publicidad',
     telefono: '+573107740572',
     mensaje: 'Quiero una página para mi negocio.',
@@ -209,9 +220,10 @@ test('E3. Las huellas de terminos y datos-personales coinciden con el SHA-256 de
   const radicado = await enviarFormulario(page, {
     nombre: 'Cliente De Huellas',
     telefono: '310 774 0572',
-    servicio: 'otro-servicio',
+    servicio: ULTIMO_SERVICIO,
     mensaje: 'Quiero revisar las huellas legales.',
   });
+  expect(solicitudEnBase(radicado).servicio).toBe(ULTIMO_SERVICIO);
   const consentimiento = consentimientoEnBase(radicado);
 
   for (const documento of ['terminos', 'datos-personales'] as const) {
@@ -237,14 +249,14 @@ test('E4. Dos envíos seguidos dan radicados consecutivos', async ({ page }) => 
   const primero = await enviarFormulario(page, {
     nombre: 'Cliente Consecutivo Uno',
     telefono: '310 774 0572',
-    servicio: 'servicio-principal',
+    servicio: PRIMER_SERVICIO,
     mensaje: 'Primer envío consecutivo.',
   });
   await page.getByRole('button', { name: 'Enviar otra solicitud' }).click();
   const segundo = await enviarFormulario(page, {
     nombre: 'Cliente Consecutivo Dos',
     telefono: '310 774 0572',
-    servicio: 'servicio-principal',
+    servicio: PRIMER_SERVICIO,
     mensaje: 'Segundo envío consecutivo.',
   });
 
@@ -263,7 +275,7 @@ test('E5. Un doble clic deja una sola fila nueva en solicitudes', async ({ page 
   const form = page.locator('#contacto form');
   await form.locator('[name="nombre"]').fill('Cliente Doble Clic');
   await form.locator('[name="telefono"]').fill('310 774 0572');
-  await form.locator('[name="servicio"]').selectOption('otro-servicio');
+  await form.locator('[name="servicio"]').selectOption({ value: ULTIMO_SERVICIO });
   await form.locator('[name="mensaje"]').fill('Un solo clic vale.');
   await form.locator('[name="terminos"]').check();
   await form.locator('[name="datos"]').check();
@@ -283,7 +295,7 @@ test('E6. Un envío sin una casilla obligatoria no deja filas nuevas y muestra e
     const form = page.locator('#contacto form');
     await form.locator('[name="nombre"]').fill('Cliente Sin Casilla');
     await form.locator('[name="telefono"]').fill('310 774 0572');
-    await form.locator('[name="servicio"]').selectOption('otro-servicio');
+    await form.locator('[name="servicio"]').selectOption({ value: ULTIMO_SERVICIO });
     await form.locator('[name="mensaje"]').fill('Mensaje sin la casilla obligatoria.');
     await form.locator(`[name="${faltante}"]`).uncheck();
     for (const otra of ['terminos', 'datos'] as const) {
@@ -329,7 +341,7 @@ test('E7. La página servida por Apache no da errores de consola, incluidas viol
   const radicado = await enviarFormulario(page, {
     nombre: 'Cliente Sin Errores',
     telefono: '310 774 0572',
-    servicio: 'otro-servicio',
+    servicio: ULTIMO_SERVICIO,
     mensaje: 'Comprobando consola y CSP.',
   });
   expect(radicado).toMatch(/^SW-\d{8}-\d{4}$/);

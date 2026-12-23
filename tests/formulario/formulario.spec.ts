@@ -4,6 +4,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
+// Escritos a mano: son los de tests/fixtures/formulario.json, el archivo con
+// que playwright.config.ts compila el sitio de estas pruebas.
 const TEXTOS = {
   terminos: 'Leí y acepto los Términos y condiciones',
   datos:

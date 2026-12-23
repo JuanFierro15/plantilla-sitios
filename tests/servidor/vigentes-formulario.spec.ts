@@ -16,7 +16,8 @@ import { fileURLToPath } from 'node:url';
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const script = path.join(raiz, 'scripts', 'vigentes.mjs');
-const formularioJson = path.join(raiz, 'src', 'lib', 'formulario.json');
+const formularioPrueba = path.join(raiz, 'tests', 'fixtures', 'formulario.json');
+const formularioReal = path.join(raiz, 'src', 'lib', 'formulario.json');
 const casillasJson = path.join(raiz, 'src', 'lib', 'casillas.json');
 const legalFixture = path.join(raiz, 'tests', 'servidor', 'fixtures', 'legal');
 
@@ -102,9 +103,9 @@ function afirmarErrorFormulario(
   expect(readFileSync(salida, 'utf8')).toBe('contenido previo');
 }
 
-test('C11. formulario.json tiene el contenido pedido, casillas.json no existe y la salida lleva casillas y servicios en orden', () => {
+test('C11. El formulario.json de prueba tiene el contenido pedido, casillas.json no existe y la salida lleva casillas y servicios en orden', () => {
   expect(existsSync(casillasJson)).toBe(false);
-  const texto = readFileSync(formularioJson, 'utf8').replace(/\r\n/g, '\n');
+  const texto = readFileSync(formularioPrueba, 'utf8').replace(/\r\n/g, '\n');
   const contenidoEsperado = `${JSON.stringify(
     {
       casillas: CASILLAS_ESPERADAS,
@@ -122,6 +123,8 @@ test('C11. formulario.json tiene el contenido pedido, casillas.json no existe y 
     legalFixture,
     '--fecha',
     '2026-03-01',
+    '--formulario',
+    formularioPrueba,
     '--salida',
     salida,
   ]);
@@ -146,7 +149,7 @@ test('C11. formulario.json tiene el contenido pedido, casillas.json no existe y 
   writeFileSync(salidaOpcion, 'contenido previo', 'utf8');
   const opcion = correr([
     '--casillas',
-    formularioJson,
+    formularioPrueba,
     '--salida',
     salidaOpcion,
   ]);
@@ -154,6 +157,31 @@ test('C11. formulario.json tiene el contenido pedido, casillas.json no existe y 
   expect(opcion.stdout).toBe('');
   expect(opcion.stderr).toBe('Argumento no reconocido: --casillas\n');
   expect(readFileSync(salidaOpcion, 'utf8')).toBe('contenido previo');
+});
+
+test('C11. Sin --formulario usa src/lib/formulario.json y la salida lleva sus casillas y servicios en su orden', () => {
+  const real = JSON.parse(readFileSync(formularioReal, 'utf8')) as {
+    casillas: Record<string, string>;
+    servicios: Record<string, string>;
+  };
+  const idsReales = Object.keys(real.servicios);
+  expect(idsReales.length, 'servicios en src/lib/formulario.json').toBeGreaterThan(0);
+
+  const salida = path.join(temporal(), 'salida.json');
+  const resultado = correr([
+    '--origen',
+    legalFixture,
+    '--fecha',
+    '2026-03-01',
+    '--salida',
+    salida,
+  ]);
+  expect(resultado.codigo, resultado.stderr).toBe(0);
+  expect(resultado.stderr).toBe('');
+  const datos = JSON.parse(readFileSync(salida, 'utf8')) as typeof real;
+  expect(datos.casillas).toEqual(real.casillas);
+  expect(datos.servicios).toEqual(real.servicios);
+  expect(Object.keys(datos.servicios)).toEqual(idsReales);
 });
 
 test('C12. Rechaza archivos de formulario con forma raíz inválida y no toca la salida', () => {
@@ -459,7 +487,7 @@ test('C12. Un documento obligatorio con v1.md de enlace roto cuenta como ausente
       '--fecha',
       '2026-03-01',
       '--formulario',
-      formularioJson,
+      formularioPrueba,
       '--salida',
       salida,
     ]);

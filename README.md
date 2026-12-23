@@ -107,7 +107,7 @@ El formulario está en `src/components/formulario/Formulario.astro` y la portada
 
 Las opciones del grupo "Servicios" del selector "¿Qué te interesa?" y los textos de las casillas (`casillas`) se cambian en `src/lib/formulario.json`. Las opciones `pqr` ("Petición, queja o reclamo") y `datos-personales` ("Mis datos personales") siempre aparecen en el grupo "Otras solicitudes" y no van en ese archivo. `npm run vigentes` y `npm run build:final` rechazan un `formulario.json` que el servidor no aceptaría: los ids de servicio van en minúsculas sin tilde, empiezan por letra, usan dígitos y guiones y miden hasta 30 caracteres, y cada etiqueta es un texto de 1 a 100 caracteres sin espacios al inicio ni al final. El archivo debe traer exactamente las claves `casillas` (con `terminos`, `datos` y `publicidad`) y `servicios`.
 
-Al cambiar `src/lib/formulario.json`, actualiza también los valores de la plantilla que están escritos a mano en `tests/formulario/formulario.spec.ts` (la prueba F1, `TEXTOS` y todos los ids de servicio), en `tests/formulario/formulario.e2e.ts` (`TEXTOS` y los ids de servicio), en `tests/servidor/vigentes-formulario.spec.ts` y en `tests/servidor/vigentes.spec.ts`; si no, esas pruebas fallan con otro archivo.
+Al cambiar ese archivo no hay que tocar las pruebas: las del comportamiento usan uno fijo, `tests/fixtures/formulario.json`, y las del sitio real (`tests/formulario/formulario-sitio.spec.ts` y `npm run test:formulario`) leen el del cliente.
 
 En la demo (`SITIO_DEMO=1`) el formulario valida igual que en producción pero no envía datos: muestra el mensaje de que es una página de demostración.
 
@@ -118,11 +118,11 @@ En la demo (`SITIO_DEMO=1`) el formulario valida igual que en producción pero n
 Si un cliente no lleva formulario:
 
 1. En `src/pages/index.astro`, quita el `import` de `Formulario` y la sección `#contacto` completa junto con su regla `#contacto` del `<style>`; o, si la sección se queda con otro contenido, el `import` y solo el `<div data-seccion="formulario">`.
-2. Borra `src/components/formulario/`, `src/lib/opciones-formulario.ts`, `tests/formulario/formulario.spec.ts`, `tests/formulario/formulario.e2e.ts`, `tests/formulario/formulario-plantilla.spec.ts`, `tests/formulario/probar-formulario.spec.ts`, `tests/formulario/config.formulario.php`, `scripts/probar-formulario.mjs`, `playwright.formulario.config.ts` y `servidor/docker/compose.formulario.yaml`, y quita el script `test:formulario` de `package.json` y el trabajo `formulario` completo de `.github/workflows/ci.yml` (si se queda, el CI falla en cada PR). El trabajo `servidor` se queda: prueba `servidor/`, que sigue en el repositorio.
+2. Borra `src/components/formulario/`, `src/lib/opciones-formulario.ts`, `tests/formulario/formulario.spec.ts`, `tests/formulario/formulario.e2e.ts`, `tests/formulario/formulario-plantilla.spec.ts`, `tests/formulario/formulario-sitio.spec.ts`, `tests/formulario/probar-formulario.spec.ts`, `tests/formulario/config.formulario.php`, `scripts/probar-formulario.mjs`, `playwright.formulario.config.ts` y `servidor/docker/compose.formulario.yaml`, y quita el script `test:formulario` de `package.json` y el trabajo `formulario` completo de `.github/workflows/ci.yml` (si se queda, el CI falla en cada PR). El trabajo `servidor` se queda: prueba `servidor/`, que sigue en el repositorio.
 3. No subas `servidor/` ni `vigentes.json` al hosting.
 4. Revisa en los textos legales las secciones que hablan del formulario.
 
-No borres `src/content/legal/aviso-privacidad/` (el build lo exige) ni `src/lib/formulario.json` (lo lee `scripts/vigentes.mjs`).
+No borres `src/content/legal/aviso-privacidad/` (el build lo exige) ni `src/lib/formulario.json` (lo lee `scripts/vigentes.mjs`). Tampoco borres `tests/fixtures/formulario.json`: lo leen las pruebas de `tests/servidor/` y `tests/probar-cliente.spec.ts`.
 
 No borres `tests/formulario/build-final.spec.ts`, `tests/formulario/fake-child-process.mjs` ni `tests/formulario/reloj-simulado.mjs`, que prueban `npm run build:final`.
 
@@ -148,6 +148,6 @@ npm run test:cliente # simula los datos de un cliente y corre Playwright en una 
 
 `npm test` compila en `dist-pruebas/`, que está en `.gitignore` y nunca se sube al hosting.
 
-`npm run test:cliente` es de la plantilla: copia el repositorio a `.cliente-simulado/`, aplica los datos de un cliente de prueba y corre Playwright en esa copia; en los sitios de clientes no se usa.
+`npm run test:cliente` es de la plantilla: copia el repositorio a `.cliente-simulado/`, aplica los datos de un cliente de prueba y corre Playwright en esa copia; en los sitios de clientes no se usa. Sin opciones usa la variante `completo`: nombre, textos legales sin reembolso, README y un `formulario.json` de un solo servicio. `npm run test:cliente -- --variante formulario tests/formulario tests/servidor` cambia solo `src/lib/formulario.json`, por uno de seis servicios, y corre esas dos carpetas.
 
 La suite completa (tipos, página, servidor, formulario y cliente simulado) corre en GitHub Actions en cada push de un PR y en `main`: `.github/workflows/ci.yml`. En tu computador basta con las pruebas de lo que cambiaste, por ejemplo `npm test -- tests/seo.spec.ts`; el PR se fusiona cuando la suite de su último commit pasa.
