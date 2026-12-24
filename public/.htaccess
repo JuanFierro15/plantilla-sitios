@@ -7,6 +7,11 @@
   Header always set Content-Security-Policy "default-src 'self'; object-src 'none'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 </IfModule>
 
+# Los documentos legales en Markdown: sin charset, el navegador puede dañar las tildes.
+<IfModule mod_mime.c>
+  AddType "text/markdown; charset=utf-8" .md
+</IfModule>
+
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteCond %{HTTPS} off

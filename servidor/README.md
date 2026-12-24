@@ -114,4 +114,5 @@ instala así:
 
 6. **Pruebas.** `npm run test:servidor` corre las pruebas PHPUnit del servidor
    contra MySQL 8.0 y Mailpit en Docker. Necesita Docker instalado y no usa tu
-   PHP local.
+   PHP local. El hosting puede traer MariaDB: para probar con ella, define
+   `BASE_DATOS_IMAGEN` como `mariadb:10.6` antes del comando.

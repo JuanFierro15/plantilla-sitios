@@ -102,6 +102,22 @@ function prepararObjetivos(argumentos) {
   return { objetivos, copias };
 }
 
+// Sin esto, si la variable dejara de llegar a Docker, las pruebas pasarían con
+// el motor por defecto sin avisar.
+function esElMotorPedido() {
+  const [motor, version] = (process.env.BASE_DATOS_IMAGEN || 'mysql:8.0').split(':');
+  const { stdout } = spawnSync(
+    'docker',
+    [...baseCompose, 'exec', '-T', 'db', 'mysql', '-uroot', '-proot_pruebas', '-N', '-e', 'SELECT VERSION()'],
+    { cwd: raiz, encoding: 'utf8' },
+  );
+  const real = (stdout ?? '').trim();
+  console.log(`Motor de la base de datos: ${real}`);
+  if (real.startsWith(`${version}.`) && real.includes('MariaDB') === (motor === 'mariadb')) return true;
+  console.error(`Se pidió ${motor}:${version} y responde "${real}".`);
+  return false;
+}
+
 const { objetivos, copias } = prepararObjetivos(process.argv.slice(2));
 
 async function ejecutar() {
@@ -112,6 +128,7 @@ async function ejecutar() {
 
     const arriba = await correrDocker(['up', '--build', '--wait']);
     if (arriba !== 0) return fallo(arriba);
+    if (!esElMotorPedido()) return 1;
 
     const composer = await correrDocker([
       'exec',

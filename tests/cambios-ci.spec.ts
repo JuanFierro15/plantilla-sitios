@@ -1,0 +1,139 @@
+import { test, expect } from '@playwright/test';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { decidir } from '../scripts/cambios-ci.mjs';
+
+const REPO = path.resolve('test-results', 'cambios-ci');
+const SCRIPT = path.resolve('scripts', 'cambios-ci.mjs');
+const TODAS = ['mysql:8.0', 'mariadb:10.6'];
+const UNA = ['mysql:8.0'];
+
+test.afterEach(() => rmSync(REPO, { recursive: true, force: true }));
+
+function git(...argumentos: string[]): void {
+  const { status, stderr } = spawnSync(
+    'git',
+    ['-c', 'user.name=Prueba', '-c', 'user.email=prueba@ejemplo.com', ...argumentos],
+    { cwd: REPO, encoding: 'utf8' },
+  );
+  expect(status, `git ${argumentos.join(' ')}\n${stderr}`).toBe(0);
+}
+
+function escribir(archivo: string, contenido: string): void {
+  mkdirSync(path.dirname(path.join(REPO, archivo)), { recursive: true });
+  writeFileSync(path.join(REPO, archivo), contenido);
+}
+
+/** Un repositorio con la base y una rama `cambio`, como lo recibe el CI. */
+function crearRepo(): void {
+  rmSync(REPO, { recursive: true, force: true });
+  mkdirSync(REPO, { recursive: true });
+  git('init', '--quiet', '--initial-branch=base');
+  escribir('README.md', 'uno');
+  escribir('servidor/privado/migrar.php', 'contenido que se reconoce al moverlo\n'.repeat(5));
+  git('add', '-A');
+  git('commit', '--quiet', '-m', 'base');
+  git('switch', '--quiet', '-c', 'cambio');
+}
+
+function confirmar(): void {
+  git('add', '-A');
+  git('commit', '--quiet', '-m', 'cambio');
+}
+
+/** La fusión que GitHub prueba: HEAD^1 es la base y HEAD^2 el PR. */
+function fusionar(): void {
+  git('switch', '--quiet', '-c', 'fusion', 'base');
+  git('merge', '--quiet', '--no-ff', '--no-edit', 'cambio');
+}
+
+function bases(evento: string): string[] {
+  const salida = path.join(REPO, 'salida.txt');
+  const resultado = spawnSync(process.execPath, [SCRIPT], {
+    cwd: REPO,
+    env: { ...process.env, GITHUB_EVENT_NAME: evento, GITHUB_OUTPUT: salida },
+    encoding: 'utf8',
+  });
+  expect(resultado.status, resultado.stderr).toBe(0);
+  const linea = /^bases=(.*)\n$/.exec(readFileSync(salida, 'utf8'));
+  return JSON.parse(linea?.[1] ?? 'null') as string[];
+}
+
+test('CI1. La segunda base de datos corre solo si cambia algo que la afecta', () => {
+  for (const archivo of [
+    'servidor/migraciones/003_nueva.sql',
+    'servidor/docker/compose.yaml',
+    'tests/servidor/TitularTest.php',
+    'scripts/probar-servidor.mjs',
+    'scripts/cambios-ci.mjs',
+    '.github/workflows/ci.yml',
+    '.gitattributes',
+  ]) {
+    expect(decidir(['README.md', archivo]).bases, archivo).toEqual(TODAS);
+  }
+  for (const archivo of [
+    'src/pages/index.astro',
+    'docs/servidor/nota.md',
+    'servidor.md',
+    'scripts/probar-servidor.mjs.txt',
+  ]) {
+    expect(decidir([archivo]).bases, archivo).toEqual(UNA);
+  }
+});
+
+test('CI2. Si no se sabe qué cambió, corre todo', () => {
+  expect(decidir(null).bases).toEqual(TODAS);
+  expect(decidir([]).bases).toEqual(TODAS);
+});
+
+test('CI3. En un PR cuenta todo lo que cambia el PR, no solo su último commit', () => {
+  crearRepo();
+  escribir('servidor/privado/migrar.php', 'otro');
+  confirmar();
+  escribir('README.md', 'dos');
+  confirmar();
+  fusionar();
+  expect(bases('pull_request')).toEqual(TODAS);
+});
+
+test('CI4. Lo que cambió la base mientras tanto no cuenta como cambio del PR', () => {
+  crearRepo();
+  escribir('README.md', 'dos');
+  confirmar();
+  git('switch', '--quiet', 'base');
+  escribir('servidor/privado/migrar.php', 'otro');
+  confirmar();
+  fusionar();
+  expect(bases('pull_request')).toEqual(UNA);
+});
+
+test('CI5. Sacar un archivo de servidor/ cuenta como cambio del servidor', () => {
+  crearRepo();
+  renameSync(path.join(REPO, 'servidor/privado/migrar.php'), path.join(REPO, 'migrar.php'));
+  confirmar();
+  fusionar();
+  expect(bases('pull_request')).toEqual(TODAS);
+});
+
+test('CI6. En main, y si HEAD no es la fusión de un PR, corre todo', () => {
+  crearRepo();
+  escribir('README.md', 'dos');
+  confirmar();
+  expect(bases('pull_request')).toEqual(TODAS);
+  fusionar();
+  rmSync(path.join(REPO, 'salida.txt'));
+  expect(bases('push')).toEqual(TODAS);
+});
+
+test('CI7. Si falla el trabajo que decide, el del servidor corre igual y con todas las bases', () => {
+  const ruta = path.join('.github', 'workflows', 'ci.yml');
+  expect(existsSync(ruta)).toBe(true);
+  const flujo = readFileSync(ruta, 'utf8').replaceAll('\r\n', '\n');
+  const servidor = /\n {2}servidor:\n([\s\S]*?)(?=\n {2}\S|$)/.exec(flujo)?.[1] ?? '';
+  expect(servidor).toContain('needs: cambios');
+  expect(servidor).toContain('if: ${{ !cancelled() }}');
+  expect(servidor).toContain(
+    `base: \${{ fromJSON(needs.cambios.outputs.bases || '${JSON.stringify(TODAS)}') }}`,
+  );
+});
