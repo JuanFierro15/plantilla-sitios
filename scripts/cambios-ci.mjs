@@ -20,12 +20,14 @@ const AFECTAN_LA_BASE = [
   'servidor/',
   'tests/servidor/',
 ];
+// También deciden si corre el trabajo `cuenta`, que publica varios paquetes.
 const AFECTAN_EL_PAQUETE = [
   '.gitattributes',
   '.github/workflows/',
   'astro.config.mjs',
   'package.json',
   'package-lock.json',
+  'playwright.cuenta.config.ts',
   'playwright.paquete.config.ts',
   'public/',
   'scripts/',
@@ -34,6 +36,7 @@ const AFECTAN_EL_PAQUETE = [
   'src/content/legal/',
   'src/lib/',
   'tests/ayudas/',
+  'tests/cuenta/',
   'tests/paquete/',
 ];
 

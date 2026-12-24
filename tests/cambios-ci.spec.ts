@@ -183,6 +183,7 @@ test('CI8. El paquete corre completo si cambia algo que lo afecta, y si no, no c
     'astro.config.mjs',
     'package.json',
     'package-lock.json',
+    'playwright.cuenta.config.ts',
     'playwright.paquete.config.ts',
     'public/robots.txt',
     'scripts/vigentes.mjs',
@@ -191,6 +192,7 @@ test('CI8. El paquete corre completo si cambia algo que lo afecta, y si no, no c
     'src/content/legal/terminos/v1.md',
     'src/lib/negocio.ts',
     'tests/ayudas/sitio-temporal.ts',
+    'tests/cuenta/cuenta.e2e.ts',
     'tests/paquete/ayudas.ts',
   ]) {
     expect(decidir([archivo]).paquete, archivo).toEqual(PAQUETE);
@@ -214,6 +216,8 @@ test('CI8. El paquete corre completo si cambia algo que lo afecta, y si no, no c
     'src/library/negocio.ts',
     'src/pages/index.astro',
     'tests/ayudas.ts',
+    'playwright.cuenta.config.ts.txt',
+    'tests/cuenta.ts',
     'tests/paquete.spec.ts',
     'tests/servidor/TitularTest.php',
   ]) {
@@ -234,4 +238,20 @@ test('CI10. El script entrega la lista del paquete: vacía en un PR ajeno y comp
   expect(salidas('pull_request')).toEqual({ bases: UNA, paquete: [] });
   rmSync(path.join(REPO, 'salida.txt'));
   expect(salidas('push')).toEqual({ bases: TODAS, paquete: PAQUETE });
+});
+
+test('CI11. El de varios sitios en una cuenta corre con el del paquete, y solo en la plantilla', () => {
+  const flujo = readFileSync(path.join('.github', 'workflows', 'ci.yml'), 'utf8').replaceAll(
+    '\r\n',
+    '\n',
+  );
+  const trabajo = /\n {2}cuenta:\n([\s\S]*?)(?=\n {2}\S|$)/.exec(flujo)?.[1] ?? '';
+  expect(trabajo).toContain('    needs: cambios\n');
+  // Si `cambios` falla no hay lista, que es distinta de '[]': corre. La
+  // condición va en el trabajo y no en el flujo: así queda omitido y no pendiente.
+  expect(trabajo).toContain(
+    "    if: ${{ !cancelled() && github.repository == 'JuanFierro15/plantilla-sitios' && needs.cambios.outputs.paquete != '[]' }}\n",
+  );
+  expect(trabajo).toContain('      - run: npm run test:cuenta\n');
+  expect(flujo).not.toMatch(/^\s+paths(?:-ignore)?:/m);
 });
