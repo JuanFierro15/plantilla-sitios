@@ -47,7 +47,14 @@ final class GuiaPublicarTest extends TestCase
         return [
             'vacía' => [[], self::PRIMERA],
             'recién creada por el hosting' => [
-                ['public_html/.htaccess' => '', 'public_html/cgi-bin/x' => '', 'public_html/.well-known/x' => ''],
+                [
+                    'public_html/.htaccess' => '',
+                    'public_html/.user.ini' => '',
+                    'public_html/php.ini' => '',
+                    'public_html/error_log' => '',
+                    'public_html/cgi-bin/x' => '',
+                    'public_html/.well-known/x' => '',
+                ],
                 self::PRIMERA,
             ],
             'este sitio, sin formulario' => [['public_html/index.html' => self::NUESTRA], self::PRIMERA],
@@ -57,6 +64,14 @@ final class GuiaPublicarTest extends TestCase
             ],
             'este sitio, con formulario' => [
                 ['public_html/index.html' => self::NUESTRA, $privado => $config('https://cliente.com')],
+                self::ACTUALIZACION,
+            ],
+            'este sitio, origen con barra final' => [
+                ['public_html/index.html' => self::NUESTRA, $privado => $config('https://cliente.com/')],
+                self::ACTUALIZACION,
+            ],
+            'este sitio, origen con www' => [
+                ['public_html/index.html' => self::NUESTRA, $privado => $config('https://www.cliente.com')],
                 self::ACTUALIZACION,
             ],
             'este sitio, origen con www y barra final' => [

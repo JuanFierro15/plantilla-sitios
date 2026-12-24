@@ -4,9 +4,12 @@ Cómo atender a quien pregunta por sus datos, cómo probar una autorización y
 cómo cambiar un documento legal. Los plazos y lo que se conserva los fija la
 política de tratamiento de datos (secciones 5, 6 y 8): si cambia, manda ella.
 
-En un sitio sin formulario el servidor no guarda datos de nadie: de esta guía
-solo aplica
+En un sitio sin formulario el servidor no guarda datos de nadie. De esta guía
+aplican los plazos para responder, a quien escriba por WhatsApp o por correo, y
 [Publicar una versión nueva de un documento legal](#publicar-una-versión-nueva-de-un-documento-legal).
+
+Falta el borrado de las solicitudes viejas cuando vence el plazo de la sección
+8: está pendiente en la issue #41.
 
 Los comandos se corren por SSH en la carpeta de inicio del hosting
 (`/home/<usuario>`), y las consultas SQL, en **phpMyAdmin** con la base
@@ -20,7 +23,8 @@ issues, en el repositorio ni en chats que no sean con el titular.
 | Saber qué datos tenemos, o la prueba de su autorización | consulta | 10 días hábiles | avisar antes de que venza, con el motivo: 5 días hábiles más |
 | Corregir, borrar o revocar | reclamo | 15 días hábiles | avisar antes de que venza, con el motivo: 8 días hábiles más |
 
-Si a un reclamo le falta información, se pide en los 5 días siguientes.
+Si a un reclamo le falta información, se pide en los 5 días siguientes. Si pasan
+2 meses sin que la envíe, se entiende que desistió.
 
 ### 1. Encontrar sus solicitudes
 
@@ -83,14 +87,20 @@ php servidor-formulario/titular.php evento consulta --radicado <radicado> --cana
 constancia, sin escribir en ella el dato personal:
 
 ```sql
-UPDATE solicitudes SET telefono = '3000000009' WHERE radicado = '<radicado>';
+UPDATE solicitudes SET telefono = '3000000009'
+WHERE radicado = '<radicado>' AND estado <> 'suprimida';
 ```
+
+Si dice que no cambió ninguna fila, mírala con la consulta de arriba: ya tenía
+ese dato, o está suprimida y no hay nada que corregir. Si cambió:
 
 ```bash
 php servidor-formulario/titular.php evento reclamo --radicado <radicado> --canal whatsapp --atendio "Nombre de quien atiende" --detalle "Se corrigió el teléfono"
 ```
 
-**No recibir más publicidad.** Su solicitud sigue igual:
+**No recibir más publicidad.** Sácalo de la lista de difusión: el comando solo
+deja la constancia, y `publicidad` sigue en `1` porque es la prueba de lo que
+aceptó ese día. Su solicitud sigue igual:
 
 ```bash
 php servidor-formulario/titular.php evento baja-publicidad --radicado <radicado> --canal whatsapp --atendio "Nombre de quien atiende"
@@ -104,8 +114,10 @@ php servidor-formulario/titular.php evento revocacion --radicado <radicado> --ca
 ```
 
 **Borrar.** Quita el nombre, el teléfono y el mensaje, y deja la constancia en
-el mismo paso. **No se puede deshacer.** Antes mira si es o fue cliente: la
-política dice qué se conserva y por cuánto tiempo.
+el mismo paso. **No se puede deshacer.** Antes mira si es o fue cliente. Si lo
+es, **no corras el comando**: mira en la sección 8 de la política qué se conserva
+y por cuánto tiempo, regístralo con `evento reclamo` y dile en la respuesta qué
+se conserva y por qué.
 
 ```bash
 php servidor-formulario/titular.php suprimir <radicado> --canal whatsapp --atendio "Nombre de quien atiende"
@@ -186,15 +198,17 @@ ORDER BY c.id;
 - `obligatorias_marcadas` en `1`: marcó las dos casillas obligatorias.
 - `publicidad` en `1`: aceptó la publicidad; en `0`, no la aceptó.
 - `_version` y `_huella` dicen qué documento aceptó. Para mostrar que el texto
-  no ha cambiado, calcula la huella del publicado; debe ser igual a
-  `terminos_huella` (o a `datos_huella`, con `datos-personales`):
+  no ha cambiado, calcula la huella de los dos publicados, con la versión que
+  salió en `terminos_version` y en `datos_version`. Deben ser iguales a
+  `terminos_huella` y a `datos_huella`:
 
   ```bash
-  curl -s https://<dominio>/legal/terminos/v1.md | sha256sum
+  curl -s https://<dominio>/legal/terminos/v<terminos_version>.md | sha256sum
+  curl -s https://<dominio>/legal/datos-personales/v<datos_version>.md | sha256sum
   ```
 
 Si buscaste por teléfono, revisa `nombre` en cada fila y quita las que no sean
-del titular. Entrega el resultado de la consulta junto con ese `.md`. Mira también sus
+del titular. Entrega el resultado de la consulta junto con esos dos `.md`. Mira también sus
 eventos: una autorización revocada después sigue probando que existió, pero ya
 no permite usar los datos.
 
@@ -221,15 +235,16 @@ una versión nueva. Las reglas completas de los archivos están en
    [publicar.md](publicar.md#subir-una-versión-nueva). La versión vigente se
    decide al compilar: un paquete armado antes de esa fecha no trae la nueva.
 5. Comprueba que la página muestra la versión nueva y que la anterior sigue
-   publicada. Si el sitio tiene formulario, haz un envío de prueba, que debe
-   quedar con la versión nueva:
+   publicada. El aviso de privacidad no tiene página: míralo debajo del
+   formulario. Si el sitio tiene formulario, haz un envío de prueba y anota el
+   radicado que sale en la pantalla. Debe quedar con la versión nueva:
 
    ```sql
    SELECT radicado, terminos_version, datos_version
-   FROM consentimientos ORDER BY id DESC LIMIT 1;
+   FROM consentimientos WHERE radicado = '<radicado>';
    ```
 
-   Después suprime esa solicitud de prueba.
+   Después suprime esa solicitud, con ese mismo radicado.
 
 Quien tenía la página abierta desde antes verá «Recarga la página: el documento
 cambió.» al enviar: es lo esperado.

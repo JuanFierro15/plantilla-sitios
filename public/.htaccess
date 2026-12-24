@@ -14,6 +14,9 @@
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  # cPanel puede dejar en estas carpetas el registro de errores de PHP y su
+  # configuración. Nadie debe poder pedirlos.
+  RewriteRule (^|/)(error_log|php\.ini|\.user\.ini)$ - [F]
   RewriteCond %{HTTPS} off
   RewriteCond %{HTTP:X-Forwarded-Proto} !https
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]

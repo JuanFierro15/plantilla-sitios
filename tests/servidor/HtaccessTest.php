@@ -72,6 +72,24 @@ final class HtaccessTest extends TestCase
         }
     }
 
+    public function testElRegistroDeErroresYLaConfiguracionDePhpNoSePuedenPedir(): void
+    {
+        mkdir($this->raiz . '/api');
+        foreach (['', 'api/'] as $carpeta) {
+            foreach (['error_log', 'php.ini', '.user.ini'] as $archivo) {
+                file_put_contents("{$this->raiz}/{$carpeta}{$archivo}", 'privado');
+
+                $respuesta = $this->pedir($carpeta . $archivo);
+
+                $this->assertSame(403, $respuesta['status'], $carpeta . $archivo);
+                $this->assertStringNotContainsString('privado', $respuesta['cuerpo'], $carpeta . $archivo);
+            }
+            // Un nombre parecido sí se sirve.
+            file_put_contents("{$this->raiz}/{$carpeta}mi_error_log.txt", 'publico');
+            $this->assertSame(200, $this->pedir("{$carpeta}mi_error_log.txt")['status']);
+        }
+    }
+
     public function testPorHttpRedirigeAHttps(): void
     {
         file_put_contents("{$this->raiz}/v1.md", 'contenido');

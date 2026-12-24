@@ -45,6 +45,19 @@ contraseñas. Nunca en el repositorio, en una issue ni en un chat.
 - [ ] Ese cambio está en `main` con el CI en verde.
 - [ ] Docker Desktop abierto en tu computador.
 
+## Conectarte por SSH
+
+Con SSH, o con **Terminal** en cPanel si aparece. El puerto lo dice el hosting;
+en HostGator compartido suele ser el 2222:
+
+```bash
+ssh -p 2222 <usuario>@<dominio>
+```
+
+Si el dominio todavía no apunta al hosting, usa la dirección del servidor que
+sale en cPanel. Sin SSH ni Terminal solo se puede publicar un sitio sin
+formulario, con el File Manager.
+
 ## Primero: que la cuenta sea de este sitio
 
 **Hazlo antes de subir cualquier paquete, también al actualizar.** El paquete
@@ -105,14 +118,7 @@ que lo recuerde por un año: sin certificado, nadie podría entrar.
 
 1. En **MultiPHP Manager**, marca el dominio, escoge PHP 8.2 o superior y
    **Apply**.
-2. Entra por SSH (o por **Terminal** en cPanel, si aparece). El puerto lo dice
-   el hosting; en HostGator compartido suele ser el 2222:
-
-   ```bash
-   ssh -p 2222 <usuario>@<dominio>
-   ```
-
-3. Comprueba la versión y las extensiones de la línea de comandos:
+2. Por SSH, comprueba la versión y las extensiones de la línea de comandos:
 
    ```bash
    php -v
@@ -175,9 +181,8 @@ los disparadores que protegen el registro de autorizaciones.
    ```
 
    En la lista deben salir `.htaccess`, `index.html`, `legal` y, con formulario,
-   `api`. Sin SSH
-   se puede con **Extract** en el File Manager, con `/home/<usuario>` como
-   destino.
+   `api`. En un sitio sin formulario también se puede con **Extract** en el
+   File Manager, con `/home/<usuario>` como destino.
 
 5. **(formulario)** Vuelve a **MultiPHP Manager** y aplica otra vez la versión de PHP. cPanel la
    guarda en `public_html/.htaccess`, y al extraer se reemplaza ese archivo.
@@ -185,9 +190,11 @@ los disparadores que protegen el registro de autorizaciones.
 
 ## 6. `config.php` (formulario)
 
+Si `servidor-formulario/config.php` ya existe y está lleno, salta este paso.
+
 ```bash
 cd ~/servidor-formulario
-cp config.ejemplo.php config.php
+[ -e config.php ] || cp config.ejemplo.php config.php
 chmod 600 config.php
 php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'
 ```
@@ -242,7 +249,8 @@ No borres la demo hasta que pasen todas.
   `config.php`. El motivo queda en el registro de errores de PHP (**Errors** en
   cPanel, o un archivo `error_log`), sin claves.
 
-- [ ] **(formulario) Lo privado no se ve.** Las cuatro deben dar `403` o `404`:
+- [ ] **(formulario) Lo privado no se ve.** Las tres primeras deben dar `403` o
+  `404`, y la última, `403`:
 
   ```bash
   for ruta in servidor-formulario/config.php config.php paquetes/ api/error_log; do
@@ -250,8 +258,10 @@ No borres la demo hasta que pasen todas.
   done
   ```
 
-  Si `api/error_log` da `200`, en **MultiPHP INI Editor** cambia `error_log` a
-  `/home/<usuario>/errores-php.log` y borra el archivo.
+  `api/error_log` es donde PHP puede anotar los errores, con radicados. Todavía
+  no existe, y aun así debe dar `403`: lo niega nuestro `.htaccess`. Si da otra
+  cosa, el servidor no está leyendo ese archivo: **retira el sitio** (sección
+  «Volver atrás») hasta resolverlo con el soporte.
 
 - [ ] **`http` lleva a `https`.** Debe dar `301` y la dirección con `https`:
 
@@ -341,6 +351,11 @@ tar -xzf paquetes/<paquete>
 Devuelve la página, la API y `vigentes.json` a la vez. Los archivos que solo
 tenía la versión nueva quedan ahí sin usarse. **No restaures la base** desde una
 copia: se perderían las solicitudes y autorizaciones que llegaron después.
+Después repite las comprobaciones del paso 8.
+
+Si la versión nueva traía un documento legal que ya rige, el sitio vuelve a
+mostrar el anterior y las personas vuelven a aceptar ese. Úsalo solo mientras
+arreglas la falla, y sube cuanto antes un paquete corregido.
 
 **Si falla la primera publicación** y no hay versión anterior, quita el sitio
 mientras se arregla. La demo sigue en su dirección:
@@ -353,4 +368,6 @@ ls -A public_html
 ```
 
 En la lista solo pueden quedar `cgi-bin` y `.well-known`. Para ponerlo
-de nuevo, vuelve al paso 5.4. La base y `config.php` siguen como estaban.
+de nuevo, repite los pasos 5.4 y 5.5 y las comprobaciones. Los pasos 6
+y 7 no se repiten si ya los habías hecho: `config.php` y la base siguen como
+estaban.
