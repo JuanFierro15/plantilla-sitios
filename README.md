@@ -130,10 +130,10 @@ En la demo (`SITIO_DEMO=1`) el formulario valida igual que en producción pero n
 Si un cliente no lleva formulario:
 
 1. En `src/pages/index.astro`, quita el `import` de `Formulario` y la sección `#contacto` completa junto con su regla `#contacto` del `<style>`; o, si la sección se queda con otro contenido, el `import` y solo el `<div data-seccion="formulario">`.
-2. Borra `src/components/formulario/`, `src/lib/opciones-formulario.ts`, `tests/formulario/formulario.spec.ts`, `tests/formulario/formulario.e2e.ts`, `tests/formulario/formulario-plantilla.spec.ts`, `tests/formulario/formulario-sitio.spec.ts`, `tests/formulario/probar-formulario.spec.ts`, `tests/formulario/config.formulario.php`, `scripts/probar-formulario.mjs`, `playwright.formulario.config.ts` y `servidor/docker/compose.formulario.yaml`, y quita el script `test:formulario` de `package.json` y el trabajo `formulario` completo de `.github/workflows/ci.yml` (si se queda, el CI falla en cada PR). El trabajo `servidor` se queda: prueba `servidor/`, que sigue en el repositorio.
+2. Borra `src/components/formulario/`, `src/lib/opciones-formulario.ts`, `tests/formulario/formulario.spec.ts`, `tests/formulario/formulario.e2e.ts`, `tests/formulario/formulario-plantilla.spec.ts`, `tests/formulario/formulario-sitio.spec.ts`, `tests/formulario/probar-formulario.spec.ts`, `tests/formulario/mensaje-telefono.spec.ts`, `tests/formulario/config.formulario.php`, `scripts/probar-formulario.mjs`, `playwright.formulario.config.ts`, `servidor/docker/compose.formulario.yaml`, `tests/paquete/formulario.e2e.ts` y `tests/paquete/config.paquete.php`, y quita el script `test:formulario` de `package.json` y el trabajo `formulario` completo de `.github/workflows/ci.yml` (si se queda, el CI falla en cada PR). El trabajo `servidor` se queda: prueba `servidor/`, que sigue en el repositorio. El trabajo `paquete` también, pero solo con `sin-formulario`: quita `mysql` y `mariadb` de la lista `variante` en `ci.yml` y de la lista `PAQUETE` en `scripts/cambios-ci.mjs`.
 3. En `playwright.config.ts`, quita la variable `FORMULARIO_ORIGEN_PRUEBAS` del `webServer` y su comentario. En `.gitignore`, quita `dist-formulario/` y `tests/formulario/.generado/`.
 4. En este `README.md`, quita la sección "Formulario de contacto" completa (guarda en "Servidor del formulario" los párrafos de abajo que dicen qué no borrar); la línea de `npm run test:formulario` y la palabra "formulario" de la lista de la suite completa, en "Comandos"; y las menciones del paso 4 de "Crear un cliente nuevo" y de "Documentos legales". En "Servidor del formulario", di que el sitio no lo usa.
-5. No subas `servidor/` ni `vigentes.json` al hosting.
+5. No subas `servidor/` ni `vigentes.json` al hosting: `npm run paquete` los deja fuera, y se detiene si esta receta quedó a medias.
 6. Ajusta los textos legales que hablan del formulario. Es un cambio de contenido: apruébalo con el cliente y con quien revisa los textos.
    - `datos-personales`: secciones 2, 3, 4, 6 y 7. La 7 cambia de fondo, porque sin formulario el sitio no guarda datos en ningún servidor.
    - `terminos`: la introducción y las secciones 2, 4 y 10.
@@ -157,12 +157,14 @@ La configuración y las pruebas están en [servidor/README.md](servidor/README.m
 npm run dev           # servidor de desarrollo
 npm run build         # compila el sitio estático en dist/
 npm run build:final   # compila el sitio final con el freno de documentos legales y regenera vigentes.json
+npm run paquete       # corre build:final y arma en paquete/ el .tar.gz que se sube al hosting (necesita Docker)
 npm run vigentes      # regenera servidor/privado/vigentes.json sin compilar
 npm run preview       # sirve dist/ localmente
 npm run check         # revisa tipos y errores de Astro
 npm test              # ejecuta las pruebas de Playwright
 npm run test:servidor # corre las pruebas PHPUnit del servidor en Docker
 npm run test:formulario # pruebas de punta a punta del formulario (necesita Docker)
+npm run test:paquete # prueba el paquete extraído en un Apache como el del hosting (necesita Docker)
 npm run test:cliente # simula los datos de un cliente y corre Playwright en una copia
 ```
 
@@ -170,4 +172,4 @@ npm run test:cliente # simula los datos de un cliente y corre Playwright en una 
 
 `npm run test:cliente` es de la plantilla: copia el repositorio a `.cliente-simulado/`, aplica los datos de un cliente de prueba y corre Playwright en esa copia; en los sitios de clientes no se usa. Sin opciones usa la variante `completo`: nombre, textos legales sin reembolso, README y un `formulario.json` de un solo servicio. `npm run test:cliente -- --variante formulario tests/formulario tests/servidor` cambia solo `src/lib/formulario.json`, por uno de seis servicios, y corre esas dos carpetas.
 
-La suite completa (tipos, página, servidor, formulario y cliente simulado) corre en GitHub Actions en cada push de un PR y en `main`: `.github/workflows/ci.yml`. Las pruebas del servidor corren con MySQL 8.0 y con MariaDB 10.6; en un PR, la segunda solo si el PR cambia algo que la afecta. La lista de lo que cuenta está en `scripts/cambios-ci.mjs`. En tu computador basta con las pruebas de lo que cambiaste, por ejemplo `npm test -- tests/seo.spec.ts`; el PR se fusiona cuando la suite de su último commit pasa.
+La suite completa (tipos, página, servidor, formulario, paquete y cliente simulado) corre en GitHub Actions en cada push de un PR y en `main`: `.github/workflows/ci.yml`. Las pruebas del servidor corren con MySQL 8.0 y con MariaDB 10.6; en un PR, la segunda solo si el PR cambia algo que la afecta. La prueba del paquete corre siempre en `main`, y en un PR solo si cambia algo que la afecta. Las listas de lo que cuenta están en `scripts/cambios-ci.mjs`. En tu computador basta con las pruebas de lo que cambiaste, por ejemplo `npm test -- tests/seo.spec.ts`; el PR se fusiona cuando la suite de su último commit pasa.
