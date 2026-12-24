@@ -4,8 +4,11 @@ Las rutas de este documento son desde la raíz del repositorio.
 
 El formulario envía los datos a `servidor/publico/solicitud.php`, que usa el
 código privado de `servidor/privado/` para guardar la solicitud y el
-consentimiento en MySQL y avisar por correo. En el hosting compartido se
-instala así:
+consentimiento en MySQL y avisar por correo.
+
+Para publicar en cPanel sigue [docs/publicar.md](../docs/publicar.md):
+`npm run paquete` hace los pasos 2 y 4 de abajo. Esto es lo que queda instalado y
+por qué, y sirve para un hosting distinto:
 
 1. **Base de datos y usuarios.** Crea la base de datos (por ejemplo `sitio`) y
    dos usuarios:

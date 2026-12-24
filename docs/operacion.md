@@ -1,0 +1,234 @@
+# Operación: datos personales y documentos legales
+
+Cómo atender a quien pregunta por sus datos, cómo probar una autorización y
+cómo cambiar un documento legal. Los plazos y lo que se conserva los fija la
+política de tratamiento de datos (secciones 5, 6 y 8): si cambia, manda ella.
+
+En un sitio sin formulario el servidor no guarda datos de nadie: de esta guía
+solo aplica
+[Publicar una versión nueva de un documento legal](#publicar-una-versión-nueva-de-un-documento-legal).
+
+Los comandos se corren por SSH en la carpeta de inicio del hosting
+(`/home/<usuario>`), y las consultas SQL, en **phpMyAdmin** con la base
+escogida. Cambia `<radicado>` por el de la solicitud. Las dos cosas dejan ver datos personales: no copies resultados en
+issues, en el repositorio ni en chats que no sean con el titular.
+
+## Atender una consulta o un reclamo
+
+| Qué pide | Es | Plazo | Si no alcanzas |
+| --- | --- | --- | --- |
+| Saber qué datos tenemos, o la prueba de su autorización | consulta | 10 días hábiles | avisar antes de que venza, con el motivo: 5 días hábiles más |
+| Corregir, borrar o revocar | reclamo | 15 días hábiles | avisar antes de que venza, con el motivo: 8 días hábiles más |
+
+Si a un reclamo le falta información, se pide en los 5 días siguientes.
+
+### 1. Encontrar sus solicitudes
+
+Con el radicado ya la tienes. Con el teléfono:
+
+```bash
+php servidor-formulario/titular.php buscar "300 000 0001"
+```
+
+Sale una línea por solicitud: radicado, fecha y hora de Colombia, tipo, servicio
+y estado.
+
+- **Un celular colombiano** se busca una sola vez: salen también las solicitudes
+  que lo tienen con `+57`.
+- **Un fijo o un número de otro país** se busca siempre cuatro veces, aunque la
+  primera ya muestre algo, porque cada persona lo escribe distinto:
+  1. con `+` y el código del país: `"+1 300 000 0001"`;
+  2. con el código y sin el `+`: `"1 300 000 0001"`;
+  3. con `00` y el código: `"00 1 300 000 0001"`;
+  4. sin el código: `"300 000 0001"`.
+
+Un número de otro país escrito sin su código puede verse igual que un celular
+colombiano. Por eso, antes de decir cualquier dato, sigue el paso 2.
+
+Una solicitud suprimida ya no tiene teléfono: esa solo se encuentra por
+radicado.
+
+### 2. Confirmar que es el titular
+
+Si escribe desde el mismo número de la solicitud y te da el mismo nombre que está
+guardado, basta. Si no, pídele un dato que ya esté guardado, como el radicado o
+la fecha del envío, y no le digas tú los datos. El nombre guardado se ve con la
+consulta por radicado del paso 3. No le pidas la cédula: no la tenemos para
+comparar.
+
+### 3. Hacer lo que pide
+
+**Consultar.** Lo que se guarda de una solicitud:
+
+```sql
+SELECT radicado,
+       DATE_SUB(creada_utc, INTERVAL 5 HOUR) AS fecha_colombia,
+       servicio, nombre, telefono, mensaje, estado
+FROM solicitudes
+WHERE radicado = '<radicado>';
+```
+
+Además se guarda la prueba de la autorización (más abajo). Respóndele y deja la
+constancia:
+
+```bash
+php servidor-formulario/titular.php evento consulta --radicado <radicado> --canal whatsapp --atendio "Nombre de quien atiende" --detalle "Se le enviaron sus datos"
+```
+
+**Corregir.** Cambia solo el campo que pidió (`nombre` o `telefono`) y deja la
+constancia, sin escribir en ella el dato personal:
+
+```sql
+UPDATE solicitudes SET telefono = '3000000009' WHERE radicado = '<radicado>';
+```
+
+```bash
+php servidor-formulario/titular.php evento reclamo --radicado <radicado> --canal whatsapp --atendio "Nombre de quien atiende" --detalle "Se corrigió el teléfono"
+```
+
+**No recibir más publicidad.** Su solicitud sigue igual:
+
+```bash
+php servidor-formulario/titular.php evento baja-publicidad --radicado <radicado> --canal whatsapp --atendio "Nombre de quien atiende"
+```
+
+**Revocar la autorización.** Queda la constancia, pero **no borra nada**: si
+también pide borrar, sigue con la supresión.
+
+```bash
+php servidor-formulario/titular.php evento revocacion --radicado <radicado> --canal correo --atendio "Nombre de quien atiende"
+```
+
+**Borrar.** Quita el nombre, el teléfono y el mensaje, y deja la constancia en
+el mismo paso. **No se puede deshacer.** Antes mira si es o fue cliente: la
+política dice qué se conserva y por cuánto tiempo.
+
+```bash
+php servidor-formulario/titular.php suprimir <radicado> --canal whatsapp --atendio "Nombre de quien atiende"
+```
+
+- Va solicitud por solicitud: si tiene varias, repítelo con cada radicado.
+- Registra antes las otras constancias (revocación, reclamo): después de
+  suprimir ya no se aceptan para ese radicado.
+- La prueba de la autorización se conserva, sin nombre ni teléfono. Díselo en la
+  respuesta, con el motivo.
+- Borra también su conversación y su contacto de WhatsApp, y el correo de aviso
+  de esa solicitud: tienen los mismos datos y el comando no los toca.
+
+Los canales son `whatsapp`, `telefono`, `correo`, `formulario` y `presencial`.
+Una consulta o un reclamo de alguien sin solicitudes se registra igual, sin
+`--radicado`.
+
+| Respuesta del comando | Qué hacer |
+| --- | --- |
+| `No existe la solicitud …` | revisa el radicado |
+| `La solicitud … ya estaba suprimida.` | ya se borró; no hay nada más que hacer |
+| `Error: …` y el uso | falta un dato o está mal escrito; no se guardó nada |
+| `titular: error interno.` | no se pudo usar la base: revisa `config.php` |
+
+### 4. Ver todo lo que se ha hecho
+
+```sql
+SELECT radicado, tipo,
+       DATE_SUB(fecha_utc, INTERVAL 5 HOUR) AS fecha_colombia,
+       canal, atendido_por, detalle
+FROM eventos_titular
+WHERE radicado = '<radicado>'
+ORDER BY id;
+```
+
+## Sacar la prueba de una autorización
+
+Por radicado, también si la solicitud ya se suprimió:
+
+```sql
+SELECT c.radicado,
+       DATE_SUB(c.creado_utc, INTERVAL 5 HOUR) AS fecha_colombia,
+       s.nombre, s.telefono, s.estado,
+       c.ip, c.user_agent, c.pagina_url,
+       c.obligatorias_marcadas,
+       c.terminos_texto, c.terminos_version, c.terminos_huella,
+       c.datos_texto, c.datos_version, c.datos_huella,
+       c.publicidad, c.publicidad_texto,
+       c.metodo
+FROM consentimientos c
+JOIN solicitudes s ON s.radicado = c.radicado
+WHERE c.radicado = '<radicado>';
+```
+
+Para un fijo o un número de otro país, saca primero los radicados con `buscar` y
+usa esa misma consulta con cada uno.
+
+Por teléfono, solo para un celular colombiano. Cambia el número en las cuatro
+formas; no busques por los últimos dígitos, porque saldrían datos de personas de
+otros países:
+
+```sql
+SELECT c.radicado,
+       DATE_SUB(c.creado_utc, INTERVAL 5 HOUR) AS fecha_colombia,
+       s.nombre, s.telefono,
+       c.ip, c.user_agent, c.pagina_url,
+       c.obligatorias_marcadas,
+       c.terminos_texto, c.terminos_version, c.terminos_huella,
+       c.datos_texto, c.datos_version, c.datos_huella,
+       c.publicidad, c.publicidad_texto,
+       c.metodo
+FROM consentimientos c
+JOIN solicitudes s ON s.radicado = c.radicado
+WHERE s.telefono IN ('3000000001', '573000000001', '+573000000001', '00573000000001')
+ORDER BY c.id;
+```
+
+- `obligatorias_marcadas` en `1`: marcó las dos casillas obligatorias.
+- `publicidad` en `1`: aceptó la publicidad; en `0`, no la aceptó.
+- `_version` y `_huella` dicen qué documento aceptó. Para mostrar que el texto
+  no ha cambiado, calcula la huella del publicado; debe ser igual a
+  `terminos_huella` (o a `datos_huella`, con `datos-personales`):
+
+  ```bash
+  curl -s https://<dominio>/legal/terminos/v1.md | sha256sum
+  ```
+
+Entrega el resultado de la consulta junto con ese `.md`. Mira también sus
+eventos: una autorización revocada después sigue probando que existió, pero ya
+no permite usar los datos.
+
+La tabla `consentimientos` no se edita ni se borra: la base rechaza cualquier
+intento con `consentimientos es solo de insercion`. No quites esos disparadores.
+
+## Publicar una versión nueva de un documento legal
+
+Una versión publicada **no se corrige**, ni siquiera una tilde: cada
+autorización apunta a la huella del texto que esa persona leyó. Todo cambio es
+una versión nueva. Las reglas completas de los archivos están en
+[src/content/legal/README.md](../src/content/legal/README.md).
+
+1. En una rama, copia la última versión. Por ejemplo, para los términos:
+
+   ```bash
+   cp src/content/legal/terminos/v1.md src/content/legal/terminos/v2.md
+   ```
+
+2. En `v2.md` cambia `version: 2`, la `vigencia` (posterior a la de `v1.md`) y
+   el texto. Déjalo con `borrador: true` mientras se revisa.
+3. Cuando esté aprobado, pon `borrador: false` y fusiona el PR.
+4. **El día de la vigencia**, no antes, arma el paquete y súbelo como dice
+   [publicar.md](publicar.md#subir-una-versión-nueva). La versión vigente se
+   decide al compilar: un paquete armado antes de esa fecha no trae la nueva.
+5. Comprueba que la página muestra la versión nueva y que la anterior sigue
+   publicada. Si el sitio tiene formulario, haz un envío de prueba, que debe
+   quedar con la versión nueva:
+
+   ```sql
+   SELECT radicado, terminos_version, datos_version
+   FROM consentimientos ORDER BY id DESC LIMIT 1;
+   ```
+
+   Después suprime esa solicitud de prueba.
+
+Quien tenía la página abierta desde antes verá «Recarga la página: el documento
+cambió.» al enviar: es lo esperado.
+
+Si la política de datos cambia **para qué** se usan los datos, publicarla no
+basta: a quienes ya autorizaron hay que pedirles una autorización nueva antes de
+usar sus datos para eso.

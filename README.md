@@ -76,11 +76,10 @@ La directiva `form-action 'self'` bloquea los formularios que envían a otro dom
 
 ## Publicar el sitio final en Apache o LiteSpeed
 
-1. Corre `npm run build:final` con `SITIO_URL` definida: el comando detiene la publicación si queda una marca o un borrador y regenera `servidor/privado/vigentes.json`.
-2. Sube el contenido de `dist/` al hosting compartido (por ejemplo, HostGator). `dist/` ya incluye `.htaccess` con los encabezados de seguridad, la redirección a HTTPS y la página 404. Es un archivo oculto: si subes con el Administrador de archivos de cPanel, activa «Mostrar archivos ocultos» y confirma que quedó en `public_html`.
-3. Define `SITIO_URL` con el origen del dominio final al momento de compilar (por ejemplo, `https://cliente.com`, sin ruta). No definas `SITIO_DEMO` (o déjalo distinto de `1`) para que el sitio no quede en modo demo, y no definas `SITIO_PRUEBAS`.
-4. Borra la demo de Cloudflare Pages (o quita su despliegue) cuando el sitio final esté publicado.
-5. Si el sitio tiene el formulario, sube `vigentes.json` a la ruta configurada en `config.php` cada vez que recompiles el sitio (ver [Servidor del formulario](#servidor-del-formulario)).
+`npm run paquete`, con `SITIO_URL` definida con el origen del dominio final (por ejemplo, `https://cliente.com`, sin ruta), arma en `paquete/` el archivo que se sube a cPanel. Corre `npm run build:final`, así que se detiene si queda un texto legal en borrador o una marca. Necesita Docker.
+
+- [docs/publicar.md](docs/publicar.md): cómo publicar, comprobar el sitio, subir una versión nueva y volver atrás. Empieza por comprobar que la cuenta de cPanel no sea de otro sitio: cada sitio va en su propia cuenta.
+- [docs/operacion.md](docs/operacion.md): cómo atender a quien pregunta por sus datos y cómo cambiar un documento legal.
 
 ## Reglas de SEO
 
@@ -133,7 +132,7 @@ Si un cliente no lleva formulario:
 1. En `src/pages/index.astro`, quita el `import` de `Formulario` y la sección `#contacto` completa junto con su regla `#contacto` del `<style>`; o, si la sección se queda con otro contenido, el `import` y solo el `<div data-seccion="formulario">`.
 2. Borra `src/components/formulario/`, `src/lib/opciones-formulario.ts`, `tests/formulario/formulario.spec.ts`, `tests/formulario/formulario.e2e.ts`, `tests/formulario/formulario-plantilla.spec.ts`, `tests/formulario/formulario-sitio.spec.ts`, `tests/formulario/probar-formulario.spec.ts`, `tests/formulario/config.formulario.php`, `scripts/probar-formulario.mjs`, `playwright.formulario.config.ts` y `servidor/docker/compose.formulario.yaml`, y quita el script `test:formulario` de `package.json` y el trabajo `formulario` completo de `.github/workflows/ci.yml` (si se queda, el CI falla en cada PR). El trabajo `servidor` se queda: prueba `servidor/`, que sigue en el repositorio.
 3. En `playwright.config.ts`, quita la variable `FORMULARIO_ORIGEN_PRUEBAS` del `webServer` y su comentario. En `.gitignore`, quita `dist-formulario/` y `tests/formulario/.generado/`.
-4. En este `README.md`, quita la sección "Formulario de contacto" completa (guarda en "Servidor del formulario" los párrafos de abajo que dicen qué no borrar); la línea de `npm run test:formulario` y la palabra "formulario" de la lista de la suite completa, en "Comandos"; el paso 5 de "Publicar el sitio final en Apache o LiteSpeed", y las menciones del paso 4 de "Crear un cliente nuevo" y de "Documentos legales". En "Servidor del formulario", di que el sitio no lo usa.
+4. En este `README.md`, quita la sección "Formulario de contacto" completa (guarda en "Servidor del formulario" los párrafos de abajo que dicen qué no borrar); la línea de `npm run test:formulario` y la palabra "formulario" de la lista de la suite completa, en "Comandos"; y las menciones del paso 4 de "Crear un cliente nuevo" y de "Documentos legales". En "Servidor del formulario", di que el sitio no lo usa.
 5. No subas `servidor/` ni `vigentes.json` al hosting.
 6. Ajusta los textos legales que hablan del formulario. Es un cambio de contenido: apruébalo con el cliente y con quien revisa los textos.
    - `datos-personales`: secciones 2, 3, 4, 6 y 7. La 7 cambia de fondo, porque sin formulario el sitio no guarda datos en ningún servidor.
@@ -150,7 +149,7 @@ No borres `tests/formulario/build-final.spec.ts`, `tests/formulario/fake-child-p
 ## Servidor del formulario
 
 El formulario usa el servidor PHP y MySQL que vive en `servidor/`.
-La instalación, la configuración y las pruebas están en [servidor/README.md](servidor/README.md).
+La configuración y las pruebas están en [servidor/README.md](servidor/README.md); la publicación en cPanel, en [docs/publicar.md](docs/publicar.md).
 
 ## Comandos
 

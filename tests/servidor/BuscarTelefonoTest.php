@@ -251,6 +251,30 @@ final class BuscarTelefonoTest extends TestCase
             $pdo->valores,
         );
     }
+
+    public function testLaConsultaDeLaGuiaDevuelveLoMismoQueElComando(): void
+    {
+        $this->guardar(self::CELULAR + self::PARECIDOS);
+        $guia = file_get_contents(__DIR__ . '/../../docs/operacion.md');
+        $this->assertIsString($guia);
+        $consultas = [];
+        preg_match_all('/```sql\r?\n(.*?)```/s', $guia, $bloques);
+        foreach ($bloques[1] as $bloque) {
+            if (preg_match('/WHERE[^;]*s\.telefono/s', $bloque) === 1) {
+                $consultas[] = $bloque;
+            }
+        }
+        $this->assertCount(1, $consultas, 'la guía trae una sola consulta por teléfono');
+
+        $deLaGuia = array_column(Soporte::pdoAdmin()->query($consultas[0])->fetchAll(), 'radicado');
+        $this->assertSame(
+            ['PH-20261219-0001', 'PH-20261219-0002', 'PH-20261219-0003', 'PH-20261219-0004'],
+            $deLaGuia,
+        );
+        $delComando = $this->radicados($this->buscar('3000000001'));
+        sort($delComando);
+        $this->assertSame($deLaGuia, $delComando);
+    }
 }
 
 /** Conexión real que anota cada consulta preparada y los valores con que se ejecuta. */
