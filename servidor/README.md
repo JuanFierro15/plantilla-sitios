@@ -112,6 +112,13 @@ instala así:
    prefijo configurado en `prefijo_radicado`. Si `prefijo_radicado` falta o no
    es válido, `titular.php` sale con código 1 sin tocar la base.
 
+   `buscar` encuentra un celular colombiano con `+57` y sin él. Un fijo o un
+   número de otro país se busca siempre cuatro veces, aunque la primera ya
+   muestre algo: con `+` y el código del país, con el código y sin el `+`, con
+   `00` y el código, y sin el código. Un número de otro país
+   escrito sin su código puede verse igual que un celular colombiano: confirma
+   quién escribe antes de decirle cualquier dato.
+
 6. **Pruebas.** `npm run test:servidor` corre las pruebas PHPUnit del servidor
    contra MySQL 8.0 y Mailpit en Docker. Necesita Docker instalado y no usa tu
    PHP local. El hosting puede traer MariaDB: para probar con ella, define
