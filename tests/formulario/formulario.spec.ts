@@ -15,7 +15,7 @@ const TEXTOS = {
 
 const MSG = {
   nombre: 'El nombre debe tener entre 2 y 120 caracteres.',
-  telefono: 'Escribe un teléfono válido, por ejemplo 310 774 0572.',
+  telefono: 'Escribe un teléfono válido, por ejemplo 300 000 0000.',
   servicio: 'Elige un servicio.',
   maximo: 'El mensaje no puede pasar de 2000 caracteres.',
   minimo: 'Cuéntanos más: el mensaje debe tener al menos 10 caracteres.',
