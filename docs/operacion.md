@@ -114,14 +114,25 @@ php servidor-formulario/titular.php evento revocacion --radicado <radicado> --ca
 ```
 
 **Borrar.** Quita el nombre, el teléfono y el mensaje, y deja la constancia en
-el mismo paso. **No se puede deshacer.** Antes mira si es o fue cliente. Si lo
-es, **no corras el comando**: mira en la sección 8 de la política qué se conserva
-y por cuánto tiempo, regístralo con `evento reclamo` y dile en la respuesta qué
-se conserva y por qué.
+el mismo paso. **No se puede deshacer.** Antes mira si es o fue cliente.
 
 ```bash
 php servidor-formulario/titular.php suprimir <radicado> --canal whatsapp --atendio "Nombre de quien atiende"
 ```
+
+**Si es o fue cliente, no corras ese comando.** La sección 8 de la política dice
+qué se conserva y por cuánto tiempo, sin usarlo para nada más:
+
+1. Sácalo de la lista de difusión y registra `evento baja-publicidad`.
+2. Borra lo que no haga falta conservar, como el mensaje:
+
+   ```sql
+   UPDATE solicitudes SET mensaje = NULL WHERE radicado = '<radicado>';
+   ```
+
+3. Registra `evento reclamo` y dile en la respuesta qué se conserva y por qué.
+
+Al suprimir:
 
 - Va solicitud por solicitud: si tiene varias, repítelo con cada radicado.
 - Registra antes las otras constancias (revocación, reclamo): después de

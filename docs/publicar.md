@@ -260,8 +260,8 @@ No borres la demo hasta que pasen todas.
 
   `api/error_log` es donde PHP puede anotar los errores, con radicados. Todavía
   no existe, y aun así debe dar `403`: lo niega nuestro `.htaccess`. Si da otra
-  cosa, el servidor no está leyendo ese archivo: **retira el sitio** (sección
-  «Volver atrás») hasta resolverlo con el soporte.
+  cosa, el servidor no está leyendo ese archivo: **retira el sitio**
+  ([cómo](#retirar-el-sitio)) hasta resolverlo con el soporte.
 
 - [ ] **`http` lleva a `https`.** Debe dar `301` y la dirección con `https`:
 
@@ -357,8 +357,12 @@ Si la versión nueva traía un documento legal que ya rige, el sitio vuelve a
 mostrar el anterior y las personas vuelven a aceptar ese. Úsalo solo mientras
 arreglas la falla, y sube cuanto antes un paquete corregido.
 
-**Si falla la primera publicación** y no hay versión anterior, quita el sitio
-mientras se arregla. La demo sigue en su dirección:
+**Si falla la primera publicación,** no hay versión anterior: retira el sitio
+mientras se arregla. La demo sigue en su dirección.
+
+## Retirar el sitio
+
+Quita de la web todo lo publicado y lo deja guardado en otra carpeta:
 
 ```bash
 cd ~

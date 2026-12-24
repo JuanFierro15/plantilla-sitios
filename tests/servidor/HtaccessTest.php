@@ -77,6 +77,8 @@ final class HtaccessTest extends TestCase
         mkdir($this->raiz . '/api');
         foreach (['', 'api/'] as $carpeta) {
             foreach (['error_log', 'php.ini', '.user.ini'] as $archivo) {
+                // Antes de que exista ya se niega: así lo comprueba la guía.
+                $this->assertSame(403, $this->pedir($carpeta . $archivo)['status'], $carpeta . $archivo);
                 file_put_contents("{$this->raiz}/{$carpeta}{$archivo}", 'privado');
 
                 $respuesta = $this->pedir($carpeta . $archivo);
