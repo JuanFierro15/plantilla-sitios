@@ -6,6 +6,7 @@ dist-pruebas/
 dist-formulario/
 dist-demo/
 dist-seo-*/
+/paquete/
 .astro/
 test-results/
 playwright-report/

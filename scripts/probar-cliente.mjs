@@ -89,7 +89,7 @@ export function parsearArgumentos(argv) {
   return { variante, argumentosPlaywright };
 }
 
-function quitarEnlaces(carpeta) {
+export function quitarEnlaces(carpeta) {
   for (const entrada of readdirSync(carpeta, { withFileTypes: true })) {
     const ruta = path.join(carpeta, entrada.name);
     const info = lstatSync(ruta);
