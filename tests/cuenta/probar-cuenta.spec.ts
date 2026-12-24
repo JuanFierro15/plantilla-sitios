@@ -230,6 +230,7 @@ for (const [caso, cierre] of [
 test('PC3. Si falla una prueba, baja la cuenta, borra las copias y termina con error', () => {
   const { estado, salida, eventos } = correr({ SIM_FALLA: 'playwright' });
   expect(estado, salida).toBe(1);
+  expect(salida).toContain('terminó con 7');
   expect(eventos.slice(-2).map(({ nombre }) => nombre)).toEqual(['playwright', 'down']);
   expect(existsSync(COPIAS)).toBe(false);
 });
@@ -238,7 +239,7 @@ for (const [senal, codigo, momento] of [
   ['SIGINT', 130, 'playwright'],
   ['SIGTERM', 143, 'paquete'],
 ] as Array<[string, number, string]>) {
-  test(`PC4. Con ${senal} mientras corre ${momento}, cierra el proceso, baja solo su cuenta y borra solo sus copias`, () => {
+  test(`PC4. Con ${senal} mientras corre ${momento}, cierra el proceso, baja solo su cuenta y borra solo sus copias`, async () => {
     // Un test:paquete en curso tiene la suya en la misma carpeta.
     cpSync(path.join(REPO, 'tests'), COPIA_DEL_PAQUETE, { recursive: true });
     const { estado, salida, eventos } = correr({ SIM_SENAL: senal, SIM_SENAL_EN: momento });
@@ -258,7 +259,12 @@ for (const [senal, codigo, momento] of [
         '--remove-orphans',
       ],
     ]);
-    expect(() => process.kill(Number(pid), 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }));
+    // Fuera de Windows, un proceso cerrado puede tardar un momento en desaparecer.
+    await expect(async () => {
+      expect(() => process.kill(Number(pid), 0)).toThrow(
+        expect.objectContaining({ code: 'ESRCH' }),
+      );
+    }).toPass({ timeout: 5_000 });
     expect(existsSync(COPIAS)).toBe(false);
     expect(existsSync(COPIA_DEL_PAQUETE)).toBe(true);
     rmSync(COPIA_DEL_PAQUETE, { recursive: true, force: true });

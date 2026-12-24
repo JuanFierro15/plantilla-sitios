@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
 import {
   AGRUPA,
@@ -116,12 +116,42 @@ async function comprobarPortada(donde: Sitio, version: number, deQuien = donde):
   }).toEqual({ estado: 200, canonical: `${deQuien.origen}/`, versiones: [version] });
 }
 
+/** Un envío real desde la página del sitio. Devuelve el radicado que muestra. */
+async function enviar(page: Page, sitio: Sitio, mensaje: string): Promise<string> {
+  await page.goto(`${sitio.origen}/`);
+  const form = await llenarFormulario(page, { nombre: `Titular de ${sitio.base}`, mensaje });
+  await form.locator('[data-enviar]').click();
+  await expect(page.getByRole('heading', { name: 'Recibimos tu solicitud' })).toBeVisible();
+  return (await page.locator('[data-radicado]').textContent())?.trim() ?? '';
+}
+
+/** El comando de la guía que retira un sitio, desde su carpeta. */
+const RETIRAR = `find ${RAIZ_WEB} -mindepth 1 -maxdepth 1 ! -name cgi-bin ! -name .well-known -exec mv -t "$retirado" {} +`;
+
+/** Queda solo lo del hosting. Sin nuestro .htaccess, este Apache lista la carpeta. */
+async function comprobarVacia(sitio: Alojado): Promise<void> {
+  expect(cuenta(`ls -A ${sitio.carpetas.web}`).split('\n').sort()).toEqual([
+    '.well-known',
+    'cgi-bin',
+  ]);
+  const portada = await pedir(sitio, '/');
+  expect(portada.estado).toBe(200);
+  expect(portada.cuerpo).toContain('<title>Index of /</title>');
+  expect(await pedir(sitio, '/.well-known/hosting.txt')).toMatchObject({
+    estado: 200,
+    cuerpo: 'hosting\n',
+  });
+}
+
 test('C1. Cada dominio tiene su paquete extraído en su carpeta, al lado del sitio principal', async () => {
   expect(LARGO.dominio.startsWith(CORTO.dominio)).toBe(true);
   expect(cuenta(`ls -A ${AGRUPA}`).split('\n').sort()).toEqual(
     [CORTO.dominio, LARGO.dominio].sort(),
   );
-  expect(await pedir(PRINCIPAL, '/')).toEqual({ estado: 200, cuerpo: PRINCIPAL.pagina });
+  expect(await pedir(PRINCIPAL, '/')).toMatchObject({
+    estado: 200,
+    cuerpo: PRINCIPAL.pagina,
+  });
   for (const sitio of SITIOS) {
     const { web, privada, paquetes } = sitio.carpetas;
     await comprobarPortada(sitio, 1);
@@ -149,14 +179,7 @@ test('C2. Un envío real desde cada dominio queda solo en su base y con su prefi
 }) => {
   const enviados: Record<string, string> = { [CORTO.base]: '', [LARGO.base]: '' };
   for (const sitio of SITIOS) {
-    await page.goto(`${sitio.origen}/`);
-    const form = await llenarFormulario(page, {
-      nombre: `Titular de ${sitio.base}`,
-      mensaje: `Enviado desde ${sitio.dominio}.`,
-    });
-    await form.locator('[data-enviar]').click();
-    await expect(page.getByRole('heading', { name: 'Recibimos tu solicitud' })).toBeVisible();
-    const radicado = (await page.locator('[data-radicado]').textContent())?.trim() ?? '';
+    const radicado = await enviar(page, sitio, `Enviado desde ${sitio.dominio}.`);
     expect(radicado).toMatch(new RegExp(`^${sitio.prefijo}-\\d{8}-0001$`));
     enviados[sitio.base] = [
       radicado,
@@ -178,6 +201,16 @@ test('C2. Un envío real desde cada dominio queda solo en su base y con su prefi
 });
 
 for (const [propio, otro] of PAREJAS) {
+  test(`C2. La API de ${propio.dominio} no acepta lo que se envía desde ${otro.dominio}`, () => {
+    // Sin tipo JSON no se guarda nada: solo se ve si pasó el control del origen.
+    const desde = (origen: string) =>
+      cuenta(
+        `curl -sk --resolve ${propio.dominio}:443:127.0.0.1 -w ' %{http_code}' -H 'Origin: ${origen}' -H 'Content-Type: text/plain' -d x https://${propio.dominio}/api/solicitud.php`,
+      );
+    expect(desde(otro.origen)).toBe('{"error":"origen"} 403');
+    expect(desde(propio.origen)).toBe('{"error":"tipo"} 415');
+  });
+
   for (const [rol, { usuario, clave }] of Object.entries(propio.usuarios)) {
     test(`C2. El usuario ${rol} de ${propio.dominio} lee su base y no la de ${otro.dominio}`, () => {
       asegurarSolicitudes();
@@ -255,7 +288,9 @@ for (const [sitio, otro] of PAREJAS) {
   const { carpetas } = sitio;
   const enSuCarpeta = (orden: string) => cuenta(orden, carpetas.sitio);
 
-  test(`C4. Actualizar, volver atrás, retirar y volver a poner ${sitio.dominio} no toca los otros sitios`, async () => {
+  test(`C4. Actualizar, volver atrás, retirar y volver a poner ${sitio.dominio} no toca los otros sitios`, async ({
+    page,
+  }) => {
     asegurarSolicitudes();
     const ajenos = async () => ({
       principal: await foto(PRINCIPAL),
@@ -264,7 +299,7 @@ for (const [sitio, otro] of PAREJAS) {
     });
     const antes = await ajenos();
     const config = estadoDeConfig(sitio);
-    const datos = volcado(sitio.base);
+    let datos = volcado(sitio.base);
 
     /** Corre la operación, comprueba su efecto y compara los otros dos sitios. */
     async function operar(nombre: string, orden: string, efecto: () => Promise<void>) {
@@ -277,40 +312,75 @@ for (const [sitio, otro] of PAREJAS) {
       });
     }
 
+    /** La API sigue guardando en su base, y solo en la suya. */
+    async function comprobarEnvio(despuesDe: string) {
+      await test.step(`envío después de ${despuesDe}`, async () => {
+        const cuantas = () => Number(sql('SELECT COUNT(*) FROM solicitudes', sitio.base));
+        const habia = cuantas();
+        const mensaje = `Enviado después de ${despuesDe}.`;
+        const radicado = await enviar(page, sitio, mensaje);
+        expect(radicado).toMatch(new RegExp(`^${sitio.prefijo}-\\d{8}-\\d{4}$`));
+        expect(cuantas()).toBe(habia + 1);
+        expect(
+          sql(
+            `SELECT mensaje, pagina_url FROM solicitudes JOIN consentimientos USING (radicado) WHERE radicado = '${radicado}'`,
+            sitio.base,
+          ),
+        ).toBe(`${mensaje}\t${sitio.origen}/`);
+        expect(await ajenos()).toEqual(antes);
+        datos = volcado(sitio.base);
+      });
+    }
+
     await comprobarPortada(sitio, 1);
     await operar('actualizar', `tar -xzf ${paqueteDe(sitio, 2)}`, () =>
       comprobarPortada(sitio, 2),
     );
+    await comprobarEnvio('actualizar');
     await operar('volver atrás', `tar -xzf ${paqueteDe(sitio, 1)}`, () =>
       comprobarPortada(sitio, 1),
     );
+    await comprobarEnvio('volver atrás');
     await operar(
       'retirar',
       `set -e
 retirado=$(mktemp -d "$PWD/retirado.XXXXXX")
-find ${RAIZ_WEB} -mindepth 1 -maxdepth 1 ! -name cgi-bin ! -name .well-known -exec mv -t "$retirado" {} +`,
+${RETIRAR}`,
       async () => {
-        expect(cuenta(`ls -A ${carpetas.web}`).split('\n').sort()).toEqual([
-          '.well-known',
-          'cgi-bin',
-        ]);
         expect(cuenta(`ls -A ${carpetas.sitio}/retirado.*`).split('\n')).toEqual(
           expect.arrayContaining(['.htaccess', 'api', 'index.html']),
         );
-        expect((await pedir(sitio, '/')).estado).toBe(403);
+        await comprobarVacia(sitio);
         expect((await pedir(sitio, '/api/solicitud.php')).estado).toBe(404);
-        expect((await pedir(sitio, '/.well-known/hosting.txt')).cuerpo).toBe('hosting\n');
       },
     );
     await operar('volver a poner', `tar -xzf ${paqueteDe(sitio, 1)}`, async () => {
       await comprobarPortada(sitio, 1);
-      expect(await pedir(sitio, '/api/solicitud.php')).toEqual({
+      expect(await pedir(sitio, '/api/solicitud.php')).toMatchObject({
         estado: 405,
         cuerpo: '{"error":"metodo"}',
       });
     });
+    await comprobarEnvio('volver a poner');
+    // Lo retirado no hace parte del sitio en las pruebas que siguen.
+    enSuCarpeta('rm -r retirado.*');
   });
 }
+
+test('C4. Retirar y volver a poner el sitio principal no toca los dominios adicionales', async () => {
+  asegurarSolicitudes();
+  const { web } = PRINCIPAL.carpetas;
+  const adicionales = async () => [await foto(CORTO), await foto(LARGO)];
+  const antes = await adicionales();
+  cuenta(`mkdir retirado && ${RETIRAR.replace('$retirado', 'retirado')}`);
+  expect(cuenta('ls -A retirado')).toBe('index.html');
+  await comprobarVacia(PRINCIPAL);
+  expect(await adicionales()).toEqual(antes);
+
+  cuenta(`mv retirado/index.html ${web}/ && rmdir retirado`);
+  expect(await pedir(PRINCIPAL, '/')).toMatchObject({ estado: 200, cuerpo: PRINCIPAL.pagina });
+  expect(await adicionales()).toEqual(antes);
+});
 
 for (const [sitio, otro] of PAREJAS) {
   test(`C5. HOY nada impide extraer el paquete de ${otro.dominio} en la carpeta de ${sitio.dominio} (falta el freno); el paquete correcto lo repone`, async () => {

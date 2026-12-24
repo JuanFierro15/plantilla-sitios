@@ -42,9 +42,12 @@ export const PRINCIPAL = {
 };
 
 // El primer dominio es el comienzo del segundo, como cliente.com y cliente.com.co.
+// Las bases llevan el prefijo de la cuenta, como en cPanel, y solo cambian donde
+// la primera tiene un guion bajo: en un permiso de MySQL, `_` vale por cualquier
+// letra.
 export const SITIOS = [
-  { dominio: 'cliente.test', base: 'corto', prefijo: 'CRT' },
-  { dominio: 'cliente.testigo.test', base: 'largo', prefijo: 'LRG' },
+  { dominio: 'cliente.test', base: 'cuenta_cliente_a', prefijo: 'CRT' },
+  { dominio: 'cliente.testigo.test', base: 'cuenta_cliente2a', prefijo: 'LRG' },
 ].map((sitio) => ({
   ...sitio,
   origen: `https://${sitio.dominio}:${PUERTO}`,
@@ -62,7 +65,7 @@ export const textoDeVersion = (version) => `Versión ${version} del ensayo`;
 export const paqueteDe = (sitio, version) => `${sitio.carpetas.paquetes}/${version}.tar.gz`;
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const COPIAS = path.join(raiz, 'test-results', 'cuenta');
+const COPIAS = path.join(raiz, 'test-results', 'cuenta');
 
 const ensayo = crearEnsayo('cuenta', COPIAS);
 export const COMPOSE = ensayo.compose;
@@ -79,7 +82,7 @@ function ponerVersion(copia, version) {
 }
 
 /** Arma los paquetes de todos los sitios y devuelve dónde quedó cada uno. */
-export async function armarPaquetes() {
+async function armarPaquetes() {
   const paquetes = [];
   mkdirSync(path.join(COPIAS, 'paquetes'), { recursive: true });
   for (const sitio of SITIOS) {
@@ -99,11 +102,15 @@ export async function armarPaquetes() {
   return paquetes;
 }
 
-/** Los usuarios y permisos de 01_base.sql, con los nombres y claves del sitio. */
+/**
+ * Los usuarios y permisos de 01_base.sql, con los nombres y claves del sitio.
+ * El permiso lleva los guiones bajos escapados, como los pone cPanel.
+ */
 const sqlDe = ({ base, usuarios: { web, admin } }) =>
   leer('servidor', 'docker', 'inicio', '01_base.sql')
     .replaceAll('clave_sitio_pruebas', web.clave)
     .replaceAll('clave_admin_pruebas', admin.clave)
+    .replaceAll('ON sitio.*', `ON \`${base.replaceAll('_', '\\_')}\`.*`)
     .replaceAll('sitio', base);
 
 const configDe = ({ origen, base, prefijo, usuarios: { web, admin } }) =>
@@ -182,7 +189,7 @@ async function publicar(sitio, paquetes) {
 }
 
 /** Levanta la cuenta con el sitio principal y los dos dominios en su versión 1. */
-export async function levantar(paquetes) {
+async function levantar(paquetes) {
   await docker('up', '--build', '--wait');
   await publicarPrincipal();
   for (const sitio of SITIOS) {
@@ -200,7 +207,7 @@ export async function levantar(paquetes) {
 }
 
 /** El entorno de esta cuenta: el compose es el del paquete, en otro puerto. */
-export function prepararEntorno() {
+function prepararEntorno() {
   Object.assign(env, { PAQUETE_PUERTO: PUERTO, BASE_DATOS_IMAGEN: MOTORES.mysql });
 }
 
