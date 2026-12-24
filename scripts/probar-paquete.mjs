@@ -59,7 +59,14 @@ function elegirVariantes(pedidas) {
 
 function correr(comando, argumentos, opciones = {}) {
   return new Promise((resolver, rechazar) => {
-    const hijo = spawn(comando, argumentos, { cwd: raiz, stdio: 'inherit', env, ...opciones });
+    const hijo = spawn(comando, argumentos, {
+      cwd: raiz,
+      stdio: 'inherit',
+      env,
+      // Fuera de Windows abre un grupo, para poder cerrarlo con todos sus hijos.
+      detached: process.platform !== 'win32',
+      ...opciones,
+    });
     actual = hijo;
     hijo.on('error', rechazar);
     hijo.on('exit', (codigo) => {
@@ -68,6 +75,19 @@ function correr(comando, argumentos, opciones = {}) {
       else rechazar(new Error(`${comando} ${argumentos.slice(0, 6).join(' ')} terminó con ${codigo}`));
     });
   });
+}
+
+/** Cierra lo que esté corriendo y sus hijos: si no, seguirían escribiendo en la copia que se borra. */
+function cerrarActual() {
+  if (process.platform === 'win32' || !actual?.pid) {
+    matarArbol(actual);
+    return;
+  }
+  try {
+    process.kill(-actual.pid, 'SIGKILL');
+  } catch (error) {
+    if (error.code !== 'ESRCH') throw error;
+  }
 }
 
 /**
@@ -116,7 +136,7 @@ export function crearEnsayo(sufijo, copias) {
   function interrumpir(codigo) {
     return () => {
       const pid = actual?.pid;
-      matarArbol(actual);
+      cerrarActual();
       // Si lo que se cortó fue paquete.mjs, su contenedor quedó sin quien lo borre.
       spawnSync('docker', ['rm', '--force', '--volumes', `${id}-empaquetar-${pid}`], {
         stdio: 'ignore',

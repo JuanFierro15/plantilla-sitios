@@ -493,6 +493,8 @@ test('PQ8. Una carpeta de migraciones sin ningún .sql, o src/ vacía, cuenta co
   borrar('servidor/migraciones');
   escribir('servidor/migraciones/leeme.txt');
   esperarRechazo(CASO, empaquetar(CASO), 'falta servidor/migraciones/');
+  // Un caso nuevo: src/ debe ser lo único que falta.
+  crearCaso(true);
   borrar('servidor/privado/src');
   mkdirSync(path.join(CASO, 'servidor', 'privado', 'src'));
   esperarRechazo(CASO, empaquetar(CASO), 'falta servidor/privado/src/');

@@ -20,24 +20,17 @@ const AFECTAN_LA_BASE = [
   'servidor/',
   'tests/servidor/',
 ];
-// También deciden si corre el trabajo `cuenta`, que publica varios paquetes.
-const AFECTAN_EL_PAQUETE = [
-  '.gitattributes',
-  '.github/workflows/',
-  'astro.config.mjs',
-  'package.json',
-  'package-lock.json',
-  'playwright.cuenta.config.ts',
-  'playwright.paquete.config.ts',
-  'public/',
-  'scripts/',
-  'servidor/',
-  'src/components/formulario/',
-  'src/content/legal/',
-  'src/lib/',
-  'tests/ayudas/',
-  'tests/cuenta/',
-  'tests/paquete/',
+// Al revés: el paquete lleva todo lo compilado, así que cualquier archivo lo
+// afecta salvo estos. Uno nuevo que nadie agregue aquí corre su prueba. También
+// deciden si corre el trabajo `cuenta`, que publica varios paquetes.
+const NO_AFECTAN_EL_PAQUETE = [
+  /^(?:servidor\/)?README\.md$/,
+  /^docs\//,
+  /^playwright\.(?:formulario\.)?config\.ts$/,
+  // Solo se compila con SITIO_PRUEBAS, que el paquete ignora.
+  /^pruebas\//,
+  /^tests\/(?:fixtures|formulario|servidor)\//,
+  /^tests\/[^/]+\.spec\.ts$/,
 ];
 
 function toca(archivos, rutas) {
@@ -49,9 +42,11 @@ function toca(archivos, rutas) {
 /** `archivos` es null cuando no se sabe qué cambió. */
 export function decidir(archivos) {
   const todo = archivos === null || archivos.length === 0;
+  const ajenos =
+    !todo && archivos.every((archivo) => NO_AFECTAN_EL_PAQUETE.some((ruta) => ruta.test(archivo)));
   return {
     bases: todo || toca(archivos, AFECTAN_LA_BASE) ? BASES : BASES.slice(0, 1),
-    paquete: todo || toca(archivos, AFECTAN_EL_PAQUETE) ? PAQUETE : [],
+    paquete: ajenos ? [] : PAQUETE,
   };
 }
 
