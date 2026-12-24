@@ -106,15 +106,18 @@ function prepararObjetivos(argumentos) {
 // el motor por defecto sin avisar.
 function esElMotorPedido() {
   const [motor, version] = (process.env.BASE_DATOS_IMAGEN || 'mysql:8.0').split(':');
-  const { stdout } = spawnSync(
+  const { stdout, stderr } = spawnSync(
     'docker',
     [...baseCompose, 'exec', '-T', 'db', 'mysql', '-uroot', '-proot_pruebas', '-N', '-e', 'SELECT VERSION()'],
     { cwd: raiz, encoding: 'utf8' },
   );
   const real = (stdout ?? '').trim();
   console.log(`Motor de la base de datos: ${real}`);
-  if (real.startsWith(`${version}.`) && real.includes('MariaDB') === (motor === 'mariadb')) return true;
+  // `8.0` acepta 8.0.41 y `8.0.4` no: la versión pedida puede traer el parche.
+  const mismaVersion = Boolean(version) && real.startsWith(version) && !/^\d/.test(real.slice(version.length));
+  if (mismaVersion && real.includes('MariaDB') === (motor === 'mariadb')) return true;
   console.error(`Se pidió ${motor}:${version} y responde "${real}".`);
+  if (real === '') console.error(stderr);
   return false;
 }
 

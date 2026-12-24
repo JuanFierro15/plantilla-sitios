@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { decidir } from '../scripts/cambios-ci.mjs';
+import { archivosDelPr, decidir } from '../scripts/cambios-ci.mjs';
 
 const REPO = path.resolve('test-results', 'cambios-ci');
 const SCRIPT = path.resolve('scripts', 'cambios-ci.mjs');
@@ -125,6 +125,21 @@ test('CI6. En main, y si HEAD no es la fusión de un PR, corre todo', () => {
   fusionar();
   rmSync(path.join(REPO, 'salida.txt'));
   expect(bases('push')).toEqual(TODAS);
+});
+
+test('CI6b. Si git falla al comparar, corre todo', () => {
+  crearRepo();
+  escribir('README.md', 'dos');
+  confirmar();
+  fusionar();
+  // HEAD^2 sigue existiendo, pero el árbol de la base ya no se puede leer.
+  const arbol = spawnSync('git', ['rev-parse', 'HEAD^1^{tree}'], { cwd: REPO, encoding: 'utf8' }).stdout.trim();
+  expect(arbol).toMatch(/^[0-9a-f]{40}$/);
+  expect(bases('pull_request')).toEqual(UNA);
+  rmSync(path.join(REPO, 'salida.txt'));
+  rmSync(path.join(REPO, '.git', 'objects', arbol.slice(0, 2), arbol.slice(2)), { force: true });
+  expect(archivosDelPr('pull_request', REPO)).toBeNull();
+  expect(bases('pull_request')).toEqual(TODAS);
 });
 
 test('CI7. Si falla el trabajo que decide, el del servidor corre igual y con todas las bases', () => {
