@@ -1,7 +1,8 @@
 import { expect } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import type { IncomingHttpHeaders } from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
 import {
@@ -22,6 +23,12 @@ interface Resultado {
   estado: number | null;
   salida: string;
   error: string;
+}
+
+interface Respuesta {
+  estado: number;
+  cuerpo: string;
+  cabeceras: IncomingHttpHeaders;
 }
 
 export function compose(...argumentos: string[]): Resultado {
@@ -54,7 +61,7 @@ export function cuenta(orden: string): string {
  * Cada petición abre su conexión (`agent: false`): Apache cierra a los 5 s las
  * que quedan libres, y reusar una en ese momento falla.
  */
-export function pedirCruda(ruta: string): Promise<{ estado: number; cuerpo: string }> {
+export function pedirCruda(ruta: string): Promise<Respuesta> {
   return new Promise((resolver, rechazar) => {
     const opciones = {
       host: 'localhost',
@@ -68,7 +75,11 @@ export function pedirCruda(ruta: string): Promise<{ estado: number; cuerpo: stri
         const partes: Buffer[] = [];
         res.on('data', (parte: Buffer) => partes.push(parte));
         res.on('end', () =>
-          resolver({ estado: res.statusCode ?? 0, cuerpo: Buffer.concat(partes).toString('utf8') }),
+          resolver({
+            estado: res.statusCode ?? 0,
+            cuerpo: Buffer.concat(partes).toString('utf8'),
+            cabeceras: res.headers,
+          }),
         );
       })
       .on('error', rechazar);
@@ -86,7 +97,10 @@ export function archivos(carpeta: string): Array<{ modo: string; ruta: string }>
     .map((linea) => ({ modo: linea.slice(0, 3), ruta: linea.slice(4) }));
 }
 
-/** En la raíz web están lo compilado y `ademas`, todo con permisos 644, y nada más. */
+/**
+ * En la raíz web están lo compilado y `ademas`, y nada más. Los archivos quedan
+ * en 644 y las subcarpetas en 755: en algunos hostings los lee otro usuario.
+ */
 export function comprobarRaizWeb(ademas: string[]): void {
   const dist = path.join(SITIO, 'dist');
   const esperados = readdirSync(dist, { recursive: true, withFileTypes: true })
@@ -99,6 +113,38 @@ export function comprobarRaizWeb(ademas: string[]): void {
   expect(subidos.map((archivo) => archivo.ruta).sort()).toEqual([...esperados, ...ademas].sort());
   expect(esperados).toContain('.htaccess');
   expect(subidos.filter((archivo) => archivo.modo !== '644')).toEqual([]);
+  expect(cuenta(`find ${RAIZ_WEB} -mindepth 1 -type d ! -perm 755`)).toBe('');
+}
+
+/** El .htaccess publicado pone la página 404, los encabezados y no deja listar carpetas. */
+export async function comprobarHtaccess(): Promise<void> {
+  const encabezados = [
+    ...readFileSync(path.resolve('public', '_headers'), 'utf8').matchAll(
+      /^\s+([A-Za-z-]+):\s*(.+?)\s*$/gm,
+    ),
+  ];
+  expect(encabezados).toHaveLength(6);
+  const noExiste = await pedirCruda('/no-existe/');
+  const portada = await pedirCruda('/');
+  expect([portada.estado, noExiste.estado]).toEqual([200, 404]);
+  expect(noExiste.cuerpo).toBe(readFileSync(path.join(SITIO, 'dist', '404.html'), 'utf8'));
+  for (const { cabeceras } of [portada, noExiste]) {
+    for (const [, nombre, valor] of encabezados) {
+      expect(cabeceras[nombre.toLowerCase()], nombre).toBe(valor);
+    }
+  }
+
+  expect((await pedirCruda('/legal/')).estado).toBe(403);
+  // Sin él, este Apache sí la lista: el 403 es de nuestro archivo.
+  cuenta(`mv ${RAIZ_WEB}/.htaccess htaccess-aparte`);
+  try {
+    const lista = await pedirCruda('/legal/');
+    expect(lista.estado).toBe(200);
+    expect(lista.cuerpo).toContain('Index of /legal');
+  } finally {
+    cuenta(`mv htaccess-aparte ${RAIZ_WEB}/.htaccess`);
+  }
+  expect((await pedirCruda('/legal/')).estado).toBe(403);
 }
 
 export function comprobarRedireccion(): void {

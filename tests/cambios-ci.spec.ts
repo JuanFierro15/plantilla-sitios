@@ -176,9 +176,10 @@ test('CI7. Si falla el trabajo que decide, el del servidor y el del paquete corr
   expect(trabajo('cambios')).toContain('paquete: ${{ steps.decidir.outputs.paquete }}\n');
 });
 
-test('CI8. El paquete corre completo si cambia algo que lo afecta, y si no, no corre', () => {
+test('CI8. El paquete corre completo salvo que todo lo cambiado sean documentos u otras pruebas', () => {
   for (const archivo of [
     '.gitattributes',
+    '.github/dependabot.yml',
     '.github/workflows/otro.yml',
     'astro.config.mjs',
     'package.json',
@@ -187,38 +188,51 @@ test('CI8. El paquete corre completo si cambia algo que lo afecta, y si no, no c
     'public/robots.txt',
     'scripts/vigentes.mjs',
     'servidor/privado/migrar.php',
+    'src/components/base/Pie.astro',
     'src/components/formulario/Formulario.astro',
+    'src/components/legal/PaginaLegal.astro',
+    'src/content.config.ts',
     'src/content/legal/terminos/v1.md',
+    'src/layouts/Base.astro',
     'src/lib/negocio.ts',
+    'src/pages/index.astro',
+    'src/styles/global.css',
     'tests/ayudas/sitio-temporal.ts',
     'tests/paquete/ayudas.ts',
+    'tsconfig.json',
+    // Los que nadie ha previsto.
+    'archivo-nuevo.txt',
+    'carpeta-nueva/x.ts',
+    'tests/carpeta-nueva/x.spec.ts',
+    // Parecidos a los que no lo afectan.
+    'public/README.md',
+    'README.md.ts',
+    'src/docs/publicar.md',
+    'src/pruebas/x.astro',
+    'src/tests/seo.spec.ts',
+    'tests/ayudas.ts',
+    'playwright.config.ts.txt',
   ]) {
     expect(decidir([archivo]).paquete, archivo).toEqual(PAQUETE);
+    // De segundo y de último: uno solo basta.
     expect(decidir(['README.md', archivo]).paquete, archivo).toEqual(PAQUETE);
+    expect(decidir([archivo, 'README.md']).paquete, archivo).toEqual(PAQUETE);
   }
-  for (const archivo of [
-    'src/.gitattributes',
-    '.github/workflows.md',
-    '.github/dependabot.yml',
-    'astro.config.mjs.txt',
-    'src/package.json',
-    'package-lock.json.txt',
+  const ajenos = [
+    'README.md',
+    'servidor/README.md',
+    'docs/publicar.md',
+    'docs/imagenes/panel.png',
     'playwright.config.ts',
     'playwright.formulario.config.ts',
-    'publico/robots.txt',
-    'docs/scripts/vigentes.mjs',
-    'servidor.md',
-    'src/components/formulario.astro',
-    'src/components/legal/PaginaLegal.astro',
-    'src/content/legal.md',
-    'src/library/negocio.ts',
-    'src/pages/index.astro',
-    'tests/ayudas.ts',
-    'tests/paquete.spec.ts',
+    'pruebas/prueba-seo.astro',
+    'tests/fixtures/legal/terminos/v1.md',
+    'tests/formulario/formulario.e2e.ts',
+    'tests/seo.spec.ts',
     'tests/servidor/TitularTest.php',
-  ]) {
-    expect(decidir([archivo]).paquete, archivo).toEqual([]);
-  }
+  ];
+  for (const archivo of ajenos) expect(decidir([archivo]).paquete, archivo).toEqual([]);
+  expect(decidir(ajenos).paquete).toEqual([]);
 });
 
 test('CI9. Si no se sabe qué cambió, el paquete corre completo', () => {
