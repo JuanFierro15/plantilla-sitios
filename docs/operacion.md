@@ -38,7 +38,7 @@ Sale una línea por solicitud: radicado, fecha y hora de Colombia, tipo, servici
 y estado.
 
 - **Un celular colombiano** se busca una sola vez: salen también las solicitudes
-  que lo tienen con `+57`.
+  que lo tienen con `+57`, con `57` o con `0057`.
 - **Un fijo o un número de otro país** se busca siempre cuatro veces, aunque la
   primera ya muestre algo, porque cada persona lo escribe distinto:
   1. con `+` y el código del país: `"+1 300 000 0001"`;
@@ -46,8 +46,10 @@ y estado.
   3. con `00` y el código: `"00 1 300 000 0001"`;
   4. sin el código: `"300 000 0001"`.
 
-Un número de otro país escrito sin su código puede verse igual que un celular
-colombiano. Por eso, antes de decir cualquier dato, sigue el paso 2.
+Pueden salir solicitudes de otras personas: sin su código, un número de otro país
+se ve igual que un celular colombiano, y esa búsqueda muestra también los
+guardados con `+57`. Por eso, antes de decir, corregir o suprimir algo, o de
+registrar un evento, sigue el paso 2.
 
 Una solicitud suprimida ya no tiene teléfono: esa solo se encuentra por
 radicado.
@@ -63,8 +65,8 @@ el nombre coincidan: pídele otro dato. No le pidas la cédula: no la tenemos pa
 comparar.
 
 Si salieron varios radicados, confirma cada uno por separado antes de decir,
-corregir o suprimir algo: alguno puede ser de otra persona. Trabaja solo con los
-que confirmaste.
+corregir o suprimir algo, o de registrar un evento: alguno puede ser de otra
+persona. Trabaja solo con los que confirmaste.
 
 ### 3. Hacer lo que pide
 
