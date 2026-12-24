@@ -126,6 +126,20 @@ test('CI6. En main, y si HEAD no es la fusión de un PR, corre todo', () => {
   expect(bases('push')).toEqual(TODAS);
 });
 
+test('CI6b. Si git falla al comparar, corre todo', () => {
+  crearRepo();
+  escribir('README.md', 'dos');
+  confirmar();
+  fusionar();
+  // HEAD^2 sigue existiendo, pero el árbol de la base ya no se puede leer.
+  const arbol = spawnSync('git', ['rev-parse', 'HEAD^1^{tree}'], { cwd: REPO, encoding: 'utf8' }).stdout.trim();
+  expect(arbol).toMatch(/^[0-9a-f]{40}$/);
+  expect(bases('pull_request')).toEqual(UNA);
+  rmSync(path.join(REPO, 'salida.txt'));
+  rmSync(path.join(REPO, '.git', 'objects', arbol.slice(0, 2), arbol.slice(2)), { force: true });
+  expect(bases('pull_request')).toEqual(TODAS);
+});
+
 test('CI7. Si falla el trabajo que decide, el del servidor corre igual y con todas las bases', () => {
   const ruta = path.join('.github', 'workflows', 'ci.yml');
   expect(existsSync(ruta)).toBe(true);
