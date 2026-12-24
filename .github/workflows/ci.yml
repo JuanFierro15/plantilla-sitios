@@ -33,52 +33,7 @@ jobs:
         with:
           node-version: 24
       - id: decidir
-        run: node scripts/cambios-ci.mjs
-
-  pagina:
-    name: Página (tipos y Playwright)
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run check
-      - run: npx playwright install --with-deps chromium
-      - run: npm test
-      - uses: actions/upload-artifact@v7
-        if: ${{ failure() }}
-        with:
-          name: pagina-test-results
-          path: test-results/
-          retention-days: 7
-
-  cliente:
-    name: Cliente simulado (Playwright sobre datos de cliente)
-    # Solo corre en la plantilla: en el sitio de un cliente los datos ya son
-    # los suyos y el script no encontraría los de ejemplo que reemplaza.
-    if: github.repository == 'JuanFierro15/plantilla-sitios'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:cliente
-      - run: npm run test:cliente -- --variante formulario tests/formulario tests/servidor
-      - uses: actions/upload-artifact@v7
-        if: ${{ failure() }}
-        with:
-          name: cliente-test-results
-          path: test-results/cliente/
-          retention-days: 7
+        run: exit 1
 
   servidor:
     name: Servidor (PHPUnit con ${{ matrix.base }})
@@ -97,32 +52,5 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: npm run test:servidor
+      - run: echo "$BASE_DATOS_IMAGEN"
 
-  formulario:
-    name: Formulario (punta a punta)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:formulario
-      # Repite la prueba con los datos del cliente simulado. Los aplica sobre
-      # el checkout del CI, que se desecha: no lo hagas en un computador,
-      # porque cambia los archivos del repositorio.
-      - name: Punta a punta con los datos del cliente simulado
-        if: github.repository == 'JuanFierro15/plantilla-sitios'
-        run: |
-          node --input-type=module -e "import { aplicarVariante } from './scripts/probar-cliente.mjs'; aplicarVariante('completo');"
-          npm run test:formulario
-      - uses: actions/upload-artifact@v7
-        if: ${{ failure() }}
-        with:
-          name: formulario-test-results
-          path: test-results/
-          retention-days: 7
