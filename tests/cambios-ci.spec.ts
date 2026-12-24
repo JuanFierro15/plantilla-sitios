@@ -8,6 +8,10 @@ const REPO = path.resolve('test-results', 'cambios-ci');
 const SCRIPT = path.resolve('scripts', 'cambios-ci.mjs');
 const TODAS = ['mysql:8.0', 'mariadb:10.6'];
 const UNA = ['mysql:8.0'];
+// Un sitio sin formulario deja solo la última: README, "Quitar el formulario".
+const PAQUETE = existsSync(path.resolve('src', 'components', 'formulario'))
+  ? ['mysql', 'mariadb', 'sin-formulario']
+  : ['sin-formulario'];
 
 test.afterEach(() => rmSync(REPO, { recursive: true, force: true }));
 
@@ -48,7 +52,7 @@ function fusionar(): void {
   git('merge', '--quiet', '--no-ff', '--no-edit', 'cambio');
 }
 
-function bases(evento: string): string[] {
+function salidas(evento: string): { bases: string[]; paquete: string[] } {
   const salida = path.join(REPO, 'salida.txt');
   const resultado = spawnSync(process.execPath, [SCRIPT], {
     cwd: REPO,
@@ -56,8 +60,15 @@ function bases(evento: string): string[] {
     encoding: 'utf8',
   });
   expect(resultado.status, resultado.stderr).toBe(0);
-  const linea = /^bases=(.*)\n$/.exec(readFileSync(salida, 'utf8'));
-  return JSON.parse(linea?.[1] ?? 'null') as string[];
+  const lineas = /^bases=(.*)\npaquete=(.*)\n$/.exec(readFileSync(salida, 'utf8'));
+  return {
+    bases: JSON.parse(lineas?.[1] ?? 'null') as string[],
+    paquete: JSON.parse(lineas?.[2] ?? 'null') as string[],
+  };
+}
+
+function bases(evento: string): string[] {
+  return salidas(evento).bases;
 }
 
 test('CI1. La segunda base de datos corre solo si cambia algo que la afecta', () => {
@@ -141,14 +152,86 @@ test('CI6b. Si git falla al comparar, corre todo', () => {
   expect(bases('pull_request')).toEqual(TODAS);
 });
 
-test('CI7. Si falla el trabajo que decide, el del servidor corre igual y con todas las bases', () => {
+test('CI7. Si falla el trabajo que decide, el del servidor y el del paquete corren igual y completos', () => {
   const ruta = path.join('.github', 'workflows', 'ci.yml');
   expect(existsSync(ruta)).toBe(true);
   const flujo = readFileSync(ruta, 'utf8').replaceAll('\r\n', '\n');
-  const servidor = /\n {2}servidor:\n([\s\S]*?)(?=\n {2}\S|$)/.exec(flujo)?.[1] ?? '';
+  const trabajo = (nombre: string): string =>
+    new RegExp(`\\n {2}${nombre}:\\n([\\s\\S]*?)(?=\\n {2}\\S|$)`).exec(flujo)?.[1] ?? '';
+  const servidor = trabajo('servidor');
   expect(servidor).toContain('needs: cambios');
   expect(servidor).toContain('if: ${{ !cancelled() }}');
   expect(servidor).toContain(
     `base: \${{ fromJSON(needs.cambios.outputs.bases || '${JSON.stringify(TODAS)}') }}`,
   );
+  const paquete = trabajo('paquete');
+  expect(paquete).toContain('needs: cambios\n');
+  expect(paquete).toContain(
+    "if: ${{ !cancelled() && needs.cambios.outputs.paquete != '[]' }}\n",
+  );
+  expect(paquete).toContain(
+    `variante: \${{ fromJSON(needs.cambios.outputs.paquete || '${JSON.stringify(PAQUETE)}') }}\n`,
+  );
+  expect(paquete).toContain('npm run test:paquete -- ${{ matrix.variante }}\n');
+  expect(trabajo('cambios')).toContain('paquete: ${{ steps.decidir.outputs.paquete }}\n');
+});
+
+test('CI8. El paquete corre completo si cambia algo que lo afecta, y si no, no corre', () => {
+  for (const archivo of [
+    '.gitattributes',
+    '.github/workflows/otro.yml',
+    'astro.config.mjs',
+    'package.json',
+    'package-lock.json',
+    'playwright.paquete.config.ts',
+    'public/robots.txt',
+    'scripts/vigentes.mjs',
+    'servidor/privado/migrar.php',
+    'src/components/formulario/Formulario.astro',
+    'src/content/legal/terminos/v1.md',
+    'src/lib/negocio.ts',
+    'tests/ayudas/sitio-temporal.ts',
+    'tests/paquete/ayudas.ts',
+  ]) {
+    expect(decidir([archivo]).paquete, archivo).toEqual(PAQUETE);
+    expect(decidir(['README.md', archivo]).paquete, archivo).toEqual(PAQUETE);
+  }
+  for (const archivo of [
+    'src/.gitattributes',
+    '.github/workflows.md',
+    '.github/dependabot.yml',
+    'astro.config.mjs.txt',
+    'src/package.json',
+    'package-lock.json.txt',
+    'playwright.config.ts',
+    'playwright.formulario.config.ts',
+    'publico/robots.txt',
+    'docs/scripts/vigentes.mjs',
+    'servidor.md',
+    'src/components/formulario.astro',
+    'src/components/legal/PaginaLegal.astro',
+    'src/content/legal.md',
+    'src/library/negocio.ts',
+    'src/pages/index.astro',
+    'tests/ayudas.ts',
+    'tests/paquete.spec.ts',
+    'tests/servidor/TitularTest.php',
+  ]) {
+    expect(decidir([archivo]).paquete, archivo).toEqual([]);
+  }
+});
+
+test('CI9. Si no se sabe qué cambió, el paquete corre completo', () => {
+  expect(decidir(null).paquete).toEqual(PAQUETE);
+  expect(decidir([]).paquete).toEqual(PAQUETE);
+});
+
+test('CI10. El script entrega la lista del paquete: vacía en un PR ajeno y completa en main', () => {
+  crearRepo();
+  escribir('README.md', 'dos');
+  confirmar();
+  fusionar();
+  expect(salidas('pull_request')).toEqual({ bases: UNA, paquete: [] });
+  rmSync(path.join(REPO, 'salida.txt'));
+  expect(salidas('push')).toEqual({ bases: TODAS, paquete: PAQUETE });
 });

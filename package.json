@@ -17,6 +17,7 @@
     "vigentes": "node scripts/vigentes.mjs",
     "test:servidor": "node scripts/probar-servidor.mjs",
     "test:formulario": "node scripts/probar-formulario.mjs",
+    "test:paquete": "node scripts/probar-paquete.mjs",
     "test:cliente": "node scripts/probar-cliente.mjs"
   },
   "dependencies": {

@@ -8,6 +8,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const BASES = ['mysql:8.0', 'mariadb:10.6'];
+// Las de scripts/probar-paquete.mjs. Un sitio sin formulario deja solo la última.
+export const PAQUETE = ['mysql', 'mariadb', 'sin-formulario'];
 
 // Una ruta terminada en / es una carpeta completa.
 const AFECTAN_LA_BASE = [
@@ -17,6 +19,22 @@ const AFECTAN_LA_BASE = [
   'scripts/probar-servidor.mjs',
   'servidor/',
   'tests/servidor/',
+];
+const AFECTAN_EL_PAQUETE = [
+  '.gitattributes',
+  '.github/workflows/',
+  'astro.config.mjs',
+  'package.json',
+  'package-lock.json',
+  'playwright.paquete.config.ts',
+  'public/',
+  'scripts/',
+  'servidor/',
+  'src/components/formulario/',
+  'src/content/legal/',
+  'src/lib/',
+  'tests/ayudas/',
+  'tests/paquete/',
 ];
 
 function toca(archivos, rutas) {
@@ -28,7 +46,10 @@ function toca(archivos, rutas) {
 /** `archivos` es null cuando no se sabe qué cambió. */
 export function decidir(archivos) {
   const todo = archivos === null || archivos.length === 0;
-  return { bases: todo || toca(archivos, AFECTAN_LA_BASE) ? BASES : BASES.slice(0, 1) };
+  return {
+    bases: todo || toca(archivos, AFECTAN_LA_BASE) ? BASES : BASES.slice(0, 1),
+    paquete: todo || toca(archivos, AFECTAN_EL_PAQUETE) ? PAQUETE : [],
+  };
 }
 
 /**
@@ -48,8 +69,9 @@ export function archivosDelPr(evento, carpeta) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const archivos = archivosDelPr(process.env.GITHUB_EVENT_NAME, process.cwd());
-  const { bases } = decidir(archivos);
-  const lineas = [`bases=${JSON.stringify(bases)}`];
+  const lineas = Object.entries(decidir(archivos)).map(
+    ([salida, lista]) => `${salida}=${JSON.stringify(lista)}`,
+  );
   console.log(archivos === null ? 'Corre todo.' : `Archivos que cambia el PR: ${archivos.length}.`);
   console.log(lineas.join('\n'));
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lineas.join('\n')}\n`);
