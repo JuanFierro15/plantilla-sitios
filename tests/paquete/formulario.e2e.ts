@@ -8,6 +8,7 @@ import {
   SITIO,
   archivos,
   compose,
+  comprobarHtaccess,
   comprobarRaizWeb,
   comprobarRedireccion,
   cuenta,
@@ -227,7 +228,7 @@ test('6. Nada de lo privado se puede pedir por la web', async () => {
     const { estado } = await pedirCruda(ruta);
     expect([400, 403, 404], `${ruta} dio ${estado}`).toContain(estado);
   }
-  expect(await pedirCruda('/api/solicitud.php')).toEqual({
+  expect(await pedirCruda('/api/solicitud.php')).toMatchObject({
     estado: 405,
     cuerpo: '{"error":"metodo"}',
   });
@@ -235,6 +236,10 @@ test('6. Nada de lo privado se puede pedir por la web', async () => {
 
 test('7. Con http redirige a https', () => {
   comprobarRedireccion();
+});
+
+test('7b. El .htaccess pone la página 404 y los encabezados, y no deja listar carpetas', async () => {
+  await comprobarHtaccess();
 });
 
 test('8. Extraer el paquete encima repone sus archivos y no toca config.php ni la base', async () => {

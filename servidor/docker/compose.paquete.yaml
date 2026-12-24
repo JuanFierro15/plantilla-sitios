@@ -1,6 +1,7 @@
 # Un hosting como el de cPanel: el sitio va en ~/public_html, lo privado en una
-# carpeta hermana, PHP corre como el dueño de la cuenta y hay HTTPS. No monta
-# nada del repositorio: todo llega extrayendo el paquete.
+# carpeta hermana, PHP corre como el dueño de la cuenta, hay HTTPS y Apache lista
+# las carpetas sin index.html. No monta nada del repositorio: todo llega
+# extrayendo el paquete.
 # El nombre del proyecto lo pone scripts/probar-paquete.mjs con -p.
 services:
   db:
@@ -38,6 +39,7 @@ services:
           -keyout /etc/ssl/private/paquete.key -out /etc/ssl/certs/paquete.crt
         sed -e 's/\*:80/*:443/' \
           -e 's#^<VirtualHost.*#&\n    SSLEngine on\n    SSLCertificateFile /etc/ssl/certs/paquete.crt\n    SSLCertificateKeyFile /etc/ssl/private/paquete.key#' \
+          -e 's/AllowOverride All/&\n        Options Indexes FollowSymLinks/' \
           /etc/apache2/sites-available/000-default.conf > /etc/apache2/sites-available/paquete.conf
         a2enmod headers rewrite ssl
         a2ensite paquete

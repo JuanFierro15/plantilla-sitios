@@ -6,6 +6,7 @@ import {
   RAIZ_WEB,
   SITIO,
   compose,
+  comprobarHtaccess,
   comprobarRaizWeb,
   comprobarRedireccion,
   cuenta,
@@ -79,4 +80,8 @@ test('5. Cada documento legal llega en UTF-8 y con la huella de vigentes.json', 
 
 test('6. Con http redirige a https', () => {
   comprobarRedireccion();
+});
+
+test('7. El .htaccess pone la página 404 y los encabezados, y no deja listar carpetas', async () => {
+  await comprobarHtaccess();
 });

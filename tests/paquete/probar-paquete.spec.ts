@@ -23,7 +23,7 @@ const COMPONENTE = path.join(REPO, 'src', 'components', 'formulario');
 
 const CODIGO_SIMULADOR = `
 import childProcess from 'node:child_process';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 
 const { spawn, spawnSync } = childProcess;
@@ -42,14 +42,27 @@ function anotar(nombre, argumentos, env = {}) {
   appendFileSync(SIM_LOG, JSON.stringify({ nombre, argumentos, env: variables }) + '\\n');
 }
 
+// Como paquete.mjs mientras compila: el que hace el trabajo es un hijo suyo.
+const COLGADO = \`
+  const hijo = require('node:child_process').spawn(
+    process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const evento = { nombre: 'nieto', argumentos: [String(hijo.pid)], env: {} };
+  require('node:fs').appendFileSync(process.env.SIM_LOG, JSON.stringify(evento) + '\\\\n');
+  setInterval(() => {}, 1000);
+\`;
+
 childProcess.spawn = (comando, argumentos, opciones) => {
   const nombre = nombreDe(comando, argumentos);
   if (nombre !== 'paquete') anotar(nombre, argumentos, opciones.env);
   let hijo;
   if (nombre === SIM_SENAL_EN) {
-    hijo = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], opciones);
+    hijo = spawn(process.execPath, ['-e', COLGADO], opciones);
     anotar('colgado', [String(hijo.pid)]);
-    setTimeout(() => process.emit(SIM_SENAL), 100);
+    const espera = setInterval(() => {
+      if (!readFileSync(SIM_LOG, 'utf8').includes('"nieto"')) return;
+      clearInterval(espera);
+      process.emit(SIM_SENAL);
+    }, 50);
   } else if (comando === 'docker' && SIM_SIN_DOCKER) {
     hijo = spawn('docker-que-no-existe', argumentos, opciones);
   } else if (nombre === 'paquete') {
@@ -146,6 +159,16 @@ function correr(
         .map((linea) => JSON.parse(linea) as Evento)
     : [];
   return { estado: status, salida: `${stdout}\n${stderr}`, eventos };
+}
+
+function estaVivo(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false;
+    throw error;
+  }
 }
 
 const nombres = (eventos: Evento[]): string[] => eventos.map((evento) => evento.nombre);
@@ -351,7 +374,7 @@ for (const [senal, codigo, momento] of [
   ['SIGINT', 130, 'playwright'],
   ['SIGTERM', 143, 'paquete'],
 ] as Array<[string, number, string]>) {
-  test(`PP8. Con ${senal} mientras corre ${momento}, cierra el proceso, baja todo y borra la copia`, () => {
+  test(`PP8. Con ${senal} mientras corre ${momento}, cierra el proceso y sus hijos, baja todo y borra la copia`, async () => {
     const { estado, salida, eventos } = correr(['mysql'], {
       SIM_SENAL: senal,
       SIM_SENAL_EN: momento,
@@ -360,7 +383,8 @@ for (const [senal, codigo, momento] of [
     const desde = eventos.findIndex((evento) => evento.nombre === 'colgado');
     expect(desde).toBeGreaterThanOrEqual(0);
     const [pid] = eventos[desde].argumentos;
-    const [borrado, bajado, ...resto] = eventos.slice(desde + 1);
+    const [nieto, borrado, bajado, ...resto] = eventos.slice(desde + 1);
+    expect(nieto.nombre).toBe('nieto');
     expect(borrado.argumentos).toEqual([
       'rm',
       '--force',
@@ -369,7 +393,9 @@ for (const [senal, codigo, momento] of [
     ]);
     expect(bajado.argumentos.slice(5)).toEqual(['down', '-v', '--remove-orphans']);
     expect(resto).toEqual([]);
-    expect(() => process.kill(Number(pid), 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }));
+    for (const cerrado of [pid, nieto.argumentos[0]]) {
+      await expect.poll(() => estaVivo(Number(cerrado)), { message: cerrado }).toBe(false);
+    }
     expect(existsSync(COPIA)).toBe(false);
   });
 }
