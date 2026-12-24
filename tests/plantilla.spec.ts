@@ -3,10 +3,15 @@ import AxeBuilder from '@axe-core/playwright';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
+import { SITIO_DE_MUESTRA } from '../src/lib/negocio.ts';
 
 const DIST = path.resolve(process.cwd(), 'dist-pruebas');
 const DIST_DEMO = path.resolve(process.cwd(), 'dist-demo');
 const SITIO_URL_ESPERADO = 'https://ejemplo.com';
+// Sin modo demo, solo el sitio de muestra deja de anunciar el sitemap.
+const ROBOTS_ESPERADO = SITIO_DE_MUESTRA
+  ? 'User-agent: *\nAllow: /\n'
+  : 'User-agent: *\nAllow: /\nSitemap: https://ejemplo.com/sitemap-index.xml\n';
 
 function listarHtml(dir: string, raiz = dir): string[] {
   const entradas = readdirSync(dir, { withFileTypes: true });
@@ -237,7 +242,7 @@ test('6. canonical y og:url usan SITIO_URL, salvo en páginas con noindex', asyn
   expect(paginaPruebaOtro).not.toContain('<meta property="og:url"');
 });
 
-test('7. Sin SITIO_DEMO solo las páginas marcadas llevan noindex y robots.txt permite el rastreo', async ({
+test('7. Sin SITIO_DEMO solo las páginas marcadas llevan noindex (en un sitio de muestra, todas) y robots.txt permite el rastreo', async ({
   request,
 }) => {
   const paginas = listarHtml(DIST);
@@ -247,7 +252,7 @@ test('7. Sin SITIO_DEMO solo las páginas marcadas llevan noindex y robots.txt p
 
   for (const relativo of paginas) {
     const html = readFileSync(path.join(DIST, relativo), 'utf8');
-    if (relativo === '404.html' || relativo === 'prueba-jsonld/index.html' || /^legal\/(?:terminos|datos-personales|cookies|reembolso)\/\d{4}-\d{2}-\d{2}\/index\.html$/.test(relativo)) {
+    if (SITIO_DE_MUESTRA || relativo === '404.html' || relativo === 'prueba-jsonld/index.html' || /^legal\/(?:terminos|datos-personales|cookies|reembolso)\/\d{4}-\d{2}-\d{2}\/index\.html$/.test(relativo)) {
       expect(html, `${relativo} debe llevar noindex, nofollow`).toContain(
         '<meta name="robots" content="noindex, nofollow">',
       );
@@ -263,7 +268,7 @@ test('7. Sin SITIO_DEMO solo las páginas marcadas llevan noindex y robots.txt p
   const respuesta = await request.get('/robots.txt');
   expect(respuesta.status()).toBe(200);
   expect(await respuesta.text()).toBe(
-    'User-agent: *\nAllow: /\nSitemap: https://ejemplo.com/sitemap-index.xml\n',
+    ROBOTS_ESPERADO,
   );
 });
 
@@ -294,7 +299,7 @@ test('9. Con SITIO_DEMO distinto de 1 el sitio se comporta como sin la variable'
         continue;
       }
       const html = readFileSync(path.join(DIST_DEMO, relativo), 'utf8');
-      if (relativo === '404.html' || /^legal\/(?:terminos|datos-personales|cookies|reembolso)\/\d{4}-\d{2}-\d{2}\/index\.html$/.test(relativo)) {
+      if (SITIO_DE_MUESTRA || relativo === '404.html' || /^legal\/(?:terminos|datos-personales|cookies|reembolso)\/\d{4}-\d{2}-\d{2}\/index\.html$/.test(relativo)) {
         expect(html, `${relativo} con SITIO_DEMO=${JSON.stringify(valor)} debe llevar noindex`).toContain(
           '<meta name="robots" content="noindex, nofollow">',
         );
@@ -308,7 +313,7 @@ test('9. Con SITIO_DEMO distinto de 1 el sitio se comporta como sin la variable'
 
     const robots = readFileSync(path.join(DIST_DEMO, 'robots.txt'), 'utf8');
     expect(robots, `robots.txt con SITIO_DEMO=${JSON.stringify(valor)}`).toBe(
-      'User-agent: *\nAllow: /\nSitemap: https://ejemplo.com/sitemap-index.xml\n',
+      ROBOTS_ESPERADO,
     );
   }
 });
@@ -473,7 +478,7 @@ test('14. SITIO_DEMO avisa con valores no reconocidos y solo el 1 exacto activa 
     );
     const robots = readFileSync(path.join(DIST_DEMO, 'robots.txt'), 'utf8');
     expect(robots, `robots.txt con SITIO_DEMO=${JSON.stringify(valor)}`).toBe(
-      'User-agent: *\nAllow: /\nSitemap: https://ejemplo.com/sitemap-index.xml\n',
+      ROBOTS_ESPERADO,
     );
   }
 

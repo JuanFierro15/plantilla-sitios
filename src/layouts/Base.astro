@@ -5,6 +5,7 @@
 import '@fontsource/inter';
 import '../styles/tokens.css';
 import '../styles/base.css';
+import { SITIO_DE_MUESTRA } from '../lib/negocio';
 import { esDemo } from '../lib/sitio';
 
 interface Props {
@@ -17,7 +18,7 @@ interface Props {
 
 const { titulo, descripcion, imagen, jsonLd, noindex = false } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
-const robots = esDemo || noindex;
+const robots = esDemo || SITIO_DE_MUESTRA || noindex;
 const imagenAbsoluta = imagen ? new URL(imagen, Astro.site).href : null;
 const jsonLdSeguro = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
 ---

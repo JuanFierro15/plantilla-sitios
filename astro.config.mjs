@@ -9,6 +9,7 @@ import {
   problemasFrenoFinal,
   validarFechasCrudas,
 } from './src/lib/legal.ts';
+import { SITIO_DE_MUESTRA } from './src/lib/negocio.ts';
 import {
   esPaginaRevisable,
   formatearProblema,
@@ -184,7 +185,12 @@ export default defineConfig({
       hooks: {
         'astro:build:done': ({ dir, pages }) => {
           const paginas = leerPaginasHtml(fileURLToPath(dir), pages);
-          const resultado = revisarSeo(paginas, { configuracion: configuracionSeo, esDemo });
+          // El sitio de muestra lleva noindex en todas sus páginas, como la demo:
+          // sin esto la revisión las saltaría todas sin avisar.
+          const resultado = revisarSeo(paginas, {
+            configuracion: configuracionSeo,
+            esDemo: esDemo || SITIO_DE_MUESTRA,
+          });
           const problemas = resultado.problemas.filter(
             (problema) => !esProblemaTituloLegalPermitido(problema),
           );

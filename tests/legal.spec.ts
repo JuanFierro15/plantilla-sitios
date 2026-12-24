@@ -36,7 +36,7 @@ import {
 } from '../src/lib/legal.ts';
 import { revisarSeo } from '../src/lib/revision-seo.ts';
 import type { DetalleTitulo, ProblemaSeo } from '../src/lib/revision-seo.ts';
-import { negocio } from '../src/lib/negocio.ts';
+import { negocio, SITIO_DE_MUESTRA } from '../src/lib/negocio.ts';
 import { esquemaLegal } from '../src/components/legal/esquema.ts';
 
 const RAIZ = process.cwd();
@@ -329,7 +329,14 @@ test('1. Las cuatro páginas vigentes responden 200 con su h1, versión, título
       'href',
       `https://ejemplo.com/legal/${pagina.documento}/`,
     );
-    await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+    if (SITIO_DE_MUESTRA) {
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+        'content',
+        'noindex, nofollow',
+      );
+    } else {
+      await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+    }
     await expect(page.getByText('Esta versión ya no está vigente.', { exact: true })).toHaveCount(0);
     await expect(
       page.getByRole('heading', { name: 'Versiones anteriores' }),
@@ -1996,7 +2003,7 @@ test('36. Las descripciones legales son las de la plantilla y cada página las p
 }) => {
   const esperadas: Record<string, string> = {
     terminos:
-      'Cómo funciona este sitio, qué pasa cuando nos escribes por el formulario de contacto y qué derechos tienes como consumidor en Colombia.',
+      'Cómo funciona este sitio, qué pasa cuando nos escribes para pedir información y qué derechos tienes como consumidor en Colombia.',
     'datos-personales':
       'Descubre qué datos tuyos recogemos, para qué los usamos, cuánto tiempo los guardamos y cómo ejercer tus derechos sobre ellos.',
     cookies:
@@ -2004,7 +2011,7 @@ test('36. Las descripciones legales son las de la plantilla y cada página las p
     reembolso:
       'Te explicamos cuándo puedes ejercer el derecho de retracto, cómo pedir un reembolso y qué pasa si cancelas una compra o un servicio.',
     'aviso-privacidad':
-      'Aviso breve que resume quién trata tus datos personales cuando envías el formulario de contacto, para qué los usa y cómo puedes ejercer tus derechos.',
+      'Aviso breve que resume quién trata tus datos personales cuando nos escribes, para qué los usa y cómo puedes ejercer tus derechos.',
   };
   expect(DESCRIPCIONES_LEGALES).toEqual(esperadas);
   for (const pagina of paginasDelSitio()) {
@@ -2035,7 +2042,10 @@ test('37. Pie, barra y copyright usan el nombre del negocio y no dejan rastro de
     const cabecera =
       ruta === '/' ? '' : await page.locator('header.legal-barra').innerHTML();
     const pie = await page.locator('footer.pie').innerHTML();
-    expect(`${cabecera} ${pie}`.toLowerCase(), ruta).not.toContain('pharos');
+    // Solo un sitio de muestra nombra a Pharos, una vez y en su aviso.
+    const partes = `${cabecera} ${pie}`.split('Sitio de muestra de Pharos Dev, negocio ficticio');
+    expect(partes, `aviso de sitio de muestra en ${ruta}`).toHaveLength(SITIO_DE_MUESTRA ? 2 : 1);
+    expect(partes.join('').toLowerCase(), ruta).not.toContain('pharos');
   }
 
   for (const pagina of paginas) {

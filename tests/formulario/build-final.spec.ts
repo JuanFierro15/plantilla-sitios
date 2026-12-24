@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { SITIO_DE_MUESTRA } from '../../src/lib/negocio.ts';
 
 const RAIZ = process.cwd();
 const SCRIPT = path.join(RAIZ, 'scripts', 'build-final.mjs');
@@ -37,7 +38,7 @@ function correr(
   const log = path.join(dir, 'eventos.jsonl');
   const resultado = spawnSync(
     process.execPath,
-    ['--import', RELOJ, '--import', FAKE, SCRIPT, ...argumentos],
+    ['--import', RELOJ, '--import', FAKE, SCRIPT, ...(SITIO_DE_MUESTRA ? ['--muestra'] : []), ...argumentos],
     {
       cwd: RAIZ,
       env: {

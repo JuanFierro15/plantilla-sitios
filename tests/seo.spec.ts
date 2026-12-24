@@ -8,6 +8,7 @@ import {
   leerPaginasHtml,
   revisarSeo,
 } from '../src/lib/revision-seo.ts';
+import { SITIO_DE_MUESTRA } from '../src/lib/negocio.ts';
 import type { PaginaHtml, ResultadoRevision } from '../src/lib/revision-seo.ts';
 
 type ConfiguracionSeo = {
@@ -1046,7 +1047,7 @@ function contarPaginasRevisadas(salida: string): number {
 }
 
 // Las páginas legales fechadas llevan noindex y no van en el sitemap, pero el
-// modo demo las revisa igual: en ese build se suman al máximo.
+// modo demo y el sitio de muestra las revisan igual: ahí se suman al máximo.
 function contarPaginasLegalesFechadas(dir: string): number {
   return listarHtml(dir).filter((relativo) =>
     /^legal\/(?:terminos|datos-personales|cookies|reembolso)\/\d{4}-\d{2}-\d{2}\/index\.html$/.test(relativo),
@@ -1057,7 +1058,7 @@ function expectPaginasRevisadas(
   salida: string,
   dir: string,
   mensaje?: string,
-  extra = 0,
+  extra = SITIO_DE_MUESTRA ? contarPaginasLegalesFechadas(dir) : 0,
 ): void {
   const revisadas = contarPaginasRevisadas(salida);
   expect(revisadas, mensaje ?? salida).toBeGreaterThanOrEqual(1);
