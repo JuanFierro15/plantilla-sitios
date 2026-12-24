@@ -72,11 +72,11 @@ final class HtaccessTest extends TestCase
         }
     }
 
-    public function testElRegistroDeErroresYLaConfiguracionDePhpNoSePuedenPedir(): void
+    public function testLoQueDejaElHostingNoSePuedePedir(): void
     {
         mkdir($this->raiz . '/api');
         foreach (['', 'api/'] as $carpeta) {
-            foreach (['error_log', 'php.ini', '.user.ini'] as $archivo) {
+            foreach (['error_log', 'php.ini', '.user.ini', 'core.7', 'core.12345', '.ftpquota'] as $archivo) {
                 // Antes de que exista ya se niega: así lo comprueba la guía.
                 $this->assertSame(403, $this->pedir($carpeta . $archivo)['status'], $carpeta . $archivo);
                 file_put_contents("{$this->raiz}/{$carpeta}{$archivo}", 'privado');
@@ -87,8 +87,10 @@ final class HtaccessTest extends TestCase
                 $this->assertStringNotContainsString('privado', $respuesta['cuerpo'], $carpeta . $archivo);
             }
             // Un nombre parecido sí se sirve.
-            file_put_contents("{$this->raiz}/{$carpeta}mi_error_log.txt", 'publico');
-            $this->assertSame(200, $this->pedir("{$carpeta}mi_error_log.txt")['status']);
+            foreach (['mi_error_log.txt', 'core.js', 'core.7.js', 'encore.7'] as $archivo) {
+                file_put_contents("{$this->raiz}/{$carpeta}{$archivo}", 'publico');
+                $this->assertSame(200, $this->pedir($carpeta . $archivo)['status'], $carpeta . $archivo);
+            }
         }
     }
 

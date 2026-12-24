@@ -56,8 +56,10 @@ radicado.
 
 Si escribe desde el mismo número de la solicitud y te da el mismo nombre que está
 guardado, basta. Si no, pídele un dato que ya esté guardado, como el radicado o
-la fecha del envío, y no le digas tú los datos. El nombre guardado se ve con la
-consulta por radicado del paso 3. No le pidas la cédula: no la tenemos para
+la fecha del envío, y no le digas tú los datos. El nombre y el teléfono
+guardados se ven con la consulta por radicado del paso 3. Si el teléfono guardado
+tiene el código de otro país, no es el mismo número, aunque los demás dígitos y
+el nombre coincidan: pídele otro dato. No le pidas la cédula: no la tenemos para
 comparar.
 
 Si salieron varios radicados, confirma cada uno por separado antes de decir,
@@ -83,8 +85,18 @@ constancia:
 php servidor-formulario/titular.php evento consulta --radicado <radicado> --canal whatsapp --atendio "Nombre de quien atiende" --detalle "Se le enviaron sus datos"
 ```
 
+Si esa solicitud ya está suprimida, el comando responde `ya estaba suprimida` y
+no guarda nada. Pasa cuando piden la prueba de su autorización. Regístralo sin
+`--radicado`, con el radicado en el detalle:
+
+```bash
+php servidor-formulario/titular.php evento consulta --canal whatsapp --atendio "Nombre de quien atiende" --detalle "Se le envió la prueba de autorización de <radicado>, ya suprimida"
+```
+
 **Corregir.** Cambia solo el campo que pidió (`nombre` o `telefono`) y deja la
-constancia, sin escribir en ella el dato personal:
+constancia, sin escribir en ella el dato personal. El teléfono va sin espacios,
+guiones, puntos ni paréntesis, como lo guarda el formulario: con ellos, `buscar`
+no lo vuelve a encontrar.
 
 ```sql
 UPDATE solicitudes SET telefono = '3000000009'
@@ -149,7 +161,7 @@ Una consulta o un reclamo de alguien sin solicitudes se registra igual, sin
 | Respuesta del comando | Qué hacer |
 | --- | --- |
 | `No existe la solicitud …` | revisa el radicado |
-| `La solicitud … ya estaba suprimida.` | ya se borró; no hay nada más que hacer |
+| `La solicitud … ya estaba suprimida.` | si ibas a borrar, ya se borró; si era una consulta, regístrala sin `--radicado` (arriba, en **Consultar**) |
 | `Error: …` y el uso | falta un dato o está mal escrito; no se guardó nada |
 | `titular: error interno.` | no se pudo usar la base: revisa `config.php` |
 
@@ -166,7 +178,8 @@ ORDER BY id;
 
 ## Sacar la prueba de una autorización
 
-Por radicado, también si la solicitud ya se suprimió:
+Por radicado, también si la solicitud ya se suprimió (en ese caso, la consulta
+se registra sin `--radicado`: paso 3, **Consultar**):
 
 ```sql
 SELECT c.radicado,
@@ -218,8 +231,8 @@ ORDER BY c.id;
   curl -s https://<dominio>/legal/datos-personales/v<datos_version>.md | sha256sum
   ```
 
-Si buscaste por teléfono, revisa `nombre` en cada fila y quita las que no sean
-del titular. Entrega el resultado de la consulta junto con esos dos `.md`. Mira también sus
+Si buscaste por teléfono, revisa `nombre` y `telefono` en cada fila, como en el
+paso 2, y quita las que no sean del titular. Entrega el resultado de la consulta junto con esos dos `.md`. Mira también sus
 eventos: una autorización revocada después sigue probando que existió, pero ya
 no permite usar los datos.
 

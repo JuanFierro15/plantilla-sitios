@@ -17,6 +17,8 @@ final class GuiaPublicarTest extends TestCase
 
     private const PUBLICO = 'PARA: public_html tiene archivos de otro sitio';
 
+    private const SIN_RAIZ = 'PARA: esta cuenta no tiene public_html';
+
     private const PRIVADO = 'PARA: servidor-formulario es de otro sitio, o no tiene config.php';
 
     private const PRIMERA = 'SIGUE: no hay servidor del formulario en esta cuenta';
@@ -115,6 +117,14 @@ final class GuiaPublicarTest extends TestCase
         $this->assertSame([$esperado], $this->correr('/```bash\n(\s+dominio=.*?)```/s'));
     }
 
+    public function testElPrimerPasoSeDetieneEnUnaCuentaSinPublicHtml(): void
+    {
+        $this->escribir(['servidor-formulario/config.php' => "<?php return ['origenes' => ['https://cliente.com']];"]);
+        rmdir($this->cuenta . '/public_html');
+
+        $this->assertSame([self::SIN_RAIZ], $this->correr('/```bash\n(\s+dominio=.*?)```/s'));
+    }
+
     public function testRetirarElSitioDosVecesNoDejaNadaPublicado(): void
     {
         foreach (['uno', 'dos'] as $version) {
@@ -160,7 +170,8 @@ final class GuiaPublicarTest extends TestCase
         $guia = str_replace("\r\n", "\n", (string) file_get_contents(__DIR__ . '/../../docs/publicar.md'));
         $this->assertSame(1, preg_match($patron, $guia, $bloque));
         $comando = str_replace('<dominio>', 'cliente.com', $bloque[1]);
-        exec('HOME=' . escapeshellarg($this->cuenta) . ' bash -c ' . escapeshellarg($comando) . ' 2>&1', $salida);
+        exec('HOME=' . escapeshellarg($this->cuenta) . ' bash -c ' . escapeshellarg($comando) . ' 2>&1', $salida, $codigo);
+        $this->assertSame(0, $codigo, implode("\n", $salida));
 
         return $salida;
     }

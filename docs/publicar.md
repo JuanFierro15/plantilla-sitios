@@ -73,11 +73,13 @@ otro sitio, lo reemplazaría.
    ```bash
    dominio='<dominio>'
    cd ~
-   ajeno=$(ls -A public_html | grep -vxE 'cgi-bin|\.well-known|\.htaccess|\.user\.ini|php\.ini|error_log')
+   ajeno=$(ls -A public_html 2>/dev/null | grep -vxE 'cgi-bin|\.well-known|\.htaccess|\.user\.ini|php\.ini|error_log')
    if grep -qsF -e "rel=\"canonical\" href=\"https://$dominio/\"" -e "rel=\"canonical\" href=\"https://www.$dominio/\"" public_html/index.html; then
      ajeno=''
    fi
-   if [ -n "$ajeno" ]; then
+   if [ ! -d public_html ]; then
+     echo 'PARA: esta cuenta no tiene public_html'
+   elif [ -n "$ajeno" ]; then
      echo 'PARA: public_html tiene archivos de otro sitio'
    elif [ ! -e servidor-formulario ]; then
      echo 'SIGUE: no hay servidor del formulario en esta cuenta'
@@ -239,13 +241,26 @@ migración**: sin ella, el registro de autorizaciones se podría editar.
 
 No borres la demo hasta que pasen todas.
 
+- [ ] **Las carpetas no muestran la lista de sus archivos.** Debe dar `403`:
+
+  ```bash
+  curl -s -o /dev/null -w '%{http_code}\n' https://<dominio>/legal/
+  ```
+
+  **Si todo el sitio da `500`, también la portada,** mira **Errors** en cPanel.
+  Si dice `Option Indexes not allowed here` u `Options not allowed here`, el
+  hosting no acepta la línea `Options -Indexes` de nuestro `.htaccess`. Pide al
+  soporte que la permita. Si no puede, bórrala de `public/.htaccess`, pide que
+  apaguen ellos la lista de carpetas, sube un paquete nuevo y repite esta
+  comprobación: no publiques mientras dé `200`.
+
 - [ ] **(formulario) La API responde.** Debe dar `405` y `{"error":"metodo"}`:
 
   ```bash
   curl -s -w ' %{http_code}\n' https://<dominio>/api/solicitud.php
   ```
 
-  Si da `500`, revisa la versión de PHP (paso 5.5), los permisos y
+  Si solo esto da `500`, revisa la versión de PHP (paso 5.5), los permisos y
   `config.php`. El motivo queda en el registro de errores de PHP (**Errors** en
   cPanel, o un archivo `error_log`), sin claves.
 

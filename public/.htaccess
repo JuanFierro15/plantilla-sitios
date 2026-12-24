@@ -20,9 +20,10 @@ Options -Indexes
   RewriteCond %{HTTPS} off
   RewriteCond %{HTTP:X-Forwarded-Proto} !https
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
-  # cPanel puede dejar en estas carpetas el registro de errores de PHP y su
-  # configuración. Nadie debe poder pedirlos.
-  RewriteRule (^|/)(error_log|php\.ini|\.user\.ini)$ - [F]
+  # cPanel puede dejar en estas carpetas el registro de errores de PHP, su
+  # configuración, la memoria de un proceso que falló (core.1234) y la cuota de
+  # FTP. Nadie debe poder pedirlos.
+  RewriteRule (^|/)(error_log|php\.ini|\.user\.ini|core\.[0-9]+|\.ftpquota)$ - [F]
 </IfModule>
 
 ErrorDocument 404 /404.html
