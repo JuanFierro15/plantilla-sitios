@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { decidir } from '../scripts/cambios-ci.mjs';
+import { archivosDelPr, decidir } from '../scripts/cambios-ci.mjs';
 
 const REPO = path.resolve('test-results', 'cambios-ci');
 const SCRIPT = path.resolve('scripts', 'cambios-ci.mjs');
@@ -137,6 +137,7 @@ test('CI6b. Si git falla al comparar, corre todo', () => {
   expect(bases('pull_request')).toEqual(UNA);
   rmSync(path.join(REPO, 'salida.txt'));
   rmSync(path.join(REPO, '.git', 'objects', arbol.slice(0, 2), arbol.slice(2)), { force: true });
+  expect(archivosDelPr('pull_request', REPO)).toBeNull();
   expect(bases('pull_request')).toEqual(TODAS);
 });
 

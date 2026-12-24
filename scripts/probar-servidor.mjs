@@ -114,7 +114,7 @@ function esElMotorPedido() {
   const real = (stdout ?? '').trim();
   console.log(`Motor de la base de datos: ${real}`);
   // `8.0` acepta 8.0.41 y `8.0.4` no: la versión pedida puede traer el parche.
-  const mismaVersion = real.startsWith(version) && !/^\d/.test(real.slice(version.length));
+  const mismaVersion = Boolean(version) && real.startsWith(version) && !/^\d/.test(real.slice(version.length));
   if (mismaVersion && real.includes('MariaDB') === (motor === 'mariadb')) return true;
   console.error(`Se pidió ${motor}:${version} y responde "${real}".`);
   if (real === '') console.error(stderr);
