@@ -68,7 +68,7 @@ otro sitio, lo reemplazaría.
      echo 'PARA: public_html tiene archivos de otro sitio'
    elif [ ! -e servidor-formulario ]; then
      echo 'SIGUE: no hay servidor del formulario en esta cuenta'
-   elif grep -qF -e "://$dominio'" -e "://$dominio/'" -e "://www.$dominio'" -e "://www.$dominio/'" servidor-formulario/config.php; then
+   elif grep -qsF -e "://$dominio'" -e "://$dominio/'" -e "://www.$dominio'" -e "://www.$dominio/'" servidor-formulario/config.php; then
      echo 'SIGUE: servidor-formulario es de este sitio, es una actualización'
    else
      echo 'PARA: servidor-formulario es de otro sitio, o no tiene config.php'
@@ -87,7 +87,8 @@ de comprobarlos con tus ojos:
 - `servidor-formulario` la dejó a medias una publicación de este mismo sitio que
   no llegó al paso 6.
 
-En cualquier otro caso, el sitio necesita su propia cuenta de cPanel.
+En cualquier otro caso, el sitio necesita su propia cuenta de cPanel. Publicar
+varios sitios en una misma cuenta está pendiente en la issue #34.
 
 ## 1. Dominio y SSL
 
@@ -266,15 +267,20 @@ No borres la demo hasta que pasen todas.
   ```
 
 - [ ] **(formulario) La huella de los documentos.** Por SSH; todas las líneas
-  deben decir `ok`. Si la versión vigente ya no es la 1, cambia `v1`; si el sitio
-  no tiene política de reembolso, quita `reembolso`:
+  deben decir `ok`, y debe salir una por cada documento con página:
 
   ```bash
-  for d in terminos datos-personales cookies reembolso; do
-    h=$(curl -s "https://<dominio>/legal/$d/v1.md" | sha256sum | cut -d' ' -f1)
-    grep -q "$h" servidor-formulario/vigentes.json && echo "ok $d" || echo "NO COINCIDE $d"
-  done
+  cd ~
+  php -r '$v = json_decode(file_get_contents("servidor-formulario/vigentes.json"), true);
+  foreach ($v["documentos"] as $d => $x) echo "$d $x[version] $x[huella]\n";' |
+    grep -v '^aviso-privacidad ' |
+    while read -r d v h; do
+      p=$(curl -s "https://<dominio>/legal/$d/v$v.md" | sha256sum | cut -d' ' -f1)
+      [ "$p" = "$h" ] && echo "ok $d v$v" || echo "NO COINCIDE $d v$v"
+    done
   ```
+
+  El aviso de privacidad no sale: va dentro de la página.
 
 - [ ] **(formulario) Un envío real.** En la página, llena el formulario con datos de prueba
   tuyos. Debe salir el radicado y llegar el correo de aviso. Si el correo no
@@ -341,9 +347,10 @@ mientras se arregla. La demo sigue en su dirección:
 
 ```bash
 cd ~
-mkdir -p retirado
-find public_html -mindepth 1 -maxdepth 1 ! -name cgi-bin ! -name .well-known -exec mv -t retirado {} +
+retirado=$(mktemp -d "retirado-$(date +%Y%m%d)-XXXX")
+find public_html -mindepth 1 -maxdepth 1 ! -name cgi-bin ! -name .well-known -exec mv -t "$retirado" {} +
+ls -A public_html
 ```
 
-Para ponerlo de nuevo, vuelve al paso 5.4. La base y `config.php` siguen como
-estaban.
+En la lista solo pueden quedar `cgi-bin` y `.well-known`. Para ponerlo
+de nuevo, vuelve al paso 5.4. La base y `config.php` siguen como estaban.
