@@ -56,6 +56,10 @@ la fecha del envío, y no le digas tú los datos. El nombre guardado se ve con l
 consulta por radicado del paso 3. No le pidas la cédula: no la tenemos para
 comparar.
 
+Si salieron varios radicados, confirma cada uno por separado antes de decir,
+corregir o suprimir algo: alguno puede ser de otra persona. Trabaja solo con los
+que confirmaste.
+
 ### 3. Hacer lo que pide
 
 **Consultar.** Lo que se guarda de una solicitud:
@@ -189,7 +193,8 @@ ORDER BY c.id;
   curl -s https://<dominio>/legal/terminos/v1.md | sha256sum
   ```
 
-Entrega el resultado de la consulta junto con ese `.md`. Mira también sus
+Si buscaste por teléfono, revisa `nombre` en cada fila y quita las que no sean
+del titular. Entrega el resultado de la consulta junto con ese `.md`. Mira también sus
 eventos: una autorización revocada después sigue probando que existió, pero ya
 no permite usar los datos.
 
