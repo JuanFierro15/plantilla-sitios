@@ -221,7 +221,7 @@ final class ValidadorSolicitud
         }
         $telefono = str_replace([' ', '-', '.', '(', ')'], '', $valor);
         if (preg_match('/^\+?[0-9]{7,15}$/D', $telefono) !== 1) {
-            $errores['telefono'] = 'Escribe un teléfono válido, por ejemplo 310 774 0572.';
+            $errores['telefono'] = 'Escribe un teléfono válido, por ejemplo 300 000 0000.';
 
             return;
         }
