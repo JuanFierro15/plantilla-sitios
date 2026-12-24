@@ -473,6 +473,7 @@ for (const [falta, motivo] of [
   ['servidor/publico/solicitud.php', 'falta servidor/publico/solicitud.php'],
   ['servidor/publico', 'falta servidor/publico/solicitud.php'],
   ['servidor/privado', 'falta servidor/privado/arranque.php'],
+  ['servidor/privado/src', 'falta servidor/privado/src/'],
   ['servidor/migraciones', 'falta servidor/migraciones/'],
 ]) {
   test(`PQ8. Si dist/ llama a la API y falta ${falta}, no hay paquete`, () => {
@@ -486,12 +487,15 @@ for (const [falta, motivo] of [
   });
 }
 
-test('PQ8. Una carpeta de migraciones sin ningún .sql cuenta como que falta', () => {
+test('PQ8. Una carpeta de migraciones sin ningún .sql, o src/ vacía, cuenta como que falta', () => {
   test.skip(!CON_FORMULARIO, SIN_COMPONENTE);
   crearCaso(true);
   borrar('servidor/migraciones');
   escribir('servidor/migraciones/leeme.txt');
   esperarRechazo(CASO, empaquetar(CASO), 'falta servidor/migraciones/');
+  borrar('servidor/privado/src');
+  mkdirSync(path.join(CASO, 'servidor', 'privado', 'src'));
+  esperarRechazo(CASO, empaquetar(CASO), 'falta servidor/privado/src/');
 });
 
 test('PQ8. La llamada cuenta si está solo en un .js, en la segunda página o en la última', () => {
@@ -608,6 +612,8 @@ test('PQ11. Con formulario, el paquete trae la API y la carpeta privada, sin con
   const contenedor = docker[1][2];
   expect(contenedor).toMatch(/^nandu-compania-empaquetar-\d+$/);
   const orden = docker[1].at(-1);
+  // Sin pipefail, un find que falla a medias dejaría un .tar.gz incompleto.
+  expect(orden).toMatch(/^set -eo pipefail\n/);
   expect(orden).toContain('cd /paquete/servidor-formulario\ncomposer install --no-dev ');
   expect(orden).toContain('\nrm composer.json composer.lock\n');
   expect(orden).toContain('find public_html servidor-formulario -type f');

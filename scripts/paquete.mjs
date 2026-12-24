@@ -99,13 +99,16 @@ function comprobarServidor() {
       throw new Error(`El sitio llama a ${LLAMADA_API} y falta ${necesario}.`);
     }
   }
-  if (
-    !existsSync(migraciones) ||
-    !listar(migraciones).some((archivo) => path.extname(archivo) === '.sql')
-  ) {
-    throw new Error(
-      `El sitio llama a ${LLAMADA_API} y falta servidor/migraciones/ con sus archivos .sql.`,
-    );
+  for (const [carpeta, extension] of [
+    ['servidor/privado/src', '.php'],
+    ['servidor/migraciones', '.sql'],
+  ]) {
+    const ruta = path.join(raiz, carpeta);
+    if (!existsSync(ruta) || !listar(ruta).some((archivo) => path.extname(archivo) === extension)) {
+      throw new Error(
+        `El sitio llama a ${LLAMADA_API} y falta ${carpeta}/ con sus archivos ${extension}.`,
+      );
+    }
   }
 }
 
@@ -214,7 +217,7 @@ function instalarYComprimir(id, conFormulario) {
   const nombre = `${id}-${marcaDeTiempo()}.tar.gz`;
   const carpetas = conFormulario ? `public_html ${CARPETA_PRIVADA}` : 'public_html';
   const orden = [
-    'set -e',
+    'set -eo pipefail',
     ...(conFormulario
       ? [
           `cd /paquete/${CARPETA_PRIVADA}`,
