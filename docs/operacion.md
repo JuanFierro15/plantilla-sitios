@@ -73,22 +73,69 @@ radicado.
 
 ### 2. Confirmar que es el titular
 
-Basta el número desde el que escribe, si además te da el mismo nombre que está
-guardado, solo en dos casos:
+**Sin confirmar, no muestres, corrijas, borres ni entregues nada.** El radicado,
+la fecha y el servicio no confirman a nadie.
 
-- escribe desde un celular colombiano (`+57 3…`) y el guardado es ese celular,
-  con `57` delante o sin él;
-- el guardado empieza por `+` y es igual, con todos sus dígitos, al número desde
-  el que escribe.
+Busca el `nombre`, el `telefono` y el `mensaje` de la solicitud con la consulta del
+paso 3. No digas ninguno, ni cuál falló. Compara con la solicitud que quiere ver o
+borrar, no con la petición que acaba de enviar. Si son varias, confirma cada una:
+haz lo que pide solo con las confirmadas y no menciones las demás.
 
-En cualquier otro caso, aunque los números se parezcan, pídele un dato que ya
-esté guardado, como el radicado o la fecha del envío, y no le digas tú los
-datos. El nombre y el teléfono guardados se ven con la consulta por radicado del
-paso 3. No le pidas la cédula: no la tenemos para comparar.
+**A. Te escribe por WhatsApp desde el número guardado.** Pídele el nombre, una sola
+vez. Si coincide, está confirmado; si no, no lo está. Mira el número en la
+información del contacto. Es el mismo solo si:
 
-Si salieron varios radicados, confirma cada uno por separado antes de decir,
-corregir o suprimir algo, o de registrar un evento: alguno puede ser de otra
-persona. Trabaja solo con los que confirmaste.
+- escribe desde un celular colombiano (`+57 3…`) y el guardado es ese celular, con
+  `57` o `0057` delante o sin él; o
+- el guardado empieza por `+` y es igual, con todos sus dígitos.
+
+**B. En cualquier otro caso** (otro número, llamada, SMS, correo o formulario),
+escríbele tú al número guardado, el mismo día. Si es un fijo, llámalo. A un celular
+de 10 dígitos que empieza por 3, ponle `+57`. Di solo esto:
+
+> Hola, soy [nombre], de [negocio]. Recibimos una petición sobre datos personales.
+> ¿La hiciste tú? ¿A qué nombre? No pedimos claves ni dinero.
+
+| Qué responde | Qué haces |
+| --- | --- |
+| Que sí, y el nombre coincide | Confirmado. Pregúntale por ahí qué necesita y haz solo eso |
+| Que no la hizo | **No confirmado** |
+| Otra cosa, o nada en 2 días hábiles | No le cuentes nada y pasa a C |
+
+**C. No se pudo por ese número.** Pídele a quien te escribió, una sola vez, el
+nombre, el teléfono que dejó y qué escribió en el mensaje. Si coinciden los tres,
+avisa al número guardado antes de hacer lo que pide:
+
+> Hola, soy [nombre], de [negocio]. Nos pidieron ver, cambiar o borrar datos dejados
+> con este número. Si no fuiste tú, respóndenos. No pedimos claves ni dinero.
+
+Quien te escribió queda confirmado solo si el aviso **llegó** (los dos chulos, o
+alguien contestó la llamada) y en 2 días hábiles no responden, o dicen que el número
+es nuevo para ellos. En todo lo demás, **no confirmado**: falla un dato, no hay
+mensaje guardado, el aviso no llega o contestan otra cosa.
+
+**Cuándo coincide.** El nombre, si son iguales un nombre y un apellido, sin mirar
+tildes; si se guardó una sola palabra, esa. El mensaje, si la persona dice un detalle
+de lo que escribió que no se adivina por el servicio.
+
+**No confirmado.** Responde a quien te escribió siempre lo mismo. Si el radicado no
+existe o la solicitud está suprimida, pídele antes los datos de C:
+
+> No pudimos confirmar que esos datos sean tuyos, así que no podemos darte
+> información ni hacer cambios. Si todavía tienes el teléfono que dejaste en el
+> formulario, escríbenos por WhatsApp desde ese número.
+
+Regístralo sin `--radicado`; si pedía corregir, borrar o revocar, cambia `consulta`
+por `reclamo`:
+
+```bash
+php servidor-formulario/titular.php evento consulta --canal whatsapp --atendio "Nombre de quien atiende" --detalle "Sin confirmar: preguntó por <radicado>"
+```
+
+- Si te escribe por WhatsApp sin radicado y `buscar` con su número no muestra nada,
+  dile que con ese número no hay solicitudes.
+- Si representa al titular, o el titular murió, pídele el documento que lo acredita y
+  consúltalo con el abogado, aunque escriba desde el número guardado.
 
 ### 3. Hacer lo que pide
 
@@ -109,13 +156,9 @@ constancia:
 php servidor-formulario/titular.php evento consulta --radicado <radicado> --canal whatsapp --atendio "Nombre de quien atiende" --detalle "Se le enviaron sus datos"
 ```
 
-Si esa solicitud ya está suprimida, el comando responde `ya estaba suprimida` y
-no guarda nada. Pasa cuando piden la prueba de su autorización. Regístralo sin
-`--radicado`, con el radicado en el detalle:
-
-```bash
-php servidor-formulario/titular.php evento consulta --canal whatsapp --atendio "Nombre de quien atiende" --detalle "Se le envió la prueba de autorización de <radicado>, ya suprimida"
-```
+Si esa solicitud ya está suprimida, no envíes nada, tampoco la prueba de la
+autorización: ya no hay nombre ni teléfono con qué confirmar a quien la pide.
+Sigue **No confirmado**, en el paso 2.
 
 **Corregir.** Cambia solo el campo que pidió (`nombre` o `telefono`) y deja la
 constancia, sin escribir en ella el dato personal. El teléfono va sin espacios,
@@ -150,7 +193,9 @@ php servidor-formulario/titular.php evento revocacion --radicado <radicado> --ca
 ```
 
 **Borrar.** Quita el nombre, el teléfono y el mensaje, y deja la constancia en
-el mismo paso. **No se puede deshacer.** Antes mira si es o fue cliente.
+el mismo paso. **No se puede deshacer.** Antes mira si es o fue cliente, y
+pregúntale si quiere la prueba de su autorización: después de borrar ya no se le
+puede entregar.
 
 ```bash
 php servidor-formulario/titular.php suprimir <radicado> --canal whatsapp --atendio "Nombre de quien atiende"
@@ -185,7 +230,7 @@ Una consulta o un reclamo de alguien sin solicitudes se registra igual, sin
 | Respuesta del comando | Qué hacer |
 | --- | --- |
 | `No existe la solicitud …` | revisa el radicado |
-| `La solicitud … ya estaba suprimida.` | si ibas a borrar, ya se borró; si era una consulta, regístrala sin `--radicado` (arriba, en **Consultar**) |
+| `La solicitud … ya estaba suprimida.` | si acabas de borrarla, ya quedó; si alguien pregunta por ella, no le digas que está suprimida: sigue **No confirmado**, en el paso 2 |
 | `Error: …` y el uso | falta un dato o está mal escrito; no se guardó nada |
 | `titular: error interno.` | no se pudo usar la base: revisa `config.php` |
 
@@ -205,8 +250,9 @@ escribiste en el detalle.
 
 ## Sacar la prueba de una autorización
 
-Por radicado, también si la solicitud ya se suprimió (en ese caso, la consulta
-se registra sin `--radicado`: paso 3, **Consultar**):
+Entrégala solo a quien ya confirmaste en el paso 2, también si te dio el
+radicado. La consulta sirve aunque la solicitud esté suprimida, pero en ese caso
+no se le entrega a quien la pide (paso 3, **Consultar**). Por radicado:
 
 ```sql
 SELECT c.radicado,
@@ -258,8 +304,8 @@ ORDER BY c.id;
   curl -s https://<dominio>/legal/datos-personales/v<datos_version>.md | sha256sum
   ```
 
-Si buscaste por teléfono, revisa `nombre` y `telefono` en cada fila, como en el
-paso 2, y quita las que no sean del titular. Entrega el resultado de la consulta junto con esos dos `.md`. Mira también sus
+Si buscaste por teléfono, confirma cada radicado como en el paso 2 y quita los
+que no confirmaste. Entrega el resultado de la consulta junto con esos dos `.md`. Mira también sus
 eventos: una autorización revocada después sigue probando que existió, pero ya
 no permite usar los datos.
 
