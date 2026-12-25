@@ -1,19 +1,32 @@
 ---
 import Base from '../layouts/Base.astro';
+import EnlacesContacto from '../components/negocio/EnlacesContacto.astro';
+import Horario from '../components/negocio/Horario.astro';
+import Precios from '../components/negocio/Precios.astro';
+import Ubicacion from '../components/negocio/Ubicacion.astro';
 import Pie from '../components/base/Pie.astro';
 import Formulario from '../components/formulario/Formulario.astro';
+import { datosEstructurados } from '../lib/datos-estructurados.ts';
+import { negocio } from '../lib/negocio.ts';
+import { precios } from '../lib/precios.ts';
 ---
 
 <Base
   titulo="Sitios web en Neiva | Plantilla de sitios"
   descripcion="Creamos sitios web para negocios en Neiva: páginas rápidas, claras y listas para que tus clientes te encuentren en internet."
+  imagen={negocio.imagenRedes}
+  jsonLd={datosEstructurados(negocio, precios, Astro.site)}
 >
   <main>
     <h1>Sitios web para negocios en Neiva</h1>
     <p>Esta es la página de inicio de la plantilla base.</p>
+    <Precios />
+    <Horario />
+    <Ubicacion />
     <section id="contacto" aria-labelledby="contacto-titulo">
       <h2 id="contacto-titulo">Contacto</h2>
       <p>Cuéntanos qué necesitas y te respondemos pronto.</p>
+      <EnlacesContacto />
       <div data-seccion="formulario">
         <Formulario />
       </div>

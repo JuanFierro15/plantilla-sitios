@@ -1,0 +1,54 @@
+/* Precios, horario, ubicación y enlaces de contacto. Cada pieza enlaza este
+   archivo solo cuando sale: sin datos, la página no carga estilos de más. */
+.negocio {
+  display: grid;
+  gap: var(--espacio-4);
+  padding: var(--espacio-5) var(--espacio-4);
+  overflow-wrap: anywhere;
+}
+
+.negocio__filas {
+  display: grid;
+  gap: var(--espacio-3);
+  max-width: 40rem;
+  padding: 0;
+  list-style: none;
+}
+
+.negocio__fila {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--espacio-1) var(--espacio-4);
+}
+
+.negocio__fila dt,
+.negocio__nombre {
+  font-weight: 600;
+}
+
+.negocio__nota {
+  flex-basis: 100%;
+  color: var(--color-texto-secundario);
+  font-size: var(--texto-sm);
+}
+
+.negocio address {
+  font-style: normal;
+}
+
+.negocio__zona::first-letter {
+  text-transform: uppercase;
+}
+
+.negocio__enlaces {
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.negocio__enlaces a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
