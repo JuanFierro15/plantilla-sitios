@@ -95,7 +95,9 @@ ahí mismo. Mira el número en la información del contacto. Es el mismo solo si
   dígitos.
 
 **B. En cualquier otro caso** (otro número, llamada, SMS, correo o formulario), haz esto
-el mismo día. Si en A no coincidió el nombre o pide por otra persona, haz solo el 1 y el 3:
+el mismo día. Si en A no coincidió el nombre o pide por otra persona, o si alguien cuenta,
+desde cualquier número, que el titular murió, **haz solo el 1 y el 3:** no le escribas al
+teléfono guardado.
 
 1. **Responde siempre lo mismo,** exista o no el radicado y esté o no suprimida la
    solicitud:
