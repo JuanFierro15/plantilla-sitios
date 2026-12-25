@@ -26,11 +26,23 @@ issues, en el repositorio ni en chats que no sean con el titular.
 Si a un reclamo le falta información, se pide en los 5 días siguientes. Si pasan
 2 meses sin que la envíe, se entiende que desistió.
 
-### 1. Encontrar sus solicitudes
-
-Con el radicado ya la tienes. Con el teléfono:
+**Un reclamo se anota en máximo 2 días hábiles,** mejor el día que llega, sin
+esperar a confirmar a la persona. Va sin `--radicado` y sin datos personales:
 
 ```bash
+php servidor-formulario/titular.php evento reclamo --canal whatsapp --atendio "Nombre de quien atiende" --detalle "Reclamo en trámite: pide borrar los datos de <radicado>"
+```
+
+Sigue en trámite hasta que registres qué se decidió (paso 3).
+
+### 1. Encontrar sus solicitudes
+
+Con el radicado ya la tienes. Con el teléfono, corre antes la primera línea: sin
+ella, el número queda escrito en el historial de la terminal del hosting, aunque
+después lo suprimas. Dura hasta que cierres la sesión.
+
+```bash
+set +o history
 php servidor-formulario/titular.php buscar "300 000 0001"
 ```
 
@@ -39,17 +51,22 @@ y estado.
 
 - **Un celular colombiano** se busca una sola vez: salen también las solicitudes
   que lo tienen con `+57`, con `57` o con `0057`.
-- **Un fijo o un número de otro país** se busca siempre cuatro veces, aunque la
+- **Un fijo o un número de otro país** se busca siempre cinco veces, aunque la
   primera ya muestre algo, porque cada persona lo escribe distinto:
   1. con `+` y el código del país: `"+1 300 000 0001"`;
   2. con el código y sin el `+`: `"1 300 000 0001"`;
   3. con `00` y el código: `"00 1 300 000 0001"`;
-  4. sin el código: `"300 000 0001"`.
+  4. sin el código: `"300 000 0001"`;
+  5. como se marca allá mismo: un fijo, solo con sus 7 dígitos, `"234 5678"`; un
+     número de otro país, con el `0` inicial, `"0300 000 0001"`.
+
+  Si una forma responde que el teléfono no es válido, es muy larga y nadie pudo
+  guardarla así: sigue con las otras.
 
 Pueden salir solicitudes de otras personas: sin su código, un número de otro país
 se ve igual que un celular colombiano, y esa búsqueda muestra también los
 guardados con `+57`. Por eso, antes de decir, corregir o suprimir algo, o de
-registrar un evento, sigue el paso 2.
+registrar un evento con `--radicado`, sigue el paso 2.
 
 Una solicitud suprimida ya no tiene teléfono: esa solo se encuentra por
 radicado.
@@ -179,9 +196,12 @@ SELECT radicado, tipo,
        DATE_SUB(fecha_utc, INTERVAL 5 HOUR) AS fecha_colombia,
        canal, atendido_por, detalle
 FROM eventos_titular
-WHERE radicado = '<radicado>'
+WHERE radicado = '<radicado>' OR detalle LIKE '%<radicado>%'
 ORDER BY id;
 ```
+
+La segunda parte del `WHERE` trae lo que se registró sin `--radicado`, si lo
+escribiste en el detalle.
 
 ## Sacar la prueba de una autorización
 
@@ -267,7 +287,8 @@ una versión nueva. Las reglas completas de los archivos están en
    decide al compilar: un paquete armado antes de esa fecha no trae la nueva.
 5. Comprueba que la página muestra la versión nueva y que la anterior sigue
    publicada. El aviso de privacidad no tiene página: míralo debajo del
-   formulario. Si el sitio tiene formulario, haz un envío de prueba y anota el
+   formulario. Si cambiaste los términos o la política de datos y el sitio tiene
+   formulario, haz un envío de prueba y anota el
    radicado que sale en la pantalla. Debe quedar con la versión nueva:
 
    ```sql
@@ -277,8 +298,9 @@ una versión nueva. Las reglas completas de los archivos están en
 
    Después suprime esa solicitud, con ese mismo radicado.
 
-Quien tenía la página abierta desde antes verá «Recarga la página: el documento
-cambió.» al enviar: es lo esperado.
+Quien tenía la página abierta desde antes verá, al enviar, «Actualizamos los
+documentos legales. Recarga la página para leer la versión vigente y vuelve a
+enviar.»: es lo esperado.
 
 Si la política de datos cambia **para qué** se usan los datos, publicarla no
 basta: a quienes ya autorizaron hay que pedirles una autorización nueva antes de

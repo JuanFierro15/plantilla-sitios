@@ -83,7 +83,7 @@ otro sitio, lo reemplazaría.
      echo 'PARA: public_html tiene archivos de otro sitio'
    elif [ ! -e servidor-formulario ]; then
      echo 'SIGUE: no hay servidor del formulario en esta cuenta'
-   elif grep -qsF -e "://$dominio'" -e "://$dominio/'" -e "://www.$dominio'" -e "://www.$dominio/'" servidor-formulario/config.php; then
+   elif tr '"' "'" 2>/dev/null < servidor-formulario/config.php | grep -qF -e "://$dominio'" -e "://$dominio/'" -e "://www.$dominio'" -e "://www.$dominio/'"; then
      echo 'SIGUE: servidor-formulario es de este sitio, es una actualización'
    else
      echo 'PARA: servidor-formulario es de otro sitio, o no tiene config.php'
@@ -177,10 +177,12 @@ los disparadores que protegen el registro de autorizaciones.
 
    ```bash
    cd ~
-   tar -xzf paquetes/<paquete>
-   [ -d servidor-formulario ] && chmod 700 servidor-formulario
+   tar -xpzf paquetes/<paquete>
    ls -A public_html
    ```
+
+   La `p` deja los permisos que trae el paquete. Con los que pone la cuenta por
+   defecto, algunos hostings responden `403` o `500`.
 
    En la lista deben salir `.htaccess`, `index.html`, `legal` y, con formulario,
    `api`. En un sitio sin formulario también se puede con **Extract** en el
@@ -252,7 +254,9 @@ No borres la demo hasta que pasen todas.
   hosting no acepta la línea `Options -Indexes` de nuestro `.htaccess`. Pide al
   soporte que la permita. Si no puede, bórrala de `public/.htaccess`, pide que
   apaguen ellos la lista de carpetas, sube un paquete nuevo y repite esta
-  comprobación: no publiques mientras dé `200`.
+  comprobación: no publiques mientras dé `200`. Para que el CI pase sin esa
+  línea, quita también de `comprobarHtaccess`, en `tests/paquete/ayudas.ts`, lo que
+  pide `/legal/`.
 
 - [ ] **(formulario) La API responde.** Debe dar `405` y `{"error":"metodo"}`:
 
@@ -264,8 +268,8 @@ No borres la demo hasta que pasen todas.
   `config.php`. El motivo queda en el registro de errores de PHP (**Errors** en
   cPanel, o un archivo `error_log`), sin claves.
 
-- [ ] **(formulario) Lo privado no se ve.** Las tres primeras deben dar `403` o
-  `404`, y la última, `403`:
+- [ ] **Lo privado no se ve.** Las tres primeras deben dar `403` o `404`, y la
+  última, `403`:
 
   ```bash
   for ruta in servidor-formulario/config.php config.php paquetes/ api/error_log; do
@@ -275,7 +279,8 @@ No borres la demo hasta que pasen todas.
 
   `api/error_log` es donde PHP puede anotar los errores, con radicados. Todavía
   no existe, y aun así debe dar `403`: lo niega nuestro `.htaccess`. Si da otra
-  cosa, el servidor no está leyendo ese archivo: **retira el sitio**
+  cosa, el servidor no está leyendo ese archivo o no tiene `mod_rewrite`:
+  **retira el sitio**
   ([cómo](#retirar-el-sitio)) hasta resolverlo con el soporte.
 
 - [ ] **`http` lleva a `https`.** Debe dar `301` y la dirección con `https`:
@@ -343,10 +348,35 @@ Al terminar, borra el proyecto de la demo en Cloudflare Pages.
 2. Si el paquete trae migraciones nuevas, exporta antes la base desde
    phpMyAdmin (**Export**). Esa copia tiene datos personales: guárdala cifrada,
    fuera del repositorio, y bórrala cuando ya no haga falta.
-3. Extrae y, con formulario, aplica otra vez la versión de PHP (pasos 5.4 y 5.5). `config.php` y
-   la base no se tocan.
-4. **(formulario)** `php servidor-formulario/migrar.php`.
-5. Repite las comprobaciones, incluidos el envío de prueba y su supresión.
+3. Por SSH, guarda aparte lo publicado y extrae el paquete. Extraerlo encima no
+   sirve: lo que el paquete nuevo ya no trae, como una página legal que se quitó,
+   seguiría publicado.
+
+   ```bash
+   cd ~
+   (
+     set -e
+     paquete='paquetes/<paquete>'
+     tar -tzf "$paquete" > /dev/null
+     anterior=$(mktemp -d "anterior-$(date +%Y%m%d)-XXXX")
+     mkdir "$anterior/web" "$anterior/privado"
+     find public_html -mindepth 1 -maxdepth 1 ! -name cgi-bin ! -name .well-known ! -name .user.ini ! -name php.ini -exec mv -t "$anterior/web" {} +
+     if [ -d servidor-formulario ]; then
+       find servidor-formulario -mindepth 1 -maxdepth 1 ! -name config.php -exec mv -t "$anterior/privado" {} +
+     fi
+     tar -xpzf "$paquete"
+   )
+   ls -A public_html
+   ```
+
+   `config.php` y la base no se tocan. El sitio deja de responder unos segundos.
+   Si el nombre del paquete está mal, sale un error y no cambia nada. Con
+   cualquier otro error, corre el bloque otra vez con el paquete anterior.
+4. **(formulario)** Aplica otra vez la versión de PHP (paso 5.5) y corre
+   `php servidor-formulario/migrar.php`.
+5. Repite las comprobaciones, incluidos el envío de prueba y su supresión. Cuando
+   pasen, borra la carpeta `anterior-…`; si habías puesto a mano algún archivo en
+   `public_html`, está ahí.
 
 Lo público y lo privado van siempre juntos, del mismo paquete: si las versiones
 de los documentos no coinciden, el servidor rechaza todos los envíos con
@@ -354,17 +384,13 @@ de los documentos no coinciden, el servidor rechaza todos los envíos con
 
 ## Volver atrás
 
-**A la versión anterior.** Extrae el paquete anterior encima y, con
-formulario, aplica otra vez la versión de PHP:
+**A la versión anterior.** Mira con `ls ~/paquetes` cómo se llama el paquete
+anterior, corre con ese nombre el bloque de «Subir una versión nueva» (paso 3) y,
+con formulario, aplica otra vez la versión de PHP (paso 5.5).
 
-```bash
-cd ~
-ls paquetes
-tar -xzf paquetes/<paquete>
-```
-
-Devuelve la página, la API y `vigentes.json` a la vez. Los archivos que solo
-tenía la versión nueva quedan ahí sin usarse. **No restaures la base** desde una
+Devuelve la página, la API y `vigentes.json` a la vez, y quita lo que solo tenía
+la versión nueva. Si alguien alcanzó a aceptar un documento de esa versión, no
+borres su paquete: es donde queda el texto que aceptó. **No restaures la base** desde una
 copia: se perderían las solicitudes y autorizaciones que llegaron después.
 Después repite las comprobaciones del paso 8.
 

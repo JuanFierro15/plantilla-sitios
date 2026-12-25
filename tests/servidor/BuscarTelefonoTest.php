@@ -243,13 +243,12 @@ final class BuscarTelefonoTest extends TestCase
         foreach ($pdo->sentencias as $sql) {
             $this->assertDoesNotMatchRegularExpression('/[0-9]/', $sql);
         }
-        $this->assertSame(
-            [
-                ['3000000001', '573000000001', '+573000000001', '00573000000001'],
-                ['+13000000001'],
-            ],
-            $pdo->valores,
+        $this->assertCount(2, $pdo->valores);
+        $this->assertEqualsCanonicalizing(
+            ['3000000001', '573000000001', '+573000000001', '00573000000001'],
+            $pdo->valores[0],
         );
+        $this->assertSame(['+13000000001'], $pdo->valores[1]);
     }
 
     public function testLaConsultaDeLaGuiaDevuelveLoMismoQueElComando(): void

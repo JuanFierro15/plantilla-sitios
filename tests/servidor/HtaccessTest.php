@@ -102,6 +102,8 @@ final class HtaccessTest extends TestCase
 
         $this->assertSame(301, $respuesta['status']);
         $this->assertSame("https://localhost/{$this->nombre}/v1.md", $respuesta['cabeceras']['location'] ?? null);
+        // También lo que no se puede pedir: primero https y ahí el 403.
+        $this->assertSame(301, $this->pedir('error_log', [])['status']);
     }
 
     /**

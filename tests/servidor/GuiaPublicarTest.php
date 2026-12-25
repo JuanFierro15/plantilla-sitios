@@ -8,8 +8,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Corre dos comandos de docs/publicar.md sobre cuentas de cPanel de mentira: el
- * primero, que evita reemplazar el sitio de otro cliente, y el que lo retira.
+ * Corre tres comandos de docs/publicar.md sobre cuentas de cPanel de mentira: el
+ * primero, que evita reemplazar el sitio de otro cliente, el que sube una versión
+ * nueva o vuelve atrás, y el que retira el sitio.
  */
 final class GuiaPublicarTest extends TestCase
 {
@@ -24,6 +25,8 @@ final class GuiaPublicarTest extends TestCase
     private const PRIMERA = 'SIGUE: no hay servidor del formulario en esta cuenta';
 
     private const ACTUALIZACION = 'SIGUE: servidor-formulario es de este sitio, es una actualización';
+
+    private const ACTUALIZAR = '/```bash\n((?:(?!```).)*?mktemp -d "anterior-.*?)```/s';
 
     private string $cuenta;
 
@@ -102,6 +105,10 @@ final class GuiaPublicarTest extends TestCase
                 ['public_html/index.html' => self::NUESTRA, $privado => $config('https://cliente.com.co')],
                 self::PRIVADO,
             ],
+            'servidor de este sitio, con comillas dobles' => [
+                ['public_html/index.html' => self::NUESTRA, $privado => '<?php return ["origenes" => ["https://cliente.com"]];'],
+                self::ACTUALIZACION,
+            ],
             'servidor sin config.php' => [['servidor-formulario/migrar.php' => ''], self::PRIVADO],
         ];
     }
@@ -123,6 +130,72 @@ final class GuiaPublicarTest extends TestCase
         rmdir($this->cuenta . '/public_html');
 
         $this->assertSame([self::SIN_RAIZ], $this->correr('/```bash\n(\s+dominio=.*?)```/s'));
+    }
+
+    public function testActualizarYVolverAtrasSoloDejanLoQueTraeElPaquete(): void
+    {
+        $propios = [
+            'public_html/.user.ini' => 'del hosting',
+            'public_html/.well-known/x' => 'del hosting',
+            'public_html/cgi-bin/x' => 'del hosting',
+            'public_html/php.ini' => 'del hosting',
+            'servidor-formulario/config.php' => 'clave',
+        ];
+        $viejo = [
+            'public_html/.htaccess' => 'viejo',
+            'public_html/index.html' => 'viejo',
+            'public_html/legal/reembolso/index.html' => 'viejo',
+            'servidor-formulario/migrar.php' => 'viejo',
+        ];
+        $nuevo = [
+            'public_html/.htaccess' => 'nuevo',
+            'public_html/index.html' => 'nuevo',
+            'public_html/legal/terminos/v2.md' => 'nuevo',
+            'servidor-formulario/migraciones/003_nueva.sql' => 'nuevo',
+            'servidor-formulario/migrar.php' => 'nuevo',
+        ];
+        $this->empaquetar('viejo.tar.gz', $viejo);
+        $this->empaquetar('nuevo.tar.gz', $nuevo);
+        $this->escribir($propios + $viejo);
+
+        foreach (['nuevo' => $nuevo, 'viejo' => $viejo] as $version => $archivos) {
+            $this->correr(self::ACTUALIZAR, "{$version}.tar.gz");
+
+            $esperados = $propios + $archivos;
+            ksort($esperados);
+            $this->assertSame($esperados, $this->publicados(), $version);
+        }
+        // Lo que se quitó queda guardado, y solo lo lee la cuenta.
+        $anteriores = glob($this->cuenta . '/anterior-*') ?: [];
+        $this->assertCount(2, $anteriores);
+        foreach ($anteriores as $anterior) {
+            $this->assertSame(0700, fileperms($anterior) & 0777);
+            $this->assertFileExists($anterior . '/web/index.html');
+            $this->assertFileExists($anterior . '/privado/migrar.php');
+        }
+    }
+
+    public function testActualizarUnSitioSinFormulario(): void
+    {
+        $this->empaquetar('nuevo.tar.gz', ['public_html/index.html' => 'nuevo']);
+        $this->escribir(['public_html/index.html' => 'viejo', 'public_html/otra.html' => 'viejo']);
+
+        $this->assertSame(['index.html'], $this->correr(self::ACTUALIZAR, 'nuevo.tar.gz'));
+        $this->assertSame(['public_html/index.html' => 'nuevo'], $this->publicados());
+    }
+
+    public function testActualizarConUnPaqueteQueNoSirveNoCambiaNada(): void
+    {
+        $archivos = ['public_html/index.html' => 'viejo', 'servidor-formulario/config.php' => 'clave'];
+        $this->escribir($archivos + ['paquetes/cortado.tar.gz' => 'esto no es un paquete']);
+
+        foreach (['no-existe.tar.gz', 'cortado.tar.gz'] as $paquete) {
+            $salida = implode("\n", $this->correr(self::ACTUALIZAR, $paquete));
+
+            $this->assertStringContainsString('tar: ', $salida, $paquete);
+            $this->assertSame($archivos, $this->publicados(), $paquete);
+            $this->assertSame([], glob($this->cuenta . '/anterior-*'), $paquete);
+        }
     }
 
     public function testRetirarElSitioDosVecesNoDejaNadaPublicado(): void
@@ -160,16 +233,48 @@ final class GuiaPublicarTest extends TestCase
     }
 
     /**
+     * @param array<string, string> $archivos
+     */
+    private function empaquetar(string $nombre, array $archivos): void
+    {
+        $this->escribir($archivos);
+        @mkdir($this->cuenta . '/paquetes');
+        exec(
+            'cd ' . escapeshellarg($this->cuenta) . ' && tar -czf paquetes/' . $nombre . ' '
+            . implode(' ', array_map('escapeshellarg', array_keys($archivos))) . ' 2>&1',
+            $salida,
+            $codigo,
+        );
+        $this->assertSame(0, $codigo, implode("\n", $salida));
+        exec('rm -rf ' . escapeshellarg($this->cuenta . '/public_html') . ' ' . escapeshellarg($this->cuenta . '/servidor-formulario'));
+    }
+
+    /**
+     * @return array<string, string> lo que hay en las dos carpetas, por ruta
+     */
+    private function publicados(): array
+    {
+        exec('cd ' . escapeshellarg($this->cuenta) . ' && find public_html servidor-formulario -type f 2>/dev/null', $rutas);
+        $archivos = [];
+        foreach ($rutas as $ruta) {
+            $archivos[$ruta] = (string) file_get_contents("{$this->cuenta}/{$ruta}");
+        }
+        ksort($archivos);
+
+        return $archivos;
+    }
+
+    /**
      * Corre un comando de la guía en la cuenta. Lo que salga por error también
      * cuenta: quien publica lo ve.
      *
      * @return list<string>
      */
-    private function correr(string $patron): array
+    private function correr(string $patron, string $paquete = ''): array
     {
         $guia = str_replace("\r\n", "\n", (string) file_get_contents(__DIR__ . '/../../docs/publicar.md'));
         $this->assertSame(1, preg_match($patron, $guia, $bloque));
-        $comando = str_replace('<dominio>', 'cliente.com', $bloque[1]);
+        $comando = str_replace(['<dominio>', '<paquete>'], ['cliente.com', $paquete], $bloque[1]);
         exec('HOME=' . escapeshellarg($this->cuenta) . ' bash -c ' . escapeshellarg($comando) . ' 2>&1', $salida, $codigo);
         $this->assertSame(0, $codigo, implode("\n", $salida));
 

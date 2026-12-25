@@ -117,9 +117,13 @@ por qué, y sirve para un hosting distinto:
 
    Un celular colombiano se busca una sola vez: `buscar` lo encuentra guardado
    sin código, con `+57`, con `57` y con `0057`. Un fijo o un número de otro
-   país se busca siempre cuatro veces, aunque la primera ya muestre algo: con
-   `+` y el código del país, con el código y sin el `+`, con `00` y el código, y
-   sin el código.
+   país se busca siempre cinco veces, aunque la primera ya muestre algo: con
+   `+` y el código del país, con el código y sin el `+`, con `00` y el código, sin
+   el código, y como se marca allá mismo (un fijo, solo con sus 7 dígitos; un
+   número de otro país, con el `0` inicial).
+
+   Antes del primer `buscar` corre `set +o history`: sin eso, el teléfono queda en
+   el historial de la terminal del hosting.
 
    `buscar` puede mostrar solicitudes de otras personas: sin su código, un
    número de otro país se ve igual que un celular colombiano, y esa búsqueda
