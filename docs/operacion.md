@@ -122,9 +122,10 @@ el mismo día. Si en A no coincidió el nombre o pide por otra persona, haz solo
    Hazlo solo si sabes con seguridad cuál es el número:
 
    - el que empieza por `+` o por `00` y el código del país;
-   - un celular de 10 dígitos que empieza por 3: ponle `+57`, o solo el `+` si ya trae el
-     `57`. **No se lo pongas si hay señas de que es de otro país:** la persona escribe
-     desde un número de otro país, dice que vive afuera o el mensaje lo deja ver;
+   - un celular de 10 dígitos que empieza por 3: ponle `+57`. **No se lo pongas si hay
+     señas de que es de otro país:** la persona escribe desde un número de otro país, dice
+     que vive afuera o el mensaje lo deja ver;
+   - uno de 12 dígitos que empieza por `573`: ponle solo el `+`;
    - un fijo de 10 dígitos que empieza por 60.
 
    Con cualquier otro, como un fijo de 7 dígitos, y ante la duda, no escribas ni llames:
@@ -154,7 +155,9 @@ El responsable decide con el abogado qué prueba pedir (en un reclamo, en los 5 
 siguientes) y qué responder. Mientras no lo decida por escrito, no se muestra, cambia ni
 borra nada, salvo que el titular confirme antes desde el teléfono guardado, como en A o en
 B. Si el plazo va a vencer, avísale a la persona antes, con el motivo, como dice la tabla
-del comienzo. Lo que se decida se anota con otro `evento`, también sin `--radicado`.
+del comienzo. Si lo aprueba y la solicitud sigue activa, hazlo como en el paso 3. Si no, o
+si la solicitud está suprimida, anota lo que se decidió con otro `evento` del mismo tipo,
+también sin `--radicado`.
 
 Si alguien escribe por WhatsApp sin radicado y `buscar` con su número no muestra nada,
 dile que con ese número no aparece ninguna y pregúntale por el radicado o por otro número.
