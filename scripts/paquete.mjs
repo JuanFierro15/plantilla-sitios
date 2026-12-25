@@ -2,7 +2,7 @@
 // Arma en paquete/ lo que se sube al hosting, con su misma estructura, y un
 // .tar.gz para extraerlo en cPanel. Si el sitio no usa el formulario, el
 // paquete es solo public_html/.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   copyFileSync,
@@ -79,11 +79,17 @@ const RESTOS = [
   'tests/formulario/formulario-plantilla.spec.ts',
   'tests/formulario/formulario-sitio.spec.ts',
   'tests/formulario/probar-formulario.spec.ts',
+  'tests/formulario/mensaje-telefono.spec.ts',
   'tests/formulario/config.formulario.php',
   'scripts/probar-formulario.mjs',
   'playwright.formulario.config.ts',
   'servidor/docker/compose.formulario.yaml',
+  'tests/paquete/formulario.e2e.ts',
+  'tests/paquete/config.paquete.php',
 ];
+
+let actual = null;
+let senal = null;
 
 function listar(carpeta) {
   return readdirSync(carpeta, { recursive: true, withFileTypes: true })
@@ -101,12 +107,24 @@ function copiar(origen, final) {
   copyFileSync(origen, final);
 }
 
-function correr(comando, argumentos) {
-  const resultado = spawnSync(comando, argumentos, { cwd: raiz, stdio: 'inherit' });
-  if (resultado.error) throw new Error(`No se pudo correr ${comando}: ${resultado.error.message}`);
-  if (resultado.status !== 0) {
-    throw new Error(`Falló: ${comando} ${argumentos.slice(0, 2).join(' ')}`);
-  }
+function correr(
+  comando,
+  argumentos,
+  falla = `Falló: ${comando} ${argumentos.slice(0, 2).join(' ')}`,
+) {
+  return new Promise((resolver, rechazar) => {
+    if (senal) throw new Error(`Lo interrumpió ${senal}.`);
+    actual = spawn(comando, argumentos, { cwd: raiz, stdio: 'inherit' });
+    actual.on('error', (error) =>
+      rechazar(new Error(`No se pudo correr ${comando}: ${error.message}`)),
+    );
+    actual.on('exit', (codigo) => {
+      actual = null;
+      if (senal) rechazar(new Error(`Lo interrumpió ${senal}.`));
+      else if (codigo === 0) resolver();
+      else rechazar(new Error(falla));
+    });
+  });
 }
 
 // Lo decide lo compilado, que es lo que se publica: si alguna página o script
@@ -246,9 +264,10 @@ function marcaDeTiempo() {
 
 // Las librerías se instalan y el .tar.gz se arma dentro de Docker: este
 // equipo puede no tener PHP, y así los permisos no dependen de Windows. El
-// .tar.gz lleva solo archivos: al extraerlo no cambia los permisos de las
-// carpetas que ya existen, como public_html.
-function instalarYComprimir(id, conFormulario) {
+// .tar.gz lleva también las carpetas, con sus permisos: si no, los pondría el
+// umask de la cuenta, y con 775 o 700 algunos hostings responden 500 o 403.
+// public_html no va: sus permisos los pone el hosting.
+async function instalarYComprimir(id, conFormulario) {
   const imagen = `${id}-empaquetar`;
   const nombre = `${id}-${marcaDeTiempo()}.tar.gz`;
   const carpetas = conFormulario ? `public_html ${CARPETA_PRIVADA}` : 'public_html';
@@ -262,14 +281,19 @@ function instalarYComprimir(id, conFormulario) {
         ]
       : []),
     'cd /paquete',
-    `find ${carpetas} -type f -print0 | LC_ALL=C sort -z > /tmp/lista`,
-    'tar --null -T /tmp/lista --mode=u=rw,go=r --owner=0 --group=0 --numeric-owner -czf /tmp/paquete.tar.gz',
+    // Con cinco cifras quita también el setgid, que una carpeta compartida en
+    // Linux les pasa a las que se crean dentro.
+    `find ${carpetas} -type d -exec chmod 00755 {} +`,
+    `find ${carpetas} -type f -exec chmod 644 {} +`,
+    ...(conFormulario ? [`chmod 00700 ${CARPETA_PRIVADA}`] : []),
+    `find ${carpetas} ! -path public_html -print0 | LC_ALL=C sort -z > /tmp/lista`,
+    'tar --null --no-recursion -T /tmp/lista --owner=0 --group=0 --numeric-owner -czf /tmp/paquete.tar.gz',
   ].join('\n');
-  correr('docker', ['build', '--quiet', '--tag', imagen, path.join(raiz, 'servidor', 'docker')]);
+  await correr('docker', ['build', '--quiet', '--tag', imagen, path.join(raiz, 'servidor', 'docker')]);
   const contenedor = `${imagen}-${process.pid}`;
   let creado = false;
   try {
-    correr('docker', [
+    await correr('docker', [
       'create',
       '--name',
       contenedor,
@@ -281,26 +305,27 @@ function instalarYComprimir(id, conFormulario) {
       orden,
     ]);
     creado = true;
-    correr('docker', ['cp', destino, `${contenedor}:/paquete`]);
+    await correr('docker', ['cp', destino, `${contenedor}:/paquete`]);
     if (conFormulario) {
       for (const archivo of ['composer.json', 'composer.lock']) {
-        correr('docker', [
+        await correr('docker', [
           'cp',
           path.join(privado, archivo),
           `${contenedor}:/paquete/${CARPETA_PRIVADA}/${archivo}`,
         ]);
       }
     }
-    correr('docker', ['start', '--attach', contenedor]);
+    await correr('docker', ['start', '--attach', contenedor]);
     if (conFormulario) {
-      correr('docker', ['cp', `${contenedor}:/paquete/${CARPETA_PRIVADA}/vendor`, servidor]);
+      await correr('docker', ['cp', `${contenedor}:/paquete/${CARPETA_PRIVADA}/vendor`, servidor]);
     }
-    correr('docker', ['cp', `${contenedor}:/tmp/paquete.tar.gz`, path.join(destino, nombre)]);
+    await correr('docker', ['cp', `${contenedor}:/tmp/paquete.tar.gz`, path.join(destino, nombre)]);
   } finally {
     const limpieza = spawnSync('docker', ['rm', '--force', '--volumes', contenedor], {
       stdio: 'ignore',
     });
-    if (creado && limpieza.status !== 0) {
+    // Con una señal, `docker create` alcanza a terminar sin que se marque.
+    if ((creado || senal) && limpieza.status !== 0) {
       process.stderr.write(
         `Aviso: quedó un contenedor sin borrar. Bórralo con: docker rm --force ${contenedor}\n`,
       );
@@ -322,12 +347,11 @@ async function empaquetar() {
   const { negocio } = await import('../src/lib/negocio.ts');
   const id = identificador(negocio.nombre);
   // --muestra la decide build:final, que la compara con SITIO_DE_MUESTRA.
-  const final = spawnSync(
+  await correr(
     process.execPath,
     [path.join(raiz, 'scripts', 'build-final.mjs'), ...opciones],
-    { cwd: raiz, stdio: 'inherit' },
+    'build:final no pasó.',
   );
-  if (final.status !== 0) throw new Error('build:final no pasó.');
   const llamada = buscarLlamada();
   const conFormulario = llamada !== undefined;
   if (conFormulario) comprobarServidor(llamada);
@@ -338,7 +362,17 @@ async function empaquetar() {
     copiarPrivado();
   }
   comprobarHuellas();
-  return { nombre: instalarYComprimir(id, conFormulario), conFormulario };
+  return { nombre: await instalarYComprimir(id, conFormulario), conFormulario };
+}
+
+// Sin esto, Ctrl+C termina el proceso antes de borrar el contenedor.
+for (const nombre of ['SIGINT', 'SIGTERM']) {
+  process.on(nombre, () => {
+    senal = nombre;
+    // `docker create` no se corta: Docker podría crear el contenedor después de
+    // que se intentó borrar.
+    if (actual?.spawnargs[1] !== 'create') actual?.kill('SIGKILL');
+  });
 }
 
 // Un paquete viejo no debe quedar como si fuera el de esta corrida.

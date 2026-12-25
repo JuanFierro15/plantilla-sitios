@@ -16,15 +16,16 @@ permissions:
   contents: read
 
 jobs:
-  # Los minutos del CI tienen tope: en un PR, la segunda base de datos corre
-  # solo si el PR cambia algo que la afecta. Si este trabajo falla, los que
-  # dependen de él corren completos.
+  # Los minutos del CI tienen tope: en un PR, la segunda base de datos y el
+  # paquete de subida corren solo si el PR cambia algo que los afecta. Si este
+  # trabajo falla, los que dependen de él corren completos.
   cambios:
     name: Qué cambió
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       bases: ${{ steps.decidir.outputs.bases }}
+      paquete: ${{ steps.decidir.outputs.paquete }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -125,4 +126,30 @@ jobs:
         with:
           name: formulario-test-results
           path: test-results/
+          retention-days: 7
+
+  paquete:
+    name: Paquete de subida (${{ matrix.variante }})
+    needs: cambios
+    if: ${{ !cancelled() && needs.cambios.outputs.paquete != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        variante: ${{ fromJSON(needs.cambios.outputs.paquete || '["mysql","mariadb","sin-formulario"]') }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:paquete -- ${{ matrix.variante }}
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() }}
+        with:
+          name: paquete-${{ matrix.variante }}-test-results
+          path: test-results/paquete-e2e/
           retention-days: 7

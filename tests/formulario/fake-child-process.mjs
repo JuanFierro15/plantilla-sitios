@@ -106,19 +106,25 @@ childProcess.spawn = function spawnSimulado(comando, args = [], opciones = {}) {
     throw new Error(`spawn simulado falló en ${kind}`);
   }
   const hijo = new EventEmitter();
+  let cortado = false;
   hijo.pid = 4242;
+  hijo.spawnargs = [String(comando), ...lista];
   hijo.kill = () => {
+    cortado = true;
     registrar({ tipo: 'kill', kind });
+    if (config.signalOnArg) hijo.emit('exit', null, 'SIGKILL');
   };
   if (config.errorOn === kind) {
     setImmediate(() => hijo.emit('error', new Error(`fallo simulado en ${kind}`)));
     return hijo;
   }
-  if (config.signalOn === kind) {
+  if (config.signalOn === kind || lista.includes(config.signalOnArg)) {
     const intervalo = setInterval(() => {}, 1000);
     setTimeout(() => {
       clearInterval(intervalo);
       process.emit(config.signalName ?? 'SIGINT');
+      // Si no lo cortaron, termina bien.
+      if (config.signalOnArg && !cortado) hijo.emit('exit', 0, null);
     }, 20);
     return hijo;
   }

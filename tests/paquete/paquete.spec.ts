@@ -193,26 +193,31 @@ function cambiarVigentes(cambio: (vigentes: Vigentes) => void): void {
 }
 
 /** Corre el comando con Docker simulado: paquete/ queda armado, sin el .tar.gz. */
-function empaquetarSimulado(estados: number[] = [0]): Resultado & { docker: string[][] } {
+function empaquetarSimulado(
+  estados: number[] = [0],
+  simulacion: Record<string, unknown> = {},
+): Resultado & { docker: string[][]; cortados: number } {
   const log = path.join(CASO, 'eventos.jsonl');
   const resultado = correr(
     CASO,
     [],
     {
       FAKE_CHILD_LOG: log,
-      FAKE_CHILD_CONFIG: JSON.stringify({ status: { otro: estados } }),
+      FAKE_CHILD_CONFIG: JSON.stringify({ status: { otro: estados }, ...simulacion }),
       // En Bogotá todavía es 19 de diciembre, 22:05.
       FAKE_FECHAS: JSON.stringify(['2026-12-20T03:05:00Z']),
     },
     ['--import', RELOJ, '--import', FAKE],
   );
-  const docker = readFileSync(log, 'utf8')
+  const eventos = readFileSync(log, 'utf8')
     .trim()
     .split('\n')
-    .map((linea) => JSON.parse(linea) as { comando: string; args: string[] })
-    .filter((evento) => evento.comando === 'docker')
-    .map((evento) => evento.args);
-  return { ...resultado, docker };
+    .map((linea) => JSON.parse(linea) as { tipo: string; comando?: string; args: string[] });
+  return {
+    ...resultado,
+    docker: eventos.filter((evento) => evento.comando === 'docker').map((evento) => evento.args),
+    cortados: eventos.filter((evento) => evento.tipo === 'kill').length,
+  };
 }
 
 const VARIANTES = [
@@ -503,7 +508,8 @@ test('PQ6. Si nadie llama a la API, el paquete es solo public_html/ y no corre C
   ]);
   const orden = docker[1].at(-1);
   expect(orden).not.toContain('composer');
-  expect(orden).toContain('find public_html -type f');
+  expect(orden).toContain('find public_html ! -path public_html -print0');
+  expect(orden).not.toContain('servidor-formulario');
 });
 
 test('PQ7. Si nadie llama a la API pero queda algo del formulario, lo nombra y remite a la receta del README', () => {
@@ -515,7 +521,7 @@ test('PQ7. Si nadie llama a la API pero queda algo del formulario, lo nombra y r
     .match(/`[^`]+`/g)
     ?.map((ruta) => ruta.replace(/^`|\/?`$/g, ''));
   // El sitio de un cliente tiene su propio README, sin la receta.
-  if (CON_FORMULARIO && readme.startsWith('# plantilla-sitios')) expect(borrados).toHaveLength(11);
+  if (CON_FORMULARIO && readme.startsWith('# plantilla-sitios')) expect(borrados).toHaveLength(14);
   for (const resto of borrados ?? ['src/components/formulario']) {
     escribir(`${resto}/queda`);
     dejarPaqueteViejo(CASO);
@@ -701,8 +707,18 @@ test('PQ11. Con formulario, el paquete trae la API y la carpeta privada, sin con
   expect(orden).toMatch(/^set -eo pipefail\n/);
   expect(orden).toContain('cd /paquete/servidor-formulario\ncomposer install --no-dev ');
   expect(orden).toContain('\nrm composer.json composer.lock\n');
-  expect(orden).toContain('find public_html servidor-formulario -type f');
-  expect(orden).toContain('--mode=u=rw,go=r --owner=0 --group=0');
+  expect(orden).toContain(
+    [
+      '',
+      'find public_html servidor-formulario -type d -exec chmod 00755 {} +',
+      'find public_html servidor-formulario -type f -exec chmod 644 {} +',
+      'chmod 00700 servidor-formulario',
+      '',
+    ].join('\n'),
+  );
+  expect(orden).toContain('find public_html servidor-formulario ! -path public_html -print0');
+  // La lista trae las carpetas: sin --no-recursion, cada archivo iría repetido.
+  expect(orden).toContain('--no-recursion -T /tmp/lista --owner=0 --group=0');
   const paquete = path.join(CASO, 'paquete');
   const privado = path.join(CASO, 'servidor', 'privado');
   const enContenedor = `${contenedor}:/paquete/servidor-formulario`;
@@ -742,6 +758,31 @@ for (const [paso, motivo] of [
     // contenedor, no hay nada que avisar.
     const aviso = `Aviso: quedó un contenedor sin borrar. Bórralo con: docker rm --force ${resultado.docker[1][2]}`;
     expect(resultado.salida.includes(aviso)).toBe(paso > 2);
+  });
+}
+
+// Lo último que termina, la limpieza, falla: así se ve también el aviso.
+for (const [senal, paso, ordenes, cortados, estados] of [
+  ['SIGINT', 'start', ['build', 'create', 'cp', 'start', 'rm'], 1, [0, 0, 0, 1]],
+  ['SIGTERM', 'start', ['build', 'create', 'cp', 'start', 'rm'], 1, [0, 0, 0, 1]],
+  // Cortarlo dejaría el contenedor: Docker lo termina de crear igual.
+  ['SIGINT', 'create', ['build', 'create', 'rm'], 0, [0, 1]],
+] as Array<[string, string, string[], number, number[]]>) {
+  test(`PQ12. Con ${senal} durante docker ${paso}, borra el contenedor y no queda el paquete`, () => {
+    crearCaso(false);
+    const resultado = empaquetarSimulado(estados, { signalOnArg: paso, signalName: senal });
+    esperarRechazo(CASO, resultado, `Lo interrumpió ${senal}.`);
+    expect(resultado.docker.map(([orden]) => orden)).toEqual(ordenes);
+    expect(resultado.docker.at(-1)).toEqual([
+      'rm',
+      '--force',
+      '--volumes',
+      resultado.docker[1][2],
+    ]);
+    expect(resultado.cortados).toBe(cortados);
+    expect(resultado.salida).toContain(
+      `Aviso: quedó un contenedor sin borrar. Bórralo con: docker rm --force ${resultado.docker[1][2]}`,
+    );
   });
 }
 

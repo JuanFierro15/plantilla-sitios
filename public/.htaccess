@@ -8,6 +8,9 @@
 </IfModule>
 # Ese bloque va siempre primero y completo. Aquí abajo no se nombra ninguno de sus encabezados.
 
+# Una carpeta sin index.html no muestra la lista de sus archivos.
+Options -Indexes
+
 # Los documentos legales en Markdown: sin charset, el navegador puede dañar las tildes.
 <IfModule mod_mime.c>
   AddType "text/markdown; charset=utf-8" .md

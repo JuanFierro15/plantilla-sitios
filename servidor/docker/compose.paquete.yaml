@@ -1,0 +1,53 @@
+# Un hosting como el de cPanel: el sitio va en ~/public_html, lo privado en una
+# carpeta hermana, PHP corre como el dueño de la cuenta, public_html es del grupo
+# del servidor web, hay HTTPS y Apache lista las carpetas sin index.html. No
+# monta nada del repositorio: todo llega extrayendo el paquete.
+# El nombre del proyecto lo pone scripts/probar-paquete.mjs con -p.
+services:
+  db:
+    extends:
+      file: compose.yaml
+      service: db
+
+  correo:
+    extends:
+      file: compose.yaml
+      service: correo
+
+  php:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+      correo:
+        condition: service_healthy
+    environment:
+      APACHE_RUN_USER: sitio
+      APACHE_RUN_GROUP: sitio
+    command:
+      - bash
+      - -c
+      - |
+        set -e
+        useradd --home-dir /home/sitio --no-create-home --shell /bin/bash sitio
+        rm -rf /home/sitio/*
+        install -d -o sitio -g sitio -m 711 /home/sitio
+        install -d -o sitio -g www-data -m 750 /home/sitio/public_html
+        openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost \
+          -keyout /etc/ssl/private/paquete.key -out /etc/ssl/certs/paquete.crt
+        sed -e 's/\*:80/*:443/' \
+          -e 's#^<VirtualHost.*#&\n    SSLEngine on\n    SSLCertificateFile /etc/ssl/certs/paquete.crt\n    SSLCertificateKeyFile /etc/ssl/private/paquete.key#' \
+          -e 's/AllowOverride All/&\n        Options Indexes FollowSymLinks/' \
+          /etc/apache2/sites-available/000-default.conf > /etc/apache2/sites-available/paquete.conf
+        a2enmod headers rewrite ssl
+        a2ensite paquete
+        exec apache2-foreground
+    ports:
+      - "127.0.0.1:${PAQUETE_PUERTO:-8453}:443"
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 443) ? 0 : 1);"]
+      interval: 2s
+      timeout: 5s
+      retries: 40
