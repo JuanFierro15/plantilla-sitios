@@ -5,8 +5,10 @@ import {
   CARPETA_PRIVADA,
   PUERTO,
   RAIZ_WEB,
+  SERVICIO,
   SITIO,
   archivos,
+  casillas,
   compose,
   comprobarContenido,
   comprobarHtaccess,
@@ -15,41 +17,17 @@ import {
   comprobarRaizWeb,
   comprobarRedireccion,
   cuenta,
+  llenarFormulario,
+  mysql,
   pedirCruda,
   sha256,
+  subidas,
 } from './ayudas.ts';
 
 const VERSIONES: Record<string, RegExp> = {
   mysql: /^8\.0\.\d+$/,
   mariadb: /^10\.6\..*MariaDB/,
 };
-
-// Cada cliente cambia este archivo: el servicio y los textos se leen de él.
-const { casillas, servicios } = JSON.parse(
-  readFileSync(path.resolve('src', 'lib', 'formulario.json'), 'utf8'),
-) as {
-  casillas: { terminos: string; datos: string; publicidad: string };
-  servicios: Record<string, string>;
-};
-const [SERVICIO] = Object.keys(servicios);
-
-function mysql(consulta: string, usuario = 'root', clave = 'root_pruebas') {
-  return compose(
-    'exec',
-    '-T',
-    'db',
-    'mysql',
-    `-u${usuario}`,
-    `-p${clave}`,
-    '--default-character-set=utf8mb4',
-    '--batch',
-    '--raw',
-    '-N',
-    'sitio',
-    '-e',
-    consulta,
-  );
-}
 
 function sql(consulta: string): string {
   const { estado, salida, error } = mysql(consulta);
@@ -118,13 +96,10 @@ test('4. Un envío real desde la página deja la solicitud, el consentimiento y 
     if (mensaje.type() === 'error') errores.push(mensaje.text());
   });
   await page.goto('/');
-  const form = page.locator('#contacto form');
-  await form.locator('[name="nombre"]').fill('Titular de Prueba Ñandú');
-  await form.locator('[name="telefono"]').fill('300 000 0000');
-  await form.locator('[name="servicio"]').selectOption({ value: SERVICIO });
-  await form.locator('[name="mensaje"]').fill('Envío de prueba del paquete.');
-  await form.getByLabel(casillas.terminos, { exact: true }).check();
-  await form.getByLabel(casillas.datos, { exact: true }).check();
+  const form = await llenarFormulario(page, {
+    nombre: 'Titular de Prueba Ñandú',
+    mensaje: 'Envío de prueba del paquete.',
+  });
   await expect(form.getByLabel(casillas.publicidad, { exact: true })).not.toBeChecked();
   await form.locator('[data-enviar]').click();
   await expect(page.getByRole('heading', { name: 'Recibimos tu solicitud' })).toBeVisible();
@@ -210,22 +185,9 @@ test('6. Nada de lo privado se puede pedir por la web', async () => {
     (ruta) => !ruta.startsWith('vendor/') || ruta === 'vendor/composer/installed.json',
   );
   expect(muestra.length).toBeGreaterThan(20);
-  const subidas = [
-    '/',
-    '/api/',
-    ...[
-      '/',
-      '/../',
-      '/api/../../',
-      '/%2e%2e/',
-      '/api/%2e%2e/%2e%2e/',
-      '/..%2f',
-      '/.%2e/',
-      '//',
-    ].map((subida) => `${subida}${CARPETA_PRIVADA}/`),
-  ];
+  const formas = ['/', '/api/', ...subidas().map((subida) => `${subida}${CARPETA_PRIVADA}/`)];
   for (const ruta of muestra) {
-    for (const subida of subidas) {
+    for (const subida of formas) {
       const { estado, cuerpo } = await pedirCruda(`${subida}${ruta}`);
       expect([400, 403, 404], `${subida}${ruta} dio ${estado}`).toContain(estado);
       expect(cuerpo, `${subida}${ruta}`).not.toMatch(/clave_|<\?php|CREATE TABLE/);

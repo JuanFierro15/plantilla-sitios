@@ -29,21 +29,12 @@ const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SITIO = path.join(raiz, 'test-results', 'paquete-sitio');
 
 const id = identificador(negocio.nombre);
-// Con el nombre del cliente: dos sitios en el mismo equipo no se bajan los
-// contenedores.
-const proyecto = `${id}-paquete`;
-export const COMPOSE = [
-  'compose',
-  '-p',
-  proyecto,
-  '-f',
-  path.join(raiz, 'servidor', 'docker', 'compose.paquete.yaml'),
-];
 
-const MOTORES = { mysql: 'mysql:8.0', mariadb: 'mariadb:10.6' };
+export const MOTORES = { mysql: 'mysql:8.0', mariadb: 'mariadb:10.6' };
 const SIN_FORMULARIO = 'sin-formulario';
 
-const env = { ...process.env, PAQUETE_PUERTO: PUERTO };
+/** El entorno de todo lo que se corre. Cada ensayo le agrega lo suyo. */
+export const env = { ...process.env, PAQUETE_PUERTO: PUERTO };
 for (const clave of Object.keys(env)) {
   if (/^(?:SITIO_|LEGAL_ORIGEN_|FORMULARIO_ORIGEN_)/i.test(clave)) delete env[clave];
 }
@@ -88,33 +79,6 @@ function correr(comando, argumentos, opciones = {}) {
   });
 }
 
-const docker = (...argumentos) => correr('docker', [...COMPOSE, ...argumentos]);
-const enLaCuenta = (ordenes) =>
-  docker(
-    'exec',
-    '-T',
-    '--user',
-    CUENTA,
-    '--workdir',
-    CASA,
-    'php',
-    'bash',
-    '-c',
-    ['set -e', ...ordenes].join('\n'),
-  );
-
-function bajar() {
-  const resultado = spawnSync('docker', [...COMPOSE, 'down', '-v', '--remove-orphans'], {
-    cwd: raiz,
-    stdio: 'inherit',
-    env,
-  });
-  if (resultado.status !== 0) {
-    process.stderr.write(`No se pudo bajar el proyecto ${proyecto}.\n`);
-    process.exitCode = 1;
-  }
-}
-
 /** Cierra lo que esté corriendo y sus hijos: si no, seguirían escribiendo en la copia que se borra. */
 function cerrarActual() {
   if (process.platform === 'win32' || !actual?.pid) {
@@ -137,31 +101,111 @@ function borrarEmpaquetador() {
   empaquetador = null;
 }
 
-function interrumpir(codigo) {
-  return () => {
-    cerrarActual();
-    borrarEmpaquetador();
-    bajar();
-    borrarSitioTemporal(SITIO);
-    process.exit(codigo);
-  };
+/**
+ * Un ensayo en su propio proyecto de Docker. `copias` es la carpeta donde arma
+ * los sitios: se borra al terminar.
+ */
+export function crearEnsayo(sufijo, copias) {
+  // Con el nombre del cliente: dos sitios en el mismo equipo no se bajan los
+  // contenedores.
+  const proyecto = `${id}-${sufijo}`;
+  const compose = [
+    'compose',
+    '-p',
+    proyecto,
+    '-f',
+    path.join(raiz, 'servidor', 'docker', 'compose.paquete.yaml'),
+  ];
+  const docker = (...argumentos) => correr('docker', [...compose, ...argumentos]);
+  /** Corre las órdenes con el usuario de la cuenta y se detiene en la primera que falle. */
+  const enLaCuenta = (ordenes, carpeta = CASA) =>
+    docker(
+      'exec',
+      '-T',
+      '--user',
+      CUENTA,
+      '--workdir',
+      carpeta,
+      'php',
+      'bash',
+      '-c',
+      ['set -e', ...ordenes].join('\n'),
+    );
+
+  function bajar() {
+    const resultado = spawnSync('docker', [...compose, 'down', '-v', '--remove-orphans'], {
+      cwd: raiz,
+      stdio: 'inherit',
+      env,
+    });
+    if (resultado.status !== 0) {
+      process.stderr.write(`No se pudo bajar el proyecto ${proyecto}.\n`);
+      process.exitCode = 1;
+    }
+  }
+
+  function interrumpir(codigo) {
+    return () => {
+      cerrarActual();
+      borrarEmpaquetador();
+      bajar();
+      borrarSitioTemporal(copias);
+      process.exit(codigo);
+    };
+  }
+
+  /** Corre la tarea. Si falla o la interrumpen, termina con error y borra las copias. */
+  async function ejecutar(tarea) {
+    process.on('SIGINT', interrumpir(130));
+    process.on('SIGTERM', interrumpir(143));
+    try {
+      await tarea();
+    } catch (error) {
+      process.stderr.write(`${error.message}\n`);
+      process.exitCode = 1;
+    } finally {
+      borrarSitioTemporal(copias);
+    }
+  }
+
+  return { compose, docker, enLaCuenta, bajar, ejecutar };
 }
 
-/** Arma el paquete con el comando real y devuelve el nombre del .tar.gz. */
-async function armar(conFormulario) {
-  crearSitioTemporal(SITIO, { borrador: false, vigencia: '2025-01-01' });
-  if (!conFormulario) quitarFormulario(SITIO);
+const ensayo = crearEnsayo('paquete', SITIO);
+export const COMPOSE = ensayo.compose;
+const { docker, enLaCuenta, bajar } = ensayo;
+
+export const probarCon = (configuracion, archivo, variables = {}) =>
+  correr(
+    process.execPath,
+    [
+      path.join(raiz, 'node_modules', '@playwright', 'test', 'cli.js'),
+      'test',
+      '--config',
+      configuracion,
+      archivo,
+    ],
+    { env: { ...env, ...variables } },
+  );
+
+/**
+ * Arma el paquete con el comando real, en una copia del sitio, y devuelve la
+ * ruta del .tar.gz. `cambiar` recibe la copia antes de compilarla.
+ */
+export async function armar({ copia, origen, cambiar }) {
+  crearSitioTemporal(copia, { borrador: false, vigencia: '2025-01-01' });
+  cambiar?.(copia);
   // En Linux, como una carpeta compartida: las que se crean dentro heredan el
   // setgid, y no debe llegar al paquete.
-  chmodSync(SITIO, 0o2775);
+  chmodSync(copia, 0o2775);
   // Lo que puede tener el equipo de quien publica y nunca se sube.
-  const privado = path.join(SITIO, 'servidor', 'privado');
+  const privado = path.join(copia, 'servidor', 'privado');
   mkdirSync(path.join(privado, 'vendor', 'phpunit'), { recursive: true });
   writeFileSync(path.join(privado, 'vendor', 'phpunit', 'viejo.php'), '<?php\n');
   writeFileSync(path.join(privado, 'config.php'), '<?php return ["clave_del_equipo"];\n');
   const armado = correr(process.execPath, [path.join('scripts', 'paquete.mjs')], {
-    cwd: SITIO,
-    env: { ...env, SITIO_URL: `https://localhost:${PUERTO}` },
+    cwd: copia,
+    env: { ...env, SITIO_URL: origen },
   });
   empaquetador = actual.pid;
   try {
@@ -170,11 +214,16 @@ async function armar(conFormulario) {
   } finally {
     borrarEmpaquetador();
   }
-  return readdirSync(path.join(SITIO, 'paquete')).find((nombre) => nombre.endsWith('.tar.gz'));
+  const carpeta = path.join(copia, 'paquete');
+  return path.join(
+    carpeta,
+    readdirSync(carpeta).find((nombre) => nombre.endsWith('.tar.gz')),
+  );
 }
 
-// Con el umask más cerrado: los permisos los pone el paquete, no la cuenta.
-const EXTRAER = ['umask 0077', 'tar -xpzf paquete.tar.gz'];
+/** Con el umask más cerrado: los permisos los pone el paquete, no la cuenta. */
+export const extraer = (paquete) => ['umask 0077', `tar -xpzf ${paquete}`];
+const EXTRAER = extraer('paquete.tar.gz');
 
 // Los pasos de quien publica, con el usuario de la cuenta.
 async function publicarConFormulario() {
@@ -198,26 +247,20 @@ async function probar(variante, paquete) {
   bajar();
   try {
     await docker('up', '--build', '--wait', ...(conFormulario ? [] : ['--no-deps', 'php']));
-    await docker('cp', path.join(SITIO, 'paquete', paquete), `php:${CASA}/paquete.tar.gz`);
+    await docker('cp', paquete, `php:${CASA}/paquete.tar.gz`);
     if (conFormulario) await publicarConFormulario();
     else await enLaCuenta(EXTRAER);
-    await correr(
-      process.execPath,
-      [
-        path.join(raiz, 'node_modules', '@playwright', 'test', 'cli.js'),
-        'test',
-        '--config',
-        'playwright.paquete.config.ts',
-        `tests/paquete/${conFormulario ? 'formulario' : 'pagina'}.e2e.ts`,
-      ],
-      { env: { ...env, PAQUETE_MOTOR: variante } },
+    await probarCon(
+      'playwright.paquete.config.ts',
+      `tests/paquete/${conFormulario ? 'formulario' : 'pagina'}.e2e.ts`,
+      { PAQUETE_MOTOR: variante },
     );
   } finally {
     bajar();
   }
 }
 
-async function ejecutar() {
+async function principal() {
   let variantes;
   try {
     variantes = elegirVariantes(process.argv.slice(2));
@@ -226,24 +269,21 @@ async function ejecutar() {
     process.exitCode = 2;
     return;
   }
-  process.on('SIGINT', interrumpir(130));
-  process.on('SIGTERM', interrumpir(143));
-  try {
+  await ensayo.ejecutar(async () => {
     // Los dos motores prueban el mismo paquete; el otro se arma aparte.
     for (const conFormulario of [true, false]) {
       const grupo = variantes.filter((variante) => (variante !== SIN_FORMULARIO) === conFormulario);
       if (grupo.length === 0) continue;
-      const paquete = await armar(conFormulario);
+      const paquete = await armar({
+        copia: SITIO,
+        origen: `https://localhost:${PUERTO}`,
+        cambiar: conFormulario ? undefined : quitarFormulario,
+      });
       for (const variante of grupo) await probar(variante, paquete);
     }
-  } catch (error) {
-    process.stderr.write(`${error.message}\n`);
-    process.exitCode = 1;
-  } finally {
-    borrarSitioTemporal(SITIO);
-  }
+  });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await ejecutar();
+  await principal();
 }

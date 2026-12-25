@@ -23,7 +23,8 @@ const AFECTAN_LA_BASE = [
   'tests/servidor/',
 ];
 // Al revés: el paquete lleva todo lo compilado, así que cualquier archivo lo
-// afecta salvo estos. Uno nuevo que nadie agregue aquí corre su prueba.
+// afecta salvo estos. Uno nuevo que nadie agregue aquí corre su prueba. También
+// deciden si corre el trabajo `cuenta`, que publica varios paquetes.
 const NO_AFECTAN_EL_PAQUETE = [
   /^(?:servidor\/)?README\.md$/,
   /^docs\//,

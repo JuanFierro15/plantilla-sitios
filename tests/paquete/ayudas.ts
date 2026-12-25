@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -15,8 +15,9 @@ import {
   SITIO,
 } from '../../scripts/probar-paquete.mjs';
 
-// Lo que comparten formulario.e2e.ts y pagina.e2e.ts. Los contenedores los
-// levanta y los baja scripts/probar-paquete.mjs.
+// Lo que comparten las pruebas de esta carpeta y tests/cuenta/cuenta.e2e.ts. Los
+// contenedores los levanta y los baja scripts/probar-paquete.mjs o
+// scripts/probar-cuenta.mjs.
 export { CARPETA_PRIVADA, PUERTO, RAIZ_WEB, SITIO };
 
 interface Resultado {
@@ -31,29 +32,98 @@ interface Respuesta {
   cabeceras: IncomingHttpHeaders;
 }
 
-export function compose(...argumentos: string[]): Resultado {
-  const { status, stdout, stderr } = spawnSync('docker', [...COMPOSE, ...argumentos], {
-    encoding: 'utf8',
-  });
-  return { estado: status, salida: stdout ?? '', error: stderr ?? '' };
+// Cada cliente cambia este archivo: el servicio y los textos se leen de él.
+export const { casillas, servicios } = JSON.parse(
+  readFileSync(path.resolve('src', 'lib', 'formulario.json'), 'utf8'),
+) as {
+  casillas: { terminos: string; datos: string; publicidad: string };
+  servicios: Record<string, string>;
+};
+export const [SERVICIO] = Object.keys(servicios);
+
+/** Las órdenes sobre los contenedores de un ensayo. */
+export function enElProyecto(proyecto: string[]) {
+  function compose(...argumentos: string[]): Resultado {
+    const { status, stdout, stderr } = spawnSync('docker', [...proyecto, ...argumentos], {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    return { estado: status, salida: stdout ?? '', error: stderr ?? '' };
+  }
+
+  /** Corre una orden con el usuario de la cuenta, como por SSH en el hosting. */
+  function cuenta(orden: string, carpeta = CASA, usuario = CUENTA): string {
+    const { estado, salida, error } = compose(
+      'exec',
+      '-T',
+      '--user',
+      usuario,
+      '--workdir',
+      carpeta,
+      'php',
+      'bash',
+      '-c',
+      orden,
+    );
+    expect(estado, `${orden}\n${error}`).toBe(0);
+    return salida.trim();
+  }
+
+  function mysql(
+    consulta: string,
+    usuario = 'root',
+    clave = 'root_pruebas',
+    base = 'sitio',
+  ): Resultado {
+    return compose(
+      'exec',
+      '-T',
+      'db',
+      'mysql',
+      `-u${usuario}`,
+      `-p${clave}`,
+      '--default-character-set=utf8mb4',
+      '--batch',
+      '--raw',
+      '-N',
+      base,
+      '-e',
+      consulta,
+    );
+  }
+
+  return { compose, cuenta, mysql };
 }
 
-/** Corre una orden con el usuario de la cuenta, como por SSH en el hosting. */
-export function cuenta(orden: string, usuario: string = CUENTA): string {
-  const { estado, salida, error } = compose(
-    'exec',
-    '-T',
-    '--user',
-    usuario,
-    '--workdir',
-    CASA,
-    'php',
-    'bash',
-    '-c',
-    orden,
-  );
-  expect(estado, `${orden}\n${error}`).toBe(0);
-  return salida.trim();
+export const { compose, cuenta, mysql } = enElProyecto(COMPOSE);
+
+/** Llena lo obligatorio del formulario de la portada, sin enviarlo. */
+export async function llenarFormulario(
+  page: Page,
+  { nombre, mensaje }: { nombre: string; mensaje: string },
+): Promise<Locator> {
+  const form = page.locator('#contacto form');
+  await form.locator('[name="nombre"]').fill(nombre);
+  await form.locator('[name="telefono"]').fill('300 000 0000');
+  await form.locator('[name="servicio"]').selectOption({ value: SERVICIO });
+  await form.locator('[name="mensaje"]').fill(mensaje);
+  await form.getByLabel(casillas.terminos, { exact: true }).check();
+  await form.getByLabel(casillas.datos, { exact: true }).check();
+  return form;
+}
+
+/** Las formas de pedir algo que está `niveles` carpetas más arriba de la raíz web. */
+export function subidas(niveles = 1): string[] {
+  return [
+    '/',
+    `/${'../'.repeat(niveles)}`,
+    `/api/../${'../'.repeat(niveles)}`,
+    `/${'%2e%2e/'.repeat(niveles)}`,
+    `/api/%2e%2e/${'%2e%2e/'.repeat(niveles)}`,
+    `/${'..%2f'.repeat(niveles)}`,
+    `/${'.%2e/'.repeat(niveles)}`,
+    '//',
+  ];
 }
 
 /**
@@ -61,12 +131,17 @@ export function cuenta(orden: string, usuario: string = CUENTA): string {
  * Cada petición abre su conexión (`agent: false`): Apache cierra a los 5 s las
  * que quedan libres, y reusar una en ese momento falla.
  */
-export function pedirCruda(ruta: string): Promise<Respuesta> {
+export function pedirCruda(
+  ruta: string,
+  { dominio = 'localhost', puerto = PUERTO } = {},
+): Promise<Respuesta> {
   return new Promise((resolver, rechazar) => {
     const opciones = {
       host: 'localhost',
-      port: PUERTO,
+      port: puerto,
       path: ruta,
+      servername: dominio,
+      headers: { host: `${dominio}:${puerto}` },
       rejectUnauthorized: false,
       agent: false,
     } as const;
@@ -168,7 +243,7 @@ export function comprobarPermisos(carpetas: string[]): void {
 
 /** Apache suele correr con otro usuario, que entra a la raíz web por su grupo. */
 export function comprobarOtroUsuario(): void {
-  expect(cuenta(`find ${RAIZ_WEB} ! -readable`, 'www-data')).toBe('');
+  expect(cuenta(`find ${RAIZ_WEB} ! -readable`, CASA, 'www-data')).toBe('');
 }
 
 /** El .htaccess publicado pone la página 404, los encabezados y no deja listar carpetas. */
