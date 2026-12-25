@@ -413,6 +413,7 @@ ls -A public_html
 ```
 
 En la lista solo pueden quedar `cgi-bin` y `.well-known`. Para ponerlo
-de nuevo, repite los pasos 5.4 y 5.5 y las comprobaciones. Los pasos 6
-y 7 no se repiten si ya los habías hecho: `config.php` y la base siguen como
-estaban.
+de nuevo, repite los pasos 5.4 y 5.5. Si `ls -A retirado-…` muestra `.user.ini` o
+`php.ini`, devuélvelos a `public_html/` con `cp -p`: ahí guarda cPanel los ajustes de
+PHP. Después repite las comprobaciones. Los pasos 6 y 7 no se repiten si ya los
+habías hecho: `config.php` y la base siguen como estaban.

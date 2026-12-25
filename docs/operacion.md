@@ -73,69 +73,92 @@ radicado.
 
 ### 2. Confirmar que es el titular
 
-**Sin confirmar, no muestres, corrijas, borres ni entregues nada.** El radicado,
-la fecha y el servicio no confirman a nadie.
+**Sin confirmar, no muestres, corrijas, borres ni entregues nada.** Solo confirma una
+respuesta que llega **desde el teléfono guardado** en la solicitud, con el nombre
+guardado. No confirman a nadie el silencio, que un mensaje haya llegado, ni saberse el
+radicado, la fecha, el servicio, el teléfono o el mensaje.
 
-Busca el `nombre`, el `telefono` y el `mensaje` de la solicitud con la consulta del
-paso 3. No digas ninguno, ni cuál falló. Compara con la solicitud que quiere ver o
-borrar, no con la petición que acaba de enviar. Si son varias, confirma cada una:
-haz lo que pide solo con las confirmadas y no menciones las demás.
+Mira el `nombre` y el `telefono` de la solicitud con la consulta del paso 3, sin decirle
+ninguno ni cuál no coincide. Compara con la solicitud que quiere ver, cambiar o borrar,
+no con la petición que acaba de enviar. El nombre coincide si son iguales un nombre y un
+apellido, sin mirar tildes; si no se guardó apellido, todo lo guardado. **Se pregunta una
+sola vez:** si no coincide, decide el responsable de los datos, aunque después dé otro.
+Si son varias solicitudes, confirma cada una y no menciones las de otras personas.
 
-**A. Te escribe por WhatsApp desde el número guardado.** Pídele el nombre, una sola
-vez. Si coincide, está confirmado; si no, no lo está. Mira el número en la
-información del contacto. Es el mismo solo si:
+**A. Te escribe por WhatsApp desde el teléfono guardado.** Pídele nombre y apellido. Si
+coinciden y pide por sus propios datos, está confirmado: haz lo que pide y respóndele por
+ahí mismo. Mira el número en la información del contacto. Es el mismo solo si:
 
 - escribe desde un celular colombiano (`+57 3…`) y el guardado es ese celular, con
   `57` o `0057` delante o sin él; o
-- el guardado empieza por `+` y es igual, con todos sus dígitos.
+- el guardado empieza por `+` o por `00` y el código del país, y es igual, con todos sus
+  dígitos.
 
-**B. En cualquier otro caso** (otro número, llamada, SMS, correo o formulario),
-escríbele tú al número guardado, el mismo día. Si es un fijo, llámalo. A un celular
-de 10 dígitos que empieza por 3, ponle `+57`. Di solo esto:
+**B. En cualquier otro caso** (otro número, llamada, SMS, correo o formulario), haz esto
+el mismo día. Si en A no coincidió el nombre o pide por otra persona, haz solo el 1 y el 3:
 
-> Hola, soy [nombre], de [negocio]. Recibimos una petición sobre datos personales.
-> ¿La hiciste tú? ¿A qué nombre? No pedimos claves ni dinero.
+1. **Responde siempre lo mismo,** exista o no el radicado y esté o no suprimida la
+   solicitud:
 
-| Qué responde | Qué haces |
-| --- | --- |
-| Que sí, y el nombre coincide | Confirmado. Pregúntale por ahí qué necesita y haz solo eso |
-| Que no la hizo | **No confirmado** |
-| Otra cosa, o nada en 2 días hábiles | No le cuentes nada y pasa a C |
+   > Recibimos tu petición y te respondemos a más tardar el [fecha en que vence el
+   > plazo]. Para cuidar los datos, solo damos información o hacemos cambios si la
+   > persona lo confirma desde el teléfono que dejó en el formulario. Si es el tuyo,
+   > escríbenos por WhatsApp desde ese número. Si no puedes, ya lo hiciste o pides por
+   > otra persona, dínoslo: lo revisa el responsable de los datos. Cómo los tratamos:
+   > https://[dominio]/legal/datos-personales/
 
-**C. No se pudo por ese número.** Pídele a quien te escribió, una sola vez, el
-nombre, el teléfono que dejó y qué escribió en el mensaje. Si coinciden los tres,
-avisa al número guardado antes de hacer lo que pide:
+2. **Escríbele por WhatsApp al teléfono guardado,** o llámalo si es un fijo o no tiene
+   WhatsApp. Di solo esto:
 
-> Hola, soy [nombre], de [negocio]. Nos pidieron ver, cambiar o borrar datos dejados
-> con este número. Si no fuiste tú, respóndenos. No pedimos claves ni dinero.
+   > Hola, soy [nombre], de [negocio]. Recibimos una petición sobre datos personales.
+   > ¿La hiciste tú, por tus propios datos? ¿Con qué nombre y apellido? No pedimos
+   > claves ni dinero.
 
-Quien te escribió queda confirmado solo si el aviso **llegó** (los dos chulos, o
-alguien contestó la llamada) y en 2 días hábiles no responden, o dicen que el número
-es nuevo para ellos. En todo lo demás, **no confirmado**: falla un dato, no hay
-mensaje guardado, el aviso no llega o contestan otra cosa.
+   Si en ese chat o en esa llamada dice que sí, que son sus datos, y el nombre coincide,
+   está confirmado. Pregúntale por ahí qué necesita, haz solo eso y respóndele por ahí.
+   Si pide sus datos o la prueba en una llamada, no se los leas: cómo entregárselos lo
+   decide el responsable de los datos.
 
-**Cuándo coincide.** El nombre, si son iguales un nombre y un apellido, sin mirar
-tildes; si se guardó una sola palabra, esa. El mensaje, si la persona dice un detalle
-de lo que escribió que no se adivina por el servicio.
+   Hazlo solo si sabes con seguridad cuál es el número:
 
-**No confirmado.** Responde a quien te escribió siempre lo mismo. Si el radicado no
-existe o la solicitud está suprimida, pídele antes los datos de C:
+   - el que empieza por `+` o por `00` y el código del país;
+   - un celular de 10 dígitos que empieza por 3: ponle `+57`, o solo el `+` si ya trae el
+     `57`. **No se lo pongas si hay señas de que es de otro país:** la persona escribe
+     desde un número de otro país, dice que vive afuera o el mensaje lo deja ver;
+   - un fijo de 10 dígitos que empieza por 60.
 
-> No pudimos confirmar que esos datos sean tuyos, así que no podemos darte
-> información ni hacer cambios. Si todavía tienes el teléfono que dejaste en el
-> formulario, escríbenos por WhatsApp desde ese número.
+   Con cualquier otro, como un fijo de 7 dígitos, y ante la duda, no escribas ni llames:
+   podrías contactar a otra persona.
 
-Regístralo sin `--radicado`; si pedía corregir, borrar o revocar, cambia `consulta`
-por `reclamo`:
+3. **Si ese día no quedó confirmado, pásale el caso al responsable de los datos.**
+
+**El responsable de los datos** es quien decide sobre ellos en el negocio; si nadie más
+lo hace, el dueño. Si eres tú, decídelo con el abogado. Le tocan, entre otros:
+
+- nadie contesta, o contestan que no la hicieron;
+- la persona ya no tiene ese teléfono, o no sabes a qué número escribir;
+- el nombre no coincide, el radicado no existe o la solicitud está suprimida;
+- alguien pide por otra persona, o el titular murió, **aunque escriba desde el teléfono
+  guardado y dé bien el nombre**.
+
+Dile el radicado, qué pide, por dónde escribió, qué pasó al escribirle al teléfono
+guardado y **qué día vence el plazo, que no se detiene** mientras decide. Los datos
+guardados muéstraselos en persona; no los mandes por chat. Anótalo así, sin datos
+personales; si es un reclamo, basta con lo que ya anotaste como «en trámite»:
 
 ```bash
-php servidor-formulario/titular.php evento consulta --canal whatsapp --atendio "Nombre de quien atiende" --detalle "Sin confirmar: preguntó por <radicado>"
+php servidor-formulario/titular.php evento consulta --canal whatsapp --atendio "Nombre de quien atiende" --detalle "Sin confirmar, lo decide el responsable: pregunta por <radicado>"
 ```
 
-- Si te escribe por WhatsApp sin radicado y `buscar` con su número no muestra nada,
-  dile que con ese número no hay solicitudes.
-- Si representa al titular, o el titular murió, pídele el documento que lo acredita y
-  consúltalo con el abogado, aunque escriba desde el número guardado.
+El responsable decide con el abogado qué prueba pedir (en un reclamo, en los 5 días
+siguientes) y qué responder. Mientras no lo decida por escrito, no se muestra, cambia ni
+borra nada, salvo que el titular confirme antes desde el teléfono guardado, como en A o en
+B. Si el plazo va a vencer, avísale a la persona antes, con el motivo, como dice la tabla
+del comienzo. Lo que se decida se anota con otro `evento`, también sin `--radicado`.
+
+Si alguien escribe por WhatsApp sin radicado y `buscar` con su número no muestra nada,
+dile que con ese número no aparece ninguna y pregúntale por el radicado o por otro número.
+Si te da alguno, sigue B; si no, pásale el caso al responsable.
 
 ### 3. Hacer lo que pide
 
@@ -157,8 +180,8 @@ php servidor-formulario/titular.php evento consulta --radicado <radicado> --cana
 ```
 
 Si esa solicitud ya está suprimida, no envíes nada, tampoco la prueba de la
-autorización: ya no hay nombre ni teléfono con qué confirmar a quien la pide.
-Sigue **No confirmado**, en el paso 2.
+autorización: ya no hay nombre ni teléfono con qué confirmar a quien la pide. El
+caso es del responsable de los datos (paso 2).
 
 **Corregir.** Cambia solo el campo que pidió (`nombre` o `telefono`) y deja la
 constancia, sin escribir en ella el dato personal. El teléfono va sin espacios,
@@ -194,8 +217,8 @@ php servidor-formulario/titular.php evento revocacion --radicado <radicado> --ca
 
 **Borrar.** Quita el nombre, el teléfono y el mensaje, y deja la constancia en
 el mismo paso. **No se puede deshacer.** Antes mira si es o fue cliente, y
-pregúntale si quiere la prueba de su autorización: después de borrar ya no se le
-puede entregar.
+pregúntale si quiere la prueba de su autorización: después de borrar ya no hay con
+qué confirmarlo, y tendría que decidirlo el responsable de los datos.
 
 ```bash
 php servidor-formulario/titular.php suprimir <radicado> --canal whatsapp --atendio "Nombre de quien atiende"
@@ -230,7 +253,7 @@ Una consulta o un reclamo de alguien sin solicitudes se registra igual, sin
 | Respuesta del comando | Qué hacer |
 | --- | --- |
 | `No existe la solicitud …` | revisa el radicado |
-| `La solicitud … ya estaba suprimida.` | si acabas de borrarla, ya quedó; si alguien pregunta por ella, no le digas que está suprimida: sigue **No confirmado**, en el paso 2 |
+| `La solicitud … ya estaba suprimida.` | si acabas de borrarla, ya quedó; si alguien pregunta por ella, no le digas que está suprimida: es un caso del responsable de los datos (paso 2) |
 | `Error: …` y el uso | falta un dato o está mal escrito; no se guardó nada |
 | `titular: error interno.` | no se pudo usar la base: revisa `config.php` |
 
@@ -252,7 +275,7 @@ escribiste en el detalle.
 
 Entrégala solo a quien ya confirmaste en el paso 2, también si te dio el
 radicado. La consulta sirve aunque la solicitud esté suprimida, pero en ese caso
-no se le entrega a quien la pide (paso 3, **Consultar**). Por radicado:
+decide el responsable de los datos (paso 2). Por radicado:
 
 ```sql
 SELECT c.radicado,
@@ -269,8 +292,8 @@ JOIN solicitudes s ON s.radicado = c.radicado
 WHERE c.radicado = '<radicado>';
 ```
 
-Para un fijo o un número de otro país, saca primero los radicados con `buscar` y
-usa esa misma consulta con cada uno.
+Para un fijo o un número de otro país, saca primero los radicados con `buscar`,
+después de correr `set +o history` (paso 1), y usa esa misma consulta con cada uno.
 
 Por teléfono, solo para un celular colombiano. Cambia el número en las cuatro
 formas; no busques por los últimos dígitos, porque saldrían datos de personas de

@@ -128,9 +128,11 @@ por qué, y sirve para un hosting distinto:
    `buscar` puede mostrar solicitudes de otras personas: sin su código, un
    número de otro país se ve igual que un celular colombiano, y esa búsqueda
    muestra también los guardados con `+57`. **Sin confirmar que quien pide es el
-   titular, no muestres, corrijas, suprimas ni entregues nada:** el radicado, la
-   fecha y el servicio no confirman a nadie. Se confirma cada radicado por
-   separado, con los pasos de
+   titular, no muestres, corrijas, suprimas ni entregues nada:** solo confirma una
+   respuesta que llega desde el teléfono guardado, con el nombre guardado. Ni el
+   silencio ni saberse los datos confirman a nadie. Lo que no se confirme así lo
+   decide el responsable de los datos. Se confirma cada radicado por separado, con
+   los pasos de
    [docs/operacion.md](../docs/operacion.md#2-confirmar-que-es-el-titular), y
    suprimir no se puede deshacer.
 
