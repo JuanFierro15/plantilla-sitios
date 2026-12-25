@@ -6,7 +6,12 @@ const datos = {
   texto: '</script><script>alert(1)</script>',
 };
 
-const imagen = process.env.SITIO_PRUEBA_IMAGEN || 'https://ejemplo.com/imagen-redes.png';
+const imagen = {
+  ruta: process.env.SITIO_PRUEBA_IMAGEN || 'https://ejemplo.com/imagen-redes.png',
+  ancho: 1200,
+  alto: 630,
+  alt: 'Imagen de prueba',
+};
 ---
 
 <Base

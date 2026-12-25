@@ -1,0 +1,30 @@
+---
+import { formatoPesos } from '../../lib/formato.ts';
+import { precios } from '../../lib/precios.ts';
+import estilos from '../../styles/negocio.css?url';
+
+const filas = precios.map(({ nombre, detalle, precio, minutos }) => ({
+  nombre,
+  precio: formatoPesos(precio),
+  nota: [minutos && `${minutos} ${minutos === 1 ? 'minuto' : 'minutos'}`, detalle]
+    .filter(Boolean)
+    .join(', '),
+}));
+---
+
+{
+  filas.length > 0 && (
+    <section class="negocio" id="precios" aria-labelledby="precios-titulo">
+      <link rel="stylesheet" href={estilos} />
+      <h2 id="precios-titulo">Precios</h2>
+      <ul class="negocio__filas">
+        {filas.map(({ nombre, precio, nota }) => (
+          <li class="negocio__fila">
+            <span class="negocio__nombre">{nombre}</span> <span>{precio}</span>
+            {nota && <span class="negocio__nota">{nota}</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
