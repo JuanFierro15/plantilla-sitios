@@ -107,7 +107,9 @@ async function foto(sitio: Alojado) {
 }
 
 const estadoDeConfig = ({ carpetas: { privada } }: Sitio): string =>
-  cuenta(`sha256sum ${privada}/config.php; stat -c '%a %Y' ${privada}/config.php; stat -c '%a' ${privada}`);
+  cuenta(
+    `sha256sum ${privada}/config.php && stat -c '%a %Y' ${privada}/config.php && stat -c '%a' ${privada}`,
+  );
 
 /** La portada es la de ese sitio, en esa versión. */
 async function comprobarPortada(donde: Sitio, version: number, deQuien = donde): Promise<void> {
@@ -396,7 +398,9 @@ for (const [sitio, otro] of PAREJAS) {
     const { carpetas } = sitio;
     asegurarSolicitudes();
     const huellas = () =>
-      cuenta(`find ${carpetas.web} ${carpetas.privada} -type f -exec sha256sum {} + | sort -k 2`);
+      cuenta(
+        `set -o pipefail; find ${carpetas.web} ${carpetas.privada} -type f -exec sha256sum {} + | sort -k 2`,
+      );
     const ajenos = async () => [await foto(PRINCIPAL), await foto(otro)];
     const antes = await ajenos();
     const config = estadoDeConfig(sitio);

@@ -227,6 +227,42 @@ for (const [caso, cierre] of [
   });
 }
 
+// Un valor que quede igual en los dos sitios deja pasar pruebas que no comprueban nada.
+const CONFIG = 'tests/cuenta/config.cuenta.php';
+const SQL = 'servidor/docker/inicio/01_base.sql';
+for (const [archivo, buscado, puesto, motivo] of [
+  [CONFIG, '__SAL_IP__', '_SAL_IP__', 'trae __SAL_IP__ 0 veces y se esperaban 1.'],
+  [CONFIG, '__SAL_IP__', '__SAL_IP_', 'trae __SAL_IP__ 0 veces y se esperaban 1.'],
+  [CONFIG, '__SAL_IP__', '__SAL-IP__', 'trae __SAL_IP__ 0 veces y se esperaban 1.'],
+  [CONFIG, '__SAL_IP__', 'una-sal-fija', 'trae __SAL_IP__ 0 veces y se esperaban 1.'],
+  [CONFIG, '__SAL_IP__', 'sal-__BASE__', 'trae __SAL_IP__ 0 veces y se esperaban 1.'],
+  [CONFIG, "'__BASE__'", "'_BASE__'", 'trae __BASE__ 1 veces y se esperaban 2.'],
+  [CONFIG, "'cambia-esta-clave'", "'__CLAVE_WEB__'", 'trae __CLAVE_WEB__ 2 veces y se esperaban 1.'],
+  [CONFIG, 'cambia-esta-clave', '__OTRA__', 'trae __OTRA__ sin cambiar.'],
+  [CONFIG, 'cambia-esta-clave', '_OTRA-MARCA__', 'trae _OTRA-MARCA__ sin cambiar.'],
+  [SQL, 'ON sitio.*', 'ON *.*', 'trae ON sitio.* 1 veces y se esperaban 2.'],
+  [SQL, "TO 'sitio_web'", "TO 'sitio_otro'", "trae 'sitio_web'@'%' 1 veces y se esperaban 2."],
+  [SQL, "USER IF NOT EXISTS 'sitio_admin'", "USER IF NOT EXISTS 'admin'", "trae 'sitio_admin'@'%' 1 veces y se esperaban 2."],
+  [SQL, 'FLUSH PRIVILEGES;', 'USE sitio;', 'trae otro «sitio» sin cambiar.'],
+]) {
+  test(`PC3. Con ${puesto} en vez de ${buscado} en ${path.posix.basename(archivo)}, se detiene y lo dice`, () => {
+    const ruta = path.join(REPO, archivo);
+    const original = readFileSync(ruta, 'utf8');
+    expect(original).toContain(buscado);
+    writeFileSync(ruta, original.replace(buscado, () => puesto));
+    try {
+      const { estado, salida, eventos } = correr();
+      expect(estado, salida).toBe(1);
+      expect(salida.split('\n')).toContain(`${path.posix.basename(archivo)} ${motivo}`);
+      expect(de(eventos, 'playwright')).toEqual([]);
+      expect(eventos.at(-1)?.nombre).toBe('down');
+      expect(existsSync(COPIAS)).toBe(false);
+    } finally {
+      writeFileSync(ruta, original);
+    }
+  });
+}
+
 test('PC3. Si falla una prueba, baja la cuenta, borra las copias y termina con error', () => {
   const { estado, salida, eventos } = correr({ SIM_FALLA: 'playwright' });
   expect(estado, salida).toBe(1);

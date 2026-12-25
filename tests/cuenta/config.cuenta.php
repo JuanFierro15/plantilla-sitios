@@ -8,7 +8,7 @@ return [
         '__ORIGEN__',
     ],
     'limite_por_hora' => 5,
-    'sal_ip' => 'sal-de-pruebas-cuenta-__BASE__-1234567890',
+    'sal_ip' => '__SAL_IP__',
     'prefijo_radicado' => '__PREFIJO__',
     'vigentes' => __DIR__ . '/vigentes.json',
     'base_datos' => [

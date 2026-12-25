@@ -75,10 +75,18 @@ const { docker, enLaCuenta, bajar } = ensayo;
 const leer = (...partes) =>
   readFileSync(path.join(raiz, ...partes), 'utf8').replaceAll('\r\n', '\n');
 
-/** Cambia todas las apariciones. Si no hay ninguna, el archivo es otro del que se espera. */
-function reemplazar(texto, buscado, valor, archivo) {
-  if (!texto.includes(buscado)) throw new Error(`${archivo} no trae ${buscado}.`);
-  return texto.replaceAll(buscado, () => valor);
+/**
+ * Pone los valores del sitio. Cada texto debe estar las veces que se dicen: uno
+ * que falte o sobre dejaría lo mismo en los dos sitios, y ninguna prueba lo vería.
+ */
+function llenar(archivo, texto, cambios) {
+  return cambios.reduce((actual, [buscado, veces, valor]) => {
+    const partes = actual.split(buscado);
+    if (partes.length - 1 !== veces) {
+      throw new Error(`${archivo} trae ${buscado} ${partes.length - 1} veces y se esperaban ${veces}.`);
+    }
+    return partes.join(valor);
+  }, texto);
 }
 
 function ponerVersion(copia, version) {
@@ -113,36 +121,35 @@ async function armarPaquetes() {
  * Los usuarios y permisos de 01_base.sql, con los nombres y claves del sitio.
  * El permiso lleva los guiones bajos escapados, como los pone cPanel.
  */
-const sqlDe = ({ base, usuarios: { web, admin } }) =>
-  [
-    ['clave_sitio_pruebas', web.clave],
-    ['clave_admin_pruebas', admin.clave],
-    ['ON sitio.*', `ON \`${base.replaceAll('_', '\\_')}\`.*`],
-    ['sitio', base],
-  ].reduce(
-    (texto, [buscado, valor]) => reemplazar(texto, buscado, valor, '01_base.sql'),
-    leer('servidor', 'docker', 'inicio', '01_base.sql'),
-  );
+function sqlDe({ base, usuarios: { web, admin } }) {
+  const archivo = '01_base.sql';
+  const sql = llenar(archivo, leer('servidor', 'docker', 'inicio', archivo), [
+    ['EXISTS sitio ', 1, `EXISTS ${base} `],
+    ['ON sitio.*', 2, `ON \`${base.replaceAll('_', '\\_')}\`.*`],
+    ["'sitio_web'@'%'", 2, `'${web.usuario}'@'%'`],
+    ["'sitio_admin'@'%'", 2, `'${admin.usuario}'@'%'`],
+    ["'clave_sitio_pruebas'", 1, `'${web.clave}'`],
+    ["'clave_admin_pruebas'", 1, `'${admin.clave}'`],
+  ]);
+  if (sql.includes('sitio')) throw new Error(`${archivo} trae otro «sitio» sin cambiar.`);
+  return sql;
+}
 
 function configDe({ origen, base, prefijo, usuarios: { web, admin } }) {
-  const config = Object.entries({
-    __ORIGEN__: origen,
-    __BASE__: base,
-    __PREFIJO__: prefijo,
-    __USUARIO_WEB__: web.usuario,
-    __CLAVE_WEB__: web.clave,
-    __USUARIO_ADMIN__: admin.usuario,
-    __CLAVE_ADMIN__: admin.clave,
-  }).reduce(
-    (texto, [marca, valor]) => reemplazar(texto, marca, valor, 'config.cuenta.php'),
-    leer('tests', 'cuenta', 'config.cuenta.php'),
-  );
-  // Una marca mal escrita dejaría lo mismo en los dos sitios. __DIR__ es de PHP y
-  // __MARCA__ está en el comentario que las explica.
-  const quedan = (config.match(/__\w+?__/g) ?? []).filter(
-    (marca) => !['__DIR__', '__MARCA__'].includes(marca),
-  );
-  if (quedan.length > 0) throw new Error(`config.cuenta.php trae ${quedan.join(', ')} sin cambiar.`);
+  const archivo = 'config.cuenta.php';
+  const config = llenar(archivo, leer('tests', 'cuenta', archivo), [
+    ['__ORIGEN__', 1, origen],
+    ['__SAL_IP__', 1, `sal-de-pruebas-cuenta-${base}-1234567890`],
+    ['__PREFIJO__', 1, prefijo],
+    ['__BASE__', 2, base],
+    ['__USUARIO_WEB__', 1, web.usuario],
+    ['__CLAVE_WEB__', 1, web.clave],
+    ['__USUARIO_ADMIN__', 1, admin.usuario],
+    ['__CLAVE_ADMIN__', 1, admin.clave],
+  ]);
+  // __DIR__ es de PHP y __MARCA__ está en el comentario que las explica.
+  const sobran = config.replace('__DIR__', '').replace('__MARCA__', '').match(/[\w-]*__[\w-]*/g);
+  if (sobran) throw new Error(`${archivo} trae ${sobran.join(', ')} sin cambiar.`);
   return config;
 }
 
