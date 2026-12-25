@@ -56,13 +56,18 @@ radicado.
 
 ### 2. Confirmar que es el titular
 
-Si escribe desde el mismo número de la solicitud y te da el mismo nombre que está
-guardado, basta. Si no, pídele un dato que ya esté guardado, como el radicado o
-la fecha del envío, y no le digas tú los datos. El nombre y el teléfono
-guardados se ven con la consulta por radicado del paso 3. Si el teléfono guardado
-tiene el código de otro país, no es el mismo número, aunque los demás dígitos y
-el nombre coincidan: pídele otro dato. No le pidas la cédula: no la tenemos para
-comparar.
+Basta el número desde el que escribe, si además te da el mismo nombre que está
+guardado, solo en dos casos:
+
+- escribe desde un celular colombiano (`+57 3…`) y el guardado es ese celular,
+  con `57` delante o sin él;
+- el guardado empieza por `+` y es igual, con todos sus dígitos, al número desde
+  el que escribe.
+
+En cualquier otro caso, aunque los números se parezcan, pídele un dato que ya
+esté guardado, como el radicado o la fecha del envío, y no le digas tú los
+datos. El nombre y el teléfono guardados se ven con la consulta por radicado del
+paso 3. No le pidas la cédula: no la tenemos para comparar.
 
 Si salieron varios radicados, confirma cada uno por separado antes de decir,
 corregir o suprimir algo, o de registrar un evento: alguno puede ser de otra
