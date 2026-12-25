@@ -1,7 +1,7 @@
 # Un hosting como el de cPanel: el sitio va en ~/public_html, lo privado en una
-# carpeta hermana, PHP corre como el dueño de la cuenta, hay HTTPS y Apache lista
-# las carpetas sin index.html. No monta nada del repositorio: todo llega
-# extrayendo el paquete.
+# carpeta hermana, PHP corre como el dueño de la cuenta, public_html es del grupo
+# del servidor web, hay HTTPS y Apache lista las carpetas sin index.html. No
+# monta nada del repositorio: todo llega extrayendo el paquete.
 # El nombre del proyecto lo pone scripts/probar-paquete.mjs con -p.
 services:
   db:
@@ -34,7 +34,7 @@ services:
         useradd --home-dir /home/sitio --no-create-home --shell /bin/bash sitio
         rm -rf /home/sitio/*
         install -d -o sitio -g sitio -m 711 /home/sitio
-        install -d -o sitio -g sitio -m 750 /home/sitio/public_html
+        install -d -o sitio -g www-data -m 750 /home/sitio/public_html
         openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost \
           -keyout /etc/ssl/private/paquete.key -out /etc/ssl/certs/paquete.crt
         sed -e 's/\*:80/*:443/' \

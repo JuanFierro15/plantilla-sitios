@@ -1,0 +1,46 @@
+---
+import { horarioAgrupado } from '../../lib/horario.ts';
+import { negocio } from '../../lib/negocio.ts';
+import estilos from '../../styles/negocio.css?url';
+
+const { horario } = negocio;
+---
+
+{
+  horario && (
+    <section class="negocio" id="horario" aria-labelledby="horario-titulo">
+      <link rel="stylesheet" href={estilos} />
+      <h2 id="horario-titulo">Horario</h2>
+      {/* Lo llena el script: sin JavaScript sigue oculto y no deja un hueco. */}
+      {horario.abiertoAhora && <p data-abierto-ahora hidden />}
+      <dl class="negocio__filas">
+        {horarioAgrupado(horario).map(({ dias, horas }) => (
+          <div class="negocio__fila">
+            <dt>{dias}</dt>
+            <dd>{horas}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+{
+  horario?.abiertoAhora && (
+    <script>
+      import { estadoEn } from '../../lib/horario.ts';
+      import { negocio } from '../../lib/negocio.ts';
+
+      const { horario } = negocio;
+      const estado = document.querySelector<HTMLElement>('[data-abierto-ahora]');
+      if (horario && estado) {
+        const actualizar = () => {
+          estado.textContent = estadoEn(horario, new Date()).texto;
+          estado.hidden = false;
+        };
+        actualizar();
+        // La página puede quedar abierta mientras el negocio abre o cierra.
+        setInterval(actualizar, 30_000);
+      }
+    </script>
+  )
+}

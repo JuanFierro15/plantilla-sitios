@@ -1,0 +1,34 @@
+---
+import { enlaceWhatsApp, whatsappVisible } from '../../lib/contacto.ts';
+import { negocio } from '../../lib/negocio.ts';
+import estilos from '../../styles/negocio.css?url';
+
+const { whatsapp, correo } = negocio;
+---
+
+{
+  (whatsapp || correo) && (
+    <>
+      <link rel="stylesheet" href={estilos} />
+      <ul class="negocio__enlaces">
+        {whatsapp && (
+          <li>
+            <a
+              href={enlaceWhatsApp(whatsapp, 'Hola, quiero más información.')}
+              target="_blank"
+              rel="noopener"
+            >
+              WhatsApp: {whatsappVisible(whatsapp)}{' '}
+              <span class="solo-lectores">(abre en una pestaña nueva)</span>
+            </a>
+          </li>
+        )}
+        {correo && (
+          <li>
+            <a href={`mailto:${correo}`}>Correo: {correo}</a>
+          </li>
+        )}
+      </ul>
+    </>
+  )
+}

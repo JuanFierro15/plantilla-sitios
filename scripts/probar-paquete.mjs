@@ -6,7 +6,7 @@
 //   npm run test:paquete -- mariadb         una sola
 //   npm run test:paquete -- sin-formulario  sin la API ni la base de datos
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { negocio } from '../src/lib/negocio.ts';
@@ -49,6 +49,8 @@ for (const clave of Object.keys(env)) {
 }
 
 let actual = null;
+// El último paquete.mjs que no terminó bien o sigue corriendo.
+let empaquetador = null;
 
 /** Las variantes que se van a correr. Lanza un error si alguna no se puede. */
 function elegirVariantes(pedidas) {
@@ -126,14 +128,19 @@ function cerrarActual() {
   }
 }
 
+/** Si paquete.mjs murió sin limpiar, su contenedor quedó sin quien lo borre. */
+function borrarEmpaquetador() {
+  if (!empaquetador) return;
+  spawnSync('docker', ['rm', '--force', '--volumes', `${id}-empaquetar-${empaquetador}`], {
+    stdio: 'ignore',
+  });
+  empaquetador = null;
+}
+
 function interrumpir(codigo) {
   return () => {
-    const pid = actual?.pid;
     cerrarActual();
-    // Si lo que se cortó fue paquete.mjs, su contenedor quedó sin quien lo borre.
-    spawnSync('docker', ['rm', '--force', '--volumes', `${id}-empaquetar-${pid}`], {
-      stdio: 'ignore',
-    });
+    borrarEmpaquetador();
     bajar();
     borrarSitioTemporal(SITIO);
     process.exit(codigo);
@@ -144,17 +151,30 @@ function interrumpir(codigo) {
 async function armar(conFormulario) {
   crearSitioTemporal(SITIO, { borrador: false, vigencia: '2025-01-01' });
   if (!conFormulario) quitarFormulario(SITIO);
+  // En Linux, como una carpeta compartida: las que se crean dentro heredan el
+  // setgid, y no debe llegar al paquete.
+  chmodSync(SITIO, 0o2775);
   // Lo que puede tener el equipo de quien publica y nunca se sube.
   const privado = path.join(SITIO, 'servidor', 'privado');
   mkdirSync(path.join(privado, 'vendor', 'phpunit'), { recursive: true });
   writeFileSync(path.join(privado, 'vendor', 'phpunit', 'viejo.php'), '<?php\n');
   writeFileSync(path.join(privado, 'config.php'), '<?php return ["clave_del_equipo"];\n');
-  await correr(process.execPath, [path.join('scripts', 'paquete.mjs')], {
+  const armado = correr(process.execPath, [path.join('scripts', 'paquete.mjs')], {
     cwd: SITIO,
     env: { ...env, SITIO_URL: `https://localhost:${PUERTO}` },
   });
+  empaquetador = actual.pid;
+  try {
+    await armado;
+    empaquetador = null;
+  } finally {
+    borrarEmpaquetador();
+  }
   return readdirSync(path.join(SITIO, 'paquete')).find((nombre) => nombre.endsWith('.tar.gz'));
 }
+
+// Con el umask más cerrado: los permisos los pone el paquete, no la cuenta.
+const EXTRAER = ['umask 0077', 'tar -xpzf paquete.tar.gz'];
 
 // Los pasos de quien publica, con el usuario de la cuenta.
 async function publicarConFormulario() {
@@ -164,8 +184,7 @@ async function publicarConFormulario() {
     `php:${CASA}/config-de-prueba.php`,
   );
   await enLaCuenta([
-    'tar -xzf paquete.tar.gz',
-    `chmod 700 ${CARPETA_PRIVADA}`,
+    ...EXTRAER,
     `sed 's/__PUERTO__/${PUERTO}/' config-de-prueba.php > ${CARPETA_PRIVADA}/config.php`,
     `chmod 600 ${CARPETA_PRIVADA}/config.php`,
     `php ${CARPETA_PRIVADA}/migrar.php`,
@@ -181,7 +200,7 @@ async function probar(variante, paquete) {
     await docker('up', '--build', '--wait', ...(conFormulario ? [] : ['--no-deps', 'php']));
     await docker('cp', path.join(SITIO, 'paquete', paquete), `php:${CASA}/paquete.tar.gz`);
     if (conFormulario) await publicarConFormulario();
-    else await enLaCuenta(['tar -xzf paquete.tar.gz']);
+    else await enLaCuenta(EXTRAER);
     await correr(
       process.execPath,
       [
