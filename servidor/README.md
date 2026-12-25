@@ -112,6 +112,27 @@ instala así:
    prefijo configurado en `prefijo_radicado`. Si `prefijo_radicado` falta o no
    es válido, `titular.php` sale con código 1 sin tocar la base.
 
+   Un celular colombiano se busca una sola vez: `buscar` lo encuentra guardado
+   sin código, con `+57`, con `57` y con `0057`. Un fijo o un número de otro
+   país se busca siempre cuatro veces, aunque la primera ya muestre algo: con
+   `+` y el código del país, con el código y sin el `+`, con `00` y el código, y
+   sin el código.
+
+   `buscar` puede mostrar solicitudes de otras personas: sin su código, un
+   número de otro país se ve igual que un celular colombiano, y esa búsqueda
+   muestra también los guardados con `+57`. Por eso, antes de decir, corregir o
+   suprimir algo, o de registrar un evento, confirma cada radicado por separado
+   con el `nombre` y el `telefono` guardados en la tabla `solicitudes`:
+
+   - Basta el número desde el que escribe, si además te da el mismo nombre, solo
+     en dos casos: escribe desde un celular colombiano (`+57 3…`) y el guardado
+     es ese celular, con `57` delante o sin él; o el guardado empieza por `+` y es
+     igual, con todos sus dígitos, al número desde el que escribe.
+   - En cualquier otro caso, aunque los números se parezcan, pídele un dato que ya
+     esté guardado, como el radicado o la fecha del envío, sin decirle tú los datos.
+
+   Trabaja solo con los radicados que confirmaste: suprimir no se puede deshacer.
+
 6. **Pruebas.** `npm run test:servidor` corre las pruebas PHPUnit del servidor
    contra MySQL 8.0 y Mailpit en Docker. Necesita Docker instalado y no usa tu
    PHP local.
