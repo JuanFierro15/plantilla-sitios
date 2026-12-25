@@ -6,7 +6,7 @@
 //   npm run test:paquete -- mariadb         una sola
 //   npm run test:paquete -- sin-formulario  sin la API ni la base de datos
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { negocio } from '../src/lib/negocio.ts';
@@ -151,6 +151,9 @@ function interrumpir(codigo) {
 async function armar(conFormulario) {
   crearSitioTemporal(SITIO, { borrador: false, vigencia: '2025-01-01' });
   if (!conFormulario) quitarFormulario(SITIO);
+  // En Linux, como una carpeta compartida: las que se crean dentro heredan el
+  // setgid, y no debe llegar al paquete.
+  chmodSync(SITIO, 0o2775);
   // Lo que puede tener el equipo de quien publica y nunca se sube.
   const privado = path.join(SITIO, 'servidor', 'privado');
   mkdirSync(path.join(privado, 'vendor', 'phpunit'), { recursive: true });

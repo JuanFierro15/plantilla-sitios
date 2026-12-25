@@ -710,9 +710,9 @@ test('PQ11. Con formulario, el paquete trae la API y la carpeta privada, sin con
   expect(orden).toContain(
     [
       '',
-      'find public_html servidor-formulario -type d -exec chmod 755 {} +',
+      'find public_html servidor-formulario -type d -exec chmod 00755 {} +',
       'find public_html servidor-formulario -type f -exec chmod 644 {} +',
-      'chmod 700 servidor-formulario',
+      'chmod 00700 servidor-formulario',
       '',
     ].join('\n'),
   );
@@ -761,15 +761,16 @@ for (const [paso, motivo] of [
   });
 }
 
-for (const [senal, paso, ordenes, cortados] of [
-  ['SIGINT', 'start', ['build', 'create', 'cp', 'start', 'rm'], 1],
-  ['SIGTERM', 'start', ['build', 'create', 'cp', 'start', 'rm'], 1],
+// Lo último que termina, la limpieza, falla: así se ve también el aviso.
+for (const [senal, paso, ordenes, cortados, estados] of [
+  ['SIGINT', 'start', ['build', 'create', 'cp', 'start', 'rm'], 1, [0, 0, 0, 1]],
+  ['SIGTERM', 'start', ['build', 'create', 'cp', 'start', 'rm'], 1, [0, 0, 0, 1]],
   // Cortarlo dejaría el contenedor: Docker lo termina de crear igual.
-  ['SIGINT', 'create', ['build', 'create', 'rm'], 0],
-] as Array<[string, string, string[], number]>) {
+  ['SIGINT', 'create', ['build', 'create', 'rm'], 0, [0, 1]],
+] as Array<[string, string, string[], number, number[]]>) {
   test(`PQ12. Con ${senal} durante docker ${paso}, borra el contenedor y no queda el paquete`, () => {
     crearCaso(false);
-    const resultado = empaquetarSimulado([0], { signalOnArg: paso, signalName: senal });
+    const resultado = empaquetarSimulado(estados, { signalOnArg: paso, signalName: senal });
     esperarRechazo(CASO, resultado, `Lo interrumpió ${senal}.`);
     expect(resultado.docker.map(([orden]) => orden)).toEqual(ordenes);
     expect(resultado.docker.at(-1)).toEqual([
@@ -779,6 +780,9 @@ for (const [senal, paso, ordenes, cortados] of [
       resultado.docker[1][2],
     ]);
     expect(resultado.cortados).toBe(cortados);
+    expect(resultado.salida).toContain(
+      `Aviso: quedó un contenedor sin borrar. Bórralo con: docker rm --force ${resultado.docker[1][2]}`,
+    );
   });
 }
 

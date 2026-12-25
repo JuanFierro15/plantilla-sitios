@@ -281,9 +281,11 @@ async function instalarYComprimir(id, conFormulario) {
         ]
       : []),
     'cd /paquete',
-    `find ${carpetas} -type d -exec chmod 755 {} +`,
+    // Con cinco cifras quita también el setgid, que una carpeta compartida en
+    // Linux les pasa a las que se crean dentro.
+    `find ${carpetas} -type d -exec chmod 00755 {} +`,
     `find ${carpetas} -type f -exec chmod 644 {} +`,
-    ...(conFormulario ? [`chmod 700 ${CARPETA_PRIVADA}`] : []),
+    ...(conFormulario ? [`chmod 00700 ${CARPETA_PRIVADA}`] : []),
     `find ${carpetas} ! -path public_html -print0 | LC_ALL=C sort -z > /tmp/lista`,
     'tar --null --no-recursion -T /tmp/lista --owner=0 --group=0 --numeric-owner -czf /tmp/paquete.tar.gz',
   ].join('\n');
@@ -322,7 +324,8 @@ async function instalarYComprimir(id, conFormulario) {
     const limpieza = spawnSync('docker', ['rm', '--force', '--volumes', contenedor], {
       stdio: 'ignore',
     });
-    if (creado && limpieza.status !== 0) {
+    // Con una señal, `docker create` alcanza a terminar sin que se marque.
+    if ((creado || senal) && limpieza.status !== 0) {
       process.stderr.write(
         `Aviso: quedó un contenedor sin borrar. Bórralo con: docker rm --force ${contenedor}\n`,
       );
