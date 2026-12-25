@@ -1,0 +1,783 @@
+import { test, expect } from '@playwright/test';
+import { spawnSync } from 'node:child_process';
+import {
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import {
+  BORRADOR,
+  borrarSitioTemporal,
+  crearSitioTemporal,
+  fijarEstadoLegal,
+  fijarMuestra,
+  quitarFormulario,
+  type EstadoLegal,
+} from '../ayudas/sitio-temporal.ts';
+
+// `npm run paquete` hasta el paso de Docker. Solo compilan de verdad las
+// pruebas de lo que decide el build; las demás parten de un sitio ya compilado
+// y cambian su dist/ y su servidor/.
+const RAIZ = process.cwd();
+// Una carpeta por proceso: dos corridas a la vez no se pisan las copias.
+const BASE = path.join(RAIZ, 'test-results', `paquete-${process.pid}`);
+const SITIO = path.join(BASE, 'sitio');
+const CASO = path.join(BASE, 'caso');
+const SIN_PROGRAMAS = path.join(BASE, 'sin-programas');
+const FAKE = pathToFileURL(path.join(RAIZ, 'tests', 'formulario', 'fake-child-process.mjs')).href;
+const RELOJ = pathToFileURL(path.join(RAIZ, 'tests', 'formulario', 'reloj-simulado.mjs')).href;
+
+const LEGALES_APROBADOS = path.join(RAIZ, 'tests', 'servidor', 'fixtures', 'legal');
+const APROBADOS: EstadoLegal = { borrador: false, vigencia: '2025-01-01' };
+const CON_FORMULARIO = existsSync(path.join(RAIZ, 'src', 'components', 'formulario'));
+const SIN_COMPONENTE = 'Este sitio no tiene formulario.';
+const LLAMADA = 'api/solicitud.php';
+
+interface Resultado {
+  estado: number | null;
+  salida: string;
+}
+
+test.describe.configure({ timeout: 150_000 });
+test.afterEach(() => {
+  borrarSitioTemporal(SITIO);
+  borrarSitioTemporal(CASO);
+});
+test.afterAll(() => {
+  for (const carpeta of compilados.values()) borrarSitioTemporal(carpeta);
+  compilados.clear();
+  rmSync(BASE, { recursive: true, force: true });
+});
+
+/** Deja un paquete de una corrida anterior ya armado. */
+function dejarPaqueteViejo(sitio: string): void {
+  mkdirSync(path.join(sitio, 'paquete'), { recursive: true });
+  writeFileSync(path.join(sitio, 'paquete', 'viejo.tar.gz'), 'viejo');
+}
+
+function preparar(
+  estado: EstadoLegal,
+  { conFormulario = CON_FORMULARIO, muestra = false } = {},
+): void {
+  crearSitioTemporal(SITIO, estado, muestra);
+  if (!conFormulario) quitarFormulario(SITIO);
+  dejarPaqueteViejo(SITIO);
+}
+
+function correr(
+  sitio: string,
+  argumentos: string[],
+  variables: Record<string, string>,
+  opcionesNode: string[] = [],
+): Resultado {
+  mkdirSync(SIN_PROGRAMAS, { recursive: true });
+  const env: Record<string, string | undefined> = { ...process.env };
+  for (const clave of Object.keys(env)) {
+    // En Windows se llama Path, y con dos variables no se sabe cuál manda.
+    if (/^(?:PATH$|SITIO_|LEGAL_ORIGEN_|FORMULARIO_ORIGEN_)/i.test(clave)) delete env[clave];
+  }
+  const resultado = spawnSync(
+    process.execPath,
+    [...opcionesNode, path.join('scripts', 'paquete.mjs'), ...argumentos],
+    {
+      cwd: sitio,
+      // Con PATH en una carpeta vacía no hay docker. Sin definirla, Linux lo
+      // buscaría en /usr/bin.
+      env: { ...env, PATH: SIN_PROGRAMAS, SITIO_URL: 'https://ejemplo.com', ...variables },
+      encoding: 'utf8',
+      timeout: 120_000,
+    },
+  );
+  return { estado: resultado.status, salida: `${resultado.stdout}\n${resultado.stderr}` };
+}
+
+function empaquetar(
+  sitio: string,
+  variables: Record<string, string> = {},
+  argumentos: string[] = [],
+): Resultado {
+  return correr(sitio, argumentos, variables);
+}
+
+function esperarRechazo(sitio: string, resultado: Resultado, motivo: string | RegExp): void {
+  expect(resultado.estado, resultado.salida).toBe(1);
+  expect(resultado.salida).toMatch(motivo);
+  expect(resultado.salida).toContain('No se armó el paquete.');
+  expect(existsSync(path.join(sitio, 'paquete')), 'no queda ni el paquete anterior').toBe(false);
+}
+
+/** El sitio pasó todos los frenos: lo único que faltó fue Docker. */
+function esperarSoloFaltaDocker(sitio: string, resultado: Resultado): void {
+  esperarRechazo(sitio, resultado, 'No se armó el paquete. No se pudo correr docker: ');
+}
+
+const compilados = new Map<boolean, string>();
+
+/** Un sitio aprobado y compilado de verdad. Se compila una vez por variante. */
+function compilado(conFormulario: boolean): string {
+  const listo = compilados.get(conFormulario);
+  if (listo !== undefined) return listo;
+  const sitio = path.join(BASE, conFormulario ? 'con-formulario' : 'sin-formulario');
+  crearSitioTemporal(sitio, APROBADOS);
+  compilados.set(conFormulario, sitio);
+  if (!conFormulario) quitarFormulario(sitio);
+  dejarPaqueteViejo(sitio);
+  esperarSoloFaltaDocker(sitio, empaquetar(sitio));
+  return sitio;
+}
+
+/** Copia del sitio compilado para cambiarla, con un build:final que solo termina bien. */
+function crearCaso(conFormulario: boolean): string {
+  const origen = compilado(conFormulario);
+  borrarSitioTemporal(CASO);
+  cpSync(origen, CASO, {
+    recursive: true,
+    filter: (ruta) => ruta !== path.join(origen, 'node_modules'),
+  });
+  writeFileSync(path.join(CASO, 'scripts', 'build-final.mjs'), 'process.exit(0);\n');
+  dejarPaqueteViejo(CASO);
+  return CASO;
+}
+
+function escribir(archivo: string, contenido = 'contenido'): void {
+  const ruta = path.join(CASO, archivo);
+  mkdirSync(path.dirname(ruta), { recursive: true });
+  writeFileSync(ruta, contenido);
+}
+
+function borrar(archivo: string): void {
+  const ruta = path.join(CASO, archivo);
+  expect(existsSync(ruta), `${archivo} existe antes de borrarlo`).toBe(true);
+  rmSync(ruta, { recursive: true });
+}
+
+function listar(carpeta: string): string[] {
+  return readdirSync(carpeta, { recursive: true, withFileTypes: true })
+    .filter((entrada) => entrada.isFile())
+    .map((entrada) =>
+      path.relative(carpeta, path.join(entrada.parentPath, entrada.name)).split(path.sep).join('/'),
+    )
+    .sort();
+}
+
+/** Quita de dist/ toda llamada a la API. */
+function quitarLlamadas(): void {
+  const dist = path.join(CASO, 'dist');
+  let cambiados = 0;
+  for (const archivo of listar(dist).filter((nombre) => /\.(?:html|js)$/.test(nombre))) {
+    const texto = readFileSync(path.join(dist, archivo), 'utf8');
+    if (!texto.includes(LLAMADA)) continue;
+    writeFileSync(path.join(dist, archivo), texto.replaceAll(LLAMADA, 'api/otra.php'));
+    cambiados += 1;
+  }
+  expect(cambiados, 'el sitio con formulario llama a la API').toBeGreaterThan(0);
+}
+
+interface Vigentes {
+  documentos: Record<string, { version: number; huella: string }>;
+}
+
+function cambiarVigentes(cambio: (vigentes: Vigentes) => void): void {
+  const ruta = path.join(CASO, 'servidor', 'privado', 'vigentes.json');
+  const vigentes = JSON.parse(readFileSync(ruta, 'utf8')) as Vigentes;
+  cambio(vigentes);
+  writeFileSync(ruta, JSON.stringify(vigentes));
+}
+
+/** Corre el comando con Docker simulado: paquete/ queda armado, sin el .tar.gz. */
+function empaquetarSimulado(estados: number[] = [0]): Resultado & { docker: string[][] } {
+  const log = path.join(CASO, 'eventos.jsonl');
+  const resultado = correr(
+    CASO,
+    [],
+    {
+      FAKE_CHILD_LOG: log,
+      FAKE_CHILD_CONFIG: JSON.stringify({ status: { otro: estados } }),
+      // En Bogotá todavía es 19 de diciembre, 22:05.
+      FAKE_FECHAS: JSON.stringify(['2026-12-20T03:05:00Z']),
+    },
+    ['--import', RELOJ, '--import', FAKE],
+  );
+  const docker = readFileSync(log, 'utf8')
+    .trim()
+    .split('\n')
+    .map((linea) => JSON.parse(linea) as { comando: string; args: string[] })
+    .filter((evento) => evento.comando === 'docker')
+    .map((evento) => evento.args);
+  return { ...resultado, docker };
+}
+
+const VARIANTES = [
+  { conFormulario: true, nombre: 'con formulario' },
+  { conFormulario: false, nombre: 'sin formulario' },
+];
+
+test('PQ0. npm run paquete corre el script, y la copia de prueba no comparte la caché de Astro', () => {
+  const { scripts } = JSON.parse(readFileSync(path.join(RAIZ, 'package.json'), 'utf8')) as {
+    scripts: Record<string, string>;
+  };
+  expect(scripts.paquete).toBe('node scripts/paquete.mjs');
+
+  preparar(APROBADOS);
+  const modulos = path.join(SITIO, 'node_modules');
+  expect(lstatSync(modulos).isSymbolicLink()).toBe(false);
+  expect(existsSync(path.join(modulos, '.astro'))).toBe(false);
+  expect(existsSync(path.join(modulos, 'astro', 'package.json'))).toBe(true);
+  borrarSitioTemporal(SITIO);
+  expect(existsSync(SITIO)).toBe(false);
+  expect(existsSync(path.join(RAIZ, 'node_modules', 'astro', 'package.json'))).toBe(true);
+});
+
+test('PQ0. quitarFormulario no toca un sitio que ya no tiene el formulario', () => {
+  const portada = path.join(SITIO, 'src', 'pages', 'index.astro');
+  mkdirSync(path.dirname(portada), { recursive: true });
+  writeFileSync(portada, 'portada del cliente');
+  quitarFormulario(SITIO);
+  expect(readFileSync(portada, 'utf8')).toBe('portada del cliente');
+});
+
+test('PQ0. fijarMuestra exige una sola línea de SITIO_DE_MUESTRA', () => {
+  const ruta = path.join(SITIO, 'src', 'lib', 'negocio.ts');
+  mkdirSync(path.dirname(ruta), { recursive: true });
+  const linea = 'export const SITIO_DE_MUESTRA: boolean = false;\n';
+  for (const texto of ['export const otra = 1;\n', `${linea}${linea}`]) {
+    writeFileSync(ruta, texto);
+    expect(() => fijarMuestra(SITIO, true)).toThrow(
+      'src/lib/negocio.ts debe tener una sola línea de SITIO_DE_MUESTRA.',
+    );
+    expect(readFileSync(ruta, 'utf8')).toBe(texto);
+  }
+  writeFileSync(ruta, linea);
+  fijarMuestra(SITIO, true);
+  expect(readFileSync(ruta, 'utf8')).toBe('export const SITIO_DE_MUESTRA: boolean = true;\n');
+});
+
+test('PQ1. Con los textos legales en borrador no hay paquete, tampoco con LEGAL_ORIGEN_PRUEBAS', () => {
+  test.skip(!CON_FORMULARIO, SIN_COMPONENTE);
+  preparar(BORRADOR);
+  const freno = /src\/content\/legal\/terminos\/v1\.md: es borrador y tiene 6 marcas PENDIENTE/;
+  esperarRechazo(SITIO, empaquetar(SITIO), freno);
+  dejarPaqueteViejo(SITIO);
+  esperarRechazo(SITIO, empaquetar(SITIO, { LEGAL_ORIGEN_PRUEBAS: LEGALES_APROBADOS }), freno);
+});
+
+test('PQ1. En un sitio sin formulario basta el borrador sin marcas, o una sola marca en el último documento', () => {
+  const variables = { LEGAL_ORIGEN_PRUEBAS: LEGALES_APROBADOS };
+  preparar({ borrador: true, vigencia: '2025-01-01' }, { conFormulario: false });
+  esperarRechazo(
+    SITIO,
+    empaquetar(SITIO, variables),
+    /src\/content\/legal\/aviso-privacidad\/v1\.md: es borrador$/m,
+  );
+  fijarEstadoLegal(path.join(SITIO, 'src', 'content', 'legal'), {
+    ...APROBADOS,
+    marcas: { 'aviso-privacidad': 1 },
+  });
+  dejarPaqueteViejo(SITIO);
+  esperarRechazo(
+    SITIO,
+    empaquetar(SITIO, variables),
+    /src\/content\/legal\/aviso-privacidad\/v1\.md: tiene 1 marca PENDIENTE$/m,
+  );
+});
+
+test('PQ2. Sin SITIO_URL, con http, en modo demo o con otras opciones no hay paquete', () => {
+  preparar(APROBADOS, { muestra: true });
+  const casos: Array<[Record<string, string>, string[], string]> = [
+    [{ SITIO_URL: '' }, ['--muestra'], 'Define SITIO_URL'],
+    [{ SITIO_URL: 'http://ejemplo.com' }, ['--muestra'], 'Define SITIO_URL'],
+    [{ SITIO_URL: 'http://ejemplo.com/?a=https://' }, ['--muestra'], 'Define SITIO_URL'],
+    [{ SITIO_URL: 'xhttps://ejemplo.com' }, ['--muestra'], 'Define SITIO_URL'],
+    [{ SITIO_DEMO: '1' }, ['--muestra'], 'no puede ser demo ni de pruebas'],
+  ];
+  for (const argumentos of [
+    ['--outDir', 'otra'],
+    ['--outDir'],
+    ['--muestra=1'],
+    ['--muestra', '--outDir', 'otra'],
+    ['--outDir', '--muestra'],
+    ['--muestra', '--muestra'],
+    [''],
+  ]) {
+    casos.push([{}, argumentos, 'Este comando solo recibe la opción --muestra']);
+  }
+  for (const [variables, argumentos, motivo] of casos) {
+    dejarPaqueteViejo(SITIO);
+    esperarRechazo(SITIO, empaquetar(SITIO, variables, argumentos), motivo);
+  }
+});
+
+test('PQ3. --muestra llega a build:final, que exige que coincida con SITIO_DE_MUESTRA', () => {
+  preparar(APROBADOS, { muestra: true });
+  esperarRechazo(SITIO, empaquetar(SITIO), 'SITIO_DE_MUESTRA está en true');
+  dejarPaqueteViejo(SITIO);
+  esperarSoloFaltaDocker(SITIO, empaquetar(SITIO, {}, ['--muestra']));
+  preparar(APROBADOS, { muestra: false });
+  esperarRechazo(
+    SITIO,
+    empaquetar(SITIO, {}, ['--muestra']),
+    '--muestra es solo para sitios de muestra',
+  );
+});
+
+/** Agrega cada archivo por separado y espera que el paquete se detenga y lo nombre. */
+function esperarQueLosNombre(casos: Array<[archivo: string, motivo: string]>): void {
+  for (const [archivo, motivo] of casos) {
+    escribir(archivo);
+    dejarPaqueteViejo(CASO);
+    esperarRechazo(CASO, empaquetar(CASO), motivo);
+    borrar(archivo);
+  }
+  // Sin ninguno de ellos, el mismo sitio pasa.
+  esperarSoloFaltaDocker(CASO, empaquetar(CASO));
+}
+
+for (const { conFormulario, nombre } of VARIANTES) {
+  test(`PQ4. En un sitio ${nombre}, un archivo de dist/ fuera de la lista detiene el paquete`, () => {
+    test.skip(conFormulario && !CON_FORMULARIO, SIN_COMPONENTE);
+    crearCaso(conFormulario);
+    esperarQueLosNombre(
+      [
+        'dist/respaldo.sql',
+        'dist/info.php',
+        'dist/INFO.PHP',
+        'dist/sin-extension',
+        'dist/notas.md',
+        'dist/legal/terminos/v0.md',
+        'dist/legal/terminos/v01.md',
+        'dist/legal/terminos/v1.md.php',
+        'dist/legal/terminos/anterior/v1.md',
+        'dist/legal/a_1/v1.md',
+        'dist/otra/legal/terminos/v1.md',
+        'dist/.env.txt',
+        'dist/.oculta/nota.txt',
+        'dist/api/nota.txt',
+        'dist/sub/_headers',
+        'dist/sub/.htaccess',
+      ].map((archivo) => [archivo, `${archivo} no está en la lista de lo que se publica`]),
+    );
+  });
+}
+
+test('PQ4. Un archivo del servidor fuera de la lista detiene el paquete', () => {
+  test.skip(!CON_FORMULARIO, SIN_COMPONENTE);
+  crearCaso(true);
+  esperarQueLosNombre([
+    ['servidor/publico/otro.php', 'servidor/publico/otro.php no está en la lista'],
+    ['servidor/privado/config.php.bak', 'servidor/privado/config.php.bak no está en la lista'],
+    ...[
+      'src/notas.txt',
+      'src/.borrador.php',
+      'src/.oculta/Clase.php',
+      'src/config.php',
+      'src/PuntoEntrada.php.bak',
+      'src/PuntoEntrada - copia.php',
+    ].map((archivo): [string, string] => [
+      `servidor/privado/${archivo}`,
+      `${archivo} no se llama como una clase`,
+    ]),
+    ...[
+      '._001_tablas.sql',
+      '003_notas.txt',
+      'respaldo.sql',
+      '03_respaldo.sql',
+      '003_respaldo.sql.bak',
+      '003 respaldo.sql',
+      'inicial/003_otra.sql',
+    ].map((archivo): [string, string] => [
+      `servidor/migraciones/${archivo}`,
+      `migraciones/${archivo} no se llama como una migración`,
+    ]),
+  ]);
+});
+
+test('PQ4. Una carpeta api/ de dist/ detiene el paquete, con cualquier mayúscula', () => {
+  crearCaso(CON_FORMULARIO);
+  for (const carpeta of ['API', 'Api', 'apI']) {
+    escribir(`dist/${carpeta}/nota.txt`);
+    dejarPaqueteViejo(CASO);
+    esperarRechazo(CASO, empaquetar(CASO), `dist/${carpeta}/nota.txt no está en la lista`);
+    // La carpeta también: Windows escribiría la siguiente dentro de esta.
+    borrar(`dist/${carpeta}`);
+  }
+  escribir('dist/apicultura/nota.txt');
+  esperarSoloFaltaDocker(CASO, empaquetar(CASO));
+});
+
+test('PQ4. Un enlace en lugar de un archivo de servidor/privado/ detiene el paquete', () => {
+  test.skip(!CON_FORMULARIO, SIN_COMPONENTE);
+  crearCaso(true);
+  borrar('servidor/privado/config.ejemplo.php');
+  symlinkSync(
+    path.join(CASO, 'servidor'),
+    path.join(CASO, 'servidor', 'privado', 'config.ejemplo.php'),
+    'junction',
+  );
+  esperarRechazo(CASO, empaquetar(CASO), 'config.ejemplo.php no es un archivo normal.');
+});
+
+test('PQ4. Un enlace dentro de dist/ detiene el paquete', () => {
+  crearCaso(CON_FORMULARIO);
+  symlinkSync(path.join(CASO, 'servidor'), path.join(CASO, 'dist', 'enlace'), 'junction');
+  esperarRechazo(CASO, empaquetar(CASO), /enlace no es un archivo normal\./);
+});
+
+test('PQ4. Todas las extensiones de la lista pasan, también en mayúsculas, y la versión 10 de un documento', () => {
+  crearCaso(CON_FORMULARIO);
+  for (const extension of [
+    'avif',
+    'css',
+    'html',
+    'ico',
+    'jpg',
+    'JPG',
+    'js',
+    'png',
+    'svg',
+    'txt',
+    'webp',
+    'woff',
+    'woff2',
+    'xml',
+  ]) {
+    escribir(`dist/extras/${extension}/archivo.${extension}`);
+  }
+  escribir('dist/legal/terminos/v10.md');
+  esperarSoloFaltaDocker(CASO, empaquetar(CASO));
+});
+
+test('PQ5. Sin .htaccess, index.html, 404.html o robots.txt en dist/ no hay paquete', () => {
+  crearCaso(CON_FORMULARIO);
+  for (const archivo of ['.htaccess', 'index.html', '404.html', 'robots.txt']) {
+    const texto = readFileSync(path.join(CASO, 'dist', archivo), 'utf8');
+    borrar(`dist/${archivo}`);
+    dejarPaqueteViejo(CASO);
+    esperarRechazo(CASO, empaquetar(CASO), `Falta ${archivo} en dist/.`);
+    escribir(`dist/${archivo}`, texto);
+  }
+});
+
+test('PQ6. Si nadie llama a la API, el paquete es solo public_html/ y no corre Composer', () => {
+  crearCaso(false);
+  // Solo cuentan las páginas y los scripts.
+  escribir('dist/nota.txt', LLAMADA);
+  // Las listas del servidor no se miran.
+  escribir('servidor/publico/otro.php');
+  escribir('servidor/privado/config.php.bak');
+  const { estado, salida, docker } = empaquetarSimulado();
+  expect(estado, salida).toBe(0);
+  expect(salida).toContain('(sin formulario: trae solo public_html/).');
+
+  const armados = listar(path.join(CASO, 'paquete'));
+  const esperados = listar(path.join(CASO, 'dist'))
+    .filter((archivo) => archivo !== '_headers')
+    .map((archivo) => `public_html/${archivo}`);
+  expect(armados).toEqual(esperados);
+  expect(armados).toEqual(
+    expect.arrayContaining([
+      'public_html/.htaccess',
+      'public_html/404.html',
+      'public_html/index.html',
+      'public_html/legal/terminos/v1.md',
+    ]),
+  );
+  expect(armados.filter((archivo) => /^public_html\/api\/|\.php$|vigentes/.test(archivo))).toEqual(
+    [],
+  );
+  expect(salida).not.toContain('Aviso: quedó un contenedor');
+  expect(docker.map((argumentos) => argumentos[0])).toEqual([
+    'build',
+    'create',
+    'cp',
+    'start',
+    'cp',
+    'rm',
+  ]);
+  const orden = docker[1].at(-1);
+  expect(orden).not.toContain('composer');
+  expect(orden).toContain('find public_html -type f');
+});
+
+test('PQ7. Si nadie llama a la API pero queda algo del formulario, lo nombra y remite a la receta del README', () => {
+  crearCaso(false);
+  const receta = 'termina la receta "Quitar el formulario" del README';
+  const readme = readFileSync(path.join(RAIZ, 'README.md'), 'utf8');
+  const borrados = readme
+    .match(/^2\. Borra (`src\/components\/formulario\/`.*?), y quita el script/m)?.[1]
+    .match(/`[^`]+`/g)
+    ?.map((ruta) => ruta.replace(/^`|\/?`$/g, ''));
+  // El sitio de un cliente tiene su propio README, sin la receta.
+  if (CON_FORMULARIO && readme.startsWith('# plantilla-sitios')) expect(borrados).toHaveLength(11);
+  for (const resto of borrados ?? ['src/components/formulario']) {
+    escribir(`${resto}/queda`);
+    dejarPaqueteViejo(CASO);
+    esperarRechazo(CASO, empaquetar(CASO), `pero queda ${resto}: ${receta}`);
+    borrar(resto);
+  }
+  escribir('src/lib/opciones-formulario.ts');
+  escribir('playwright.formulario.config.ts');
+  dejarPaqueteViejo(CASO);
+  esperarRechazo(
+    CASO,
+    empaquetar(CASO),
+    `queda src/lib/opciones-formulario.ts, playwright.formulario.config.ts: ${receta}`,
+  );
+});
+
+test('PQ7. Un texto que nombra la API no publica el servidor de un sitio sin formulario', () => {
+  crearCaso(false);
+  const cookies = readFileSync(path.join(CASO, 'dist', 'legal', 'cookies', 'index.html'), 'utf8');
+  escribir('dist/legal/cookies/index.html', `${cookies}<!-- /${LLAMADA} -->`);
+  const motivo =
+    'dist/legal/cookies/index.html nombra api/solicitud.php, pero el sitio no tiene src/components/formulario/Formulario.astro';
+  esperarRechazo(CASO, empaquetar(CASO), motivo);
+  // La carpeta vacía que queda al borrar el componente no cuenta como formulario.
+  mkdirSync(path.join(CASO, 'src', 'components', 'formulario'));
+  dejarPaqueteViejo(CASO);
+  esperarRechazo(CASO, empaquetar(CASO), motivo);
+});
+
+for (const [falta, motivo] of [
+  ['servidor/publico/solicitud.php', 'falta servidor/publico/solicitud.php'],
+  ['servidor/publico', 'falta servidor/publico/solicitud.php'],
+  ['servidor/privado', 'falta servidor/privado/arranque.php'],
+  ['servidor/privado/src', 'falta servidor/privado/src/PuntoEntrada.php'],
+  ['servidor/privado/src/PuntoEntrada.php', 'falta servidor/privado/src/PuntoEntrada.php'],
+  ['servidor/privado/composer.json', 'falta servidor/privado/composer.json'],
+  ['servidor/privado/composer.lock', 'falta servidor/privado/composer.lock'],
+  ['servidor/migraciones', 'falta servidor/migraciones/'],
+]) {
+  test(`PQ8. Si dist/ llama a la API y falta ${falta}, no hay paquete`, () => {
+    test.skip(!CON_FORMULARIO, SIN_COMPONENTE);
+    crearCaso(true);
+    const vigentes = readFileSync(path.join(CASO, 'servidor', 'privado', 'vigentes.json'), 'utf8');
+    borrar(falta);
+    // vigentes.mjs crea la carpeta privada aunque el sitio no tenga servidor.
+    escribir('servidor/privado/vigentes.json', vigentes);
+    esperarRechazo(CASO, empaquetar(CASO), motivo);
+  });
+}
+
+test('PQ8. Una carpeta de migraciones sin la primera, o con todas en una subcarpeta, cuenta como que falta', () => {
+  test.skip(!CON_FORMULARIO, SIN_COMPONENTE);
+  crearCaso(true);
+  borrar('servidor/migraciones/001_tablas.sql');
+  esperarRechazo(CASO, empaquetar(CASO), 'falta servidor/migraciones/ con su primer archivo');
+  borrar('servidor/migraciones');
+  escribir('servidor/migraciones/inicial/001_tablas.sql');
+  dejarPaqueteViejo(CASO);
+  esperarRechazo(CASO, empaquetar(CASO), 'falta servidor/migraciones/ con su primer archivo');
+});
+
+test('PQ8. La llamada cuenta si está solo en un .js, en la segunda página o en la última', () => {
+  test.skip(!CON_FORMULARIO, SIN_COMPONENTE);
+  crearCaso(true);
+  quitarLlamadas();
+  borrar('servidor/publico/solicitud.php');
+  const paginas = listar(path.join(CASO, 'dist')).filter((archivo) => archivo.endsWith('.html'));
+  expect(paginas.length).toBeGreaterThan(2);
+  for (const archivo of ['_astro/zz-llamada.js', paginas[1], paginas.at(-1)!, 'sub/PAGINA.HTML']) {
+    const ruta = path.join(CASO, 'dist', archivo);
+    const antes = existsSync(ruta) ? readFileSync(ruta, 'utf8') : null;
+    escribir(`dist/${archivo}`, `${antes ?? ''}<!-- /${LLAMADA} -->`);
+    dejarPaqueteViejo(CASO);
+    esperarRechazo(CASO, empaquetar(CASO), 'falta servidor/publico/solicitud.php');
+    if (antes === null) rmSync(ruta);
+    else writeFileSync(ruta, antes);
+  }
+  // Sin ninguna, el mismo sitio ya no pide el servidor.
+  dejarPaqueteViejo(CASO);
+  esperarRechazo(CASO, empaquetar(CASO), 'Quitar el formulario');
+});
+
+test('PQ9. Si vigentes.mjs no huella lo que se publica, no hay paquete', () => {
+  preparar(APROBADOS);
+  const script = path.join(SITIO, 'scripts', 'vigentes.mjs');
+  const original = readFileSync(script, 'utf8');
+  const cambiado = original.replace(
+    "update(normalizado, 'utf8')",
+    "update(`${normalizado} `, 'utf8')",
+  );
+  expect(cambiado).not.toBe(original);
+  writeFileSync(script, cambiado);
+  esperarRechazo(SITIO, empaquetar(SITIO), /La huella de \S+ v1 no coincide con vigentes\.json/);
+});
+
+for (const { conFormulario, nombre } of VARIANTES) {
+  // El primero y el último de vigentes.json.
+  for (const documento of ['cookies', 'terminos']) {
+    test(`PQ9. En un sitio ${nombre}, ${documento} debe estar en dist/ con la huella de vigentes.json`, () => {
+      test.skip(conFormulario && !CON_FORMULARIO, SIN_COMPONENTE);
+      const publicado = `dist/legal/${documento}/v1.md`;
+      const noCoincide = `La huella de ${documento} v1 no coincide con vigentes.json.`;
+
+      crearCaso(conFormulario);
+      const texto = readFileSync(path.join(CASO, publicado), 'utf8');
+      escribir(publicado, `${texto} `);
+      esperarRechazo(CASO, empaquetar(CASO), noCoincide);
+
+      escribir(publicado, texto);
+      dejarPaqueteViejo(CASO);
+      cambiarVigentes(({ documentos }) => {
+        documentos[documento].huella = '0'.repeat(64);
+      });
+      esperarRechazo(CASO, empaquetar(CASO), noCoincide);
+
+      dejarPaqueteViejo(CASO);
+      cambiarVigentes(({ documentos }) => {
+        documentos[documento].version = 2;
+      });
+      esperarRechazo(CASO, empaquetar(CASO), `Falta ${documento} v2 en dist/.`);
+
+      crearCaso(conFormulario);
+      borrar(publicado);
+      esperarRechazo(CASO, empaquetar(CASO), `Falta ${documento} v1 en dist/.`);
+
+      escribir(publicado, texto);
+      borrar(`dist/legal/${documento}/index.html`);
+      dejarPaqueteViejo(CASO);
+      esperarRechazo(CASO, empaquetar(CASO), `Falta la página de ${documento} en dist/.`);
+    });
+  }
+}
+
+test('PQ10. Un sitio sin política de reembolso arma el paquete igual', () => {
+  crearCaso(CON_FORMULARIO);
+  rmSync(path.join(CASO, 'dist', 'legal', 'reembolso'), { recursive: true, force: true });
+  cambiarVigentes(({ documentos }) => {
+    delete documentos.reembolso;
+  });
+  esperarSoloFaltaDocker(CASO, empaquetar(CASO));
+});
+
+test('PQ11. Con formulario, el paquete trae la API y la carpeta privada, sin config.php ni las librerías del equipo', () => {
+  test.skip(!CON_FORMULARIO, SIN_COMPONENTE);
+  crearCaso(true);
+  escribir('servidor/privado/config.php', 'clave');
+  escribir('servidor/privado/vendor/phpunit/phpunit.php');
+  writeFileSync(
+    path.join(CASO, 'src', 'lib', 'negocio.ts'),
+    "export const negocio = { nombre: 'Ñandú & Compañía' } as const;\n",
+  );
+  const { estado, salida, docker } = empaquetarSimulado();
+  expect(estado, salida).toBe(0);
+  expect(salida).toContain(
+    'Paquete listo: paquete/nandu-compania-2026-12-19-2205.tar.gz (con formulario: trae public_html/ y servidor-formulario/).',
+  );
+
+  const armados = listar(path.join(CASO, 'paquete'));
+  const publicos = listar(path.join(CASO, 'dist')).filter((archivo) => archivo !== '_headers');
+  const clases = readdirSync(path.join(RAIZ, 'servidor', 'privado', 'src'));
+  const migraciones = readdirSync(path.join(RAIZ, 'servidor', 'migraciones'));
+  expect(clases).toContain('PuntoEntrada.php');
+  expect(migraciones).toContain('001_tablas.sql');
+  expect(armados).toEqual(
+    [
+      ...publicos.map((archivo) => `public_html/${archivo}`),
+      'public_html/api/solicitud.php',
+      'servidor-formulario/arranque.php',
+      'servidor-formulario/config.ejemplo.php',
+      'servidor-formulario/migrar.php',
+      'servidor-formulario/titular.php',
+      'servidor-formulario/vigentes.json',
+      ...clases.map((archivo) => `servidor-formulario/src/${archivo}`),
+      ...migraciones.map((archivo) => `servidor-formulario/migraciones/${archivo}`),
+    ].sort(),
+  );
+
+  expect(docker[0].slice(0, 4)).toEqual(['build', '--quiet', '--tag', 'nandu-compania-empaquetar']);
+  const contenedor = docker[1][2];
+  expect(contenedor).toMatch(/^nandu-compania-empaquetar-\d+$/);
+  const orden = docker[1].at(-1);
+  // Sin pipefail, un find que falla a medias dejaría un .tar.gz incompleto.
+  expect(orden).toMatch(/^set -eo pipefail\n/);
+  expect(orden).toContain('cd /paquete/servidor-formulario\ncomposer install --no-dev ');
+  expect(orden).toContain('\nrm composer.json composer.lock\n');
+  expect(orden).toContain('find public_html servidor-formulario -type f');
+  expect(orden).toContain('--mode=u=rw,go=r --owner=0 --group=0');
+  const paquete = path.join(CASO, 'paquete');
+  const privado = path.join(CASO, 'servidor', 'privado');
+  const enContenedor = `${contenedor}:/paquete/servidor-formulario`;
+  expect(docker.slice(2)).toEqual([
+    ['cp', paquete, `${contenedor}:/paquete`],
+    ['cp', path.join(privado, 'composer.json'), `${enContenedor}/composer.json`],
+    ['cp', path.join(privado, 'composer.lock'), `${enContenedor}/composer.lock`],
+    ['start', '--attach', contenedor],
+    ['cp', `${enContenedor}/vendor`, path.join(paquete, 'servidor-formulario')],
+    [
+      'cp',
+      `${contenedor}:/tmp/paquete.tar.gz`,
+      path.join(paquete, 'nandu-compania-2026-12-19-2205.tar.gz'),
+    ],
+    ['rm', '--force', '--volumes', contenedor],
+  ]);
+});
+
+for (const [paso, motivo] of [
+  [2, 'Falló: docker create --name'],
+  [4, 'Falló: docker start --attach'],
+  [5, 'Falló: docker cp'],
+] as Array<[number, string]>) {
+  test(`PQ12. Si Docker falla en el paso ${paso}, no queda el paquete ni el contenedor`, () => {
+    crearCaso(false);
+    const resultado = empaquetarSimulado([...Array<number>(paso - 1).fill(0), 1]);
+    esperarRechazo(CASO, resultado, motivo);
+    // El paso que falló y la limpieza: nada más corre después.
+    expect(resultado.docker).toHaveLength(paso + 1);
+    expect(resultado.docker.at(-1)).toEqual([
+      'rm',
+      '--force',
+      '--volumes',
+      resultado.docker[1][2],
+    ]);
+    // En esta simulación también falla la limpieza. Si ni siquiera se creó el
+    // contenedor, no hay nada que avisar.
+    const aviso = `Aviso: quedó un contenedor sin borrar. Bórralo con: docker rm --force ${resultado.docker[1][2]}`;
+    expect(resultado.salida.includes(aviso)).toBe(paso > 2);
+  });
+}
+
+test('PQ12. Si el paquete sale bien y solo falla la limpieza de Docker, queda listo y avisa', () => {
+  crearCaso(false);
+  const { estado, salida, docker } = empaquetarSimulado([0, 0, 0, 0, 0, 1]);
+  expect(estado, salida).toBe(0);
+  expect(salida).toContain('Paquete listo: paquete/');
+  expect(salida).toContain(
+    `Aviso: quedó un contenedor sin borrar. Bórralo con: docker rm --force ${docker[1][2]}`,
+  );
+});
+
+test('PQ13. Un nombre de negocio sin letras ni números detiene el paquete antes de compilar', () => {
+  crearCaso(CON_FORMULARIO);
+  writeFileSync(
+    path.join(CASO, 'src', 'lib', 'negocio.ts'),
+    "export const negocio = { nombre: '¡¡!!' } as const;\n",
+  );
+  writeFileSync(path.join(CASO, 'scripts', 'build-final.mjs'), "console.log('compiló');\n");
+  const resultado = empaquetar(CASO);
+  esperarRechazo(CASO, resultado, 'corrígelo en src/lib/negocio.ts');
+  expect(resultado.salida).not.toContain('compiló');
+});
+
+test('PQ14. Si build:final falla, no se empaqueta el dist/ de una corrida anterior', () => {
+  crearCaso(CON_FORMULARIO);
+  writeFileSync(path.join(CASO, 'scripts', 'build-final.mjs'), 'process.exit(1);\n');
+  esperarRechazo(CASO, empaquetar(CASO), 'No se armó el paquete. build:final no pasó.');
+});
+
+test('PQ15. Si negocio.ts no carga, tampoco queda el paquete de la corrida anterior', () => {
+  crearCaso(CON_FORMULARIO);
+  writeFileSync(
+    path.join(CASO, 'src', 'lib', 'negocio.ts'),
+    "throw new Error('negocio.ts no cargó');\n",
+  );
+  esperarRechazo(CASO, empaquetar(CASO), 'No se armó el paquete. negocio.ts no cargó');
+});

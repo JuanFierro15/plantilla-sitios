@@ -10,6 +10,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "build:final": "node scripts/build-final.mjs",
+    "paquete": "node scripts/paquete.mjs",
     "preview": "astro preview",
     "check": "astro check",
     "test": "playwright test",
