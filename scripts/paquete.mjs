@@ -57,6 +57,33 @@ const PRIVADOS = [
 ];
 // Están en servidor/privado y no se suben.
 const PRIVADOS_FUERA = new Set(['config.php', 'composer.json', 'composer.lock', 'vendor', 'src']);
+// Por el nombre, para que no entre una copia de config.php ni un respaldo de
+// la base: migrar.php ejecuta todo lo que haya en migraciones/.
+const CLASE = /^(?:[A-Z]\w*\/)*[A-Z]\w*\.php$/;
+const MIGRACION = /^\d{3}_\w+\.sql$/;
+// Sin ellos el servidor no arranca o no crea las tablas.
+const NECESARIOS = [
+  'servidor/publico/solicitud.php',
+  'servidor/privado/arranque.php',
+  'servidor/privado/src/PuntoEntrada.php',
+  'servidor/privado/composer.json',
+  'servidor/privado/composer.lock',
+];
+const COMPONENTE = 'src/components/formulario';
+// Lo que borra el paso 2 de "Quitar el formulario", en el README.
+const RESTOS = [
+  COMPONENTE,
+  'src/lib/opciones-formulario.ts',
+  'tests/formulario/formulario.spec.ts',
+  'tests/formulario/formulario.e2e.ts',
+  'tests/formulario/formulario-plantilla.spec.ts',
+  'tests/formulario/formulario-sitio.spec.ts',
+  'tests/formulario/probar-formulario.spec.ts',
+  'tests/formulario/config.formulario.php',
+  'scripts/probar-formulario.mjs',
+  'playwright.formulario.config.ts',
+  'servidor/docker/compose.formulario.yaml',
+];
 
 function listar(carpeta) {
   return readdirSync(carpeta, { recursive: true, withFileTypes: true })
@@ -83,9 +110,10 @@ function correr(comando, argumentos) {
 }
 
 // Lo decide lo compilado, que es lo que se publica: si alguna página o script
-// llama a la API, sin el servidor cada envío fallaría.
-function usaFormulario() {
-  return listar(dist).some(
+// llama a la API, sin el servidor cada envío fallaría. Da el primer archivo
+// que la llama.
+function buscarLlamada() {
+  return listar(dist).find(
     (archivo) =>
       ['.html', '.js'].includes(path.posix.extname(archivo).toLowerCase()) &&
       readFileSync(path.join(dist, archivo), 'utf8').includes(LLAMADA_API),
@@ -93,36 +121,37 @@ function usaFormulario() {
 }
 
 // No basta con mirar si existe servidor/privado/: vigentes.mjs la crea.
-function comprobarServidor() {
-  for (const necesario of ['servidor/publico/solicitud.php', 'servidor/privado/arranque.php']) {
+function comprobarServidor(llamada) {
+  // Un texto que nombra la API no debe publicar el servidor de un sitio sin formulario.
+  if (!existsSync(path.join(raiz, COMPONENTE, 'Formulario.astro'))) {
+    throw new Error(
+      `dist/${llamada} nombra ${LLAMADA_API}, pero el sitio no tiene ${COMPONENTE}/Formulario.astro: quita esa mención o devuelve el formulario.`,
+    );
+  }
+  for (const necesario of NECESARIOS) {
     if (!existsSync(path.join(raiz, necesario))) {
       throw new Error(`El sitio llama a ${LLAMADA_API} y falta ${necesario}.`);
     }
   }
-  for (const [carpeta, extension] of [
-    ['servidor/privado/src', '.php'],
-    ['servidor/migraciones', '.sql'],
-  ]) {
-    const ruta = path.join(raiz, carpeta);
-    if (!existsSync(ruta) || !listar(ruta).some((archivo) => path.extname(archivo) === extension)) {
-      throw new Error(
-        `El sitio llama a ${LLAMADA_API} y falta ${carpeta}/ con sus archivos ${extension}.`,
-      );
-    }
+  if (!existsSync(migraciones) || !listar(migraciones).some((archivo) => /^001_/.test(archivo))) {
+    throw new Error(
+      `El sitio llama a ${LLAMADA_API} y falta servidor/migraciones/ con su primer archivo, 001_….sql.`,
+    );
   }
 }
 
 function comprobarSinFormulario() {
-  if (existsSync(path.join(raiz, 'src', 'components', 'formulario'))) {
+  const restos = RESTOS.filter((resto) => existsSync(path.join(raiz, resto)));
+  if (restos.length > 0) {
     throw new Error(
-      `Ninguna página llama a ${LLAMADA_API}, pero src/components/formulario/ sigue ahí: termina la receta "Quitar el formulario" del README.`,
+      `Ninguna página llama a ${LLAMADA_API}, pero queda ${restos.join(', ')}: termina la receta "Quitar el formulario" del README.`,
     );
   }
 }
 
 function copiarPublico() {
   const archivos = listar(dist).filter((archivo) => archivo !== SOLO_CLOUDFLARE);
-  for (const necesario of ['.htaccess', 'index.html', '404.html']) {
+  for (const necesario of ['.htaccess', 'index.html', '404.html', 'robots.txt']) {
     if (!archivos.includes(necesario)) throw new Error(`Falta ${necesario} en dist/.`);
   }
   for (const archivo of archivos) {
@@ -130,7 +159,8 @@ function copiarPublico() {
       archivo === '.htaccess' ||
       DOCUMENTO_LEGAL.test(archivo) ||
       (!archivo.split('/').some((parte) => parte.startsWith('.')) &&
-        !archivo.startsWith('api/') &&
+        // Windows junta API/ con api/, y en el hosting solicitud.php quedaría en la otra.
+        !/^api\//i.test(archivo) &&
         EXTENSIONES_PUBLICAS.has(path.posix.extname(archivo).toLowerCase()));
     if (!permitido) {
       throw new Error(
@@ -156,24 +186,26 @@ function copiarApi() {
 }
 
 function copiarPrivado() {
-  for (const entrada of readdirSync(privado)) {
-    if (!PRIVADOS.includes(entrada) && !PRIVADOS_FUERA.has(entrada)) {
+  for (const entrada of readdirSync(privado, { withFileTypes: true })) {
+    if (PRIVADOS_FUERA.has(entrada.name)) continue;
+    if (!PRIVADOS.includes(entrada.name)) {
       throw new Error(
-        `servidor/privado/${entrada} no está en la lista de lo que se sube (scripts/paquete.mjs).`,
+        `servidor/privado/${entrada.name} no está en la lista de lo que se sube (scripts/paquete.mjs).`,
       );
     }
+    // Un enlace podría traer el contenido de config.php.
+    if (!entrada.isFile()) throw new Error(`servidor/privado/${entrada.name} no es un archivo normal.`);
   }
   for (const archivo of PRIVADOS) {
     copiar(path.join(privado, archivo), path.join(servidor, archivo));
   }
-  for (const [origen, carpeta, extension] of [
-    [path.join(privado, 'src'), 'src', '.php'],
-    [migraciones, 'migraciones', '.sql'],
+  for (const [origen, carpeta, nombre, descripcion] of [
+    [path.join(privado, 'src'), 'src', CLASE, 'una clase, como PuntoEntrada.php'],
+    [migraciones, 'migraciones', MIGRACION, 'una migración, como 001_tablas.sql'],
   ]) {
     for (const archivo of listar(origen)) {
-      const oculto = archivo.split('/').some((parte) => parte.startsWith('.'));
-      if (oculto || path.extname(archivo) !== extension) {
-        throw new Error(`${carpeta}/${archivo} no es un archivo ${extension} de los que se suben.`);
+      if (!nombre.test(archivo)) {
+        throw new Error(`${carpeta}/${archivo} no se llama como ${descripcion}: no se sube.`);
       }
       copiar(path.join(origen, archivo), path.join(servidor, carpeta, archivo));
     }
@@ -188,7 +220,11 @@ function comprobarHuellas() {
   for (const [documento, { version, huella }] of Object.entries(documentos)) {
     // El aviso de privacidad va dentro de la página y no tiene su propio .md.
     if (documento === 'aviso-privacidad') continue;
-    const ruta = path.join(publico, 'legal', documento, `v${version}.md`);
+    const carpeta = path.join(publico, 'legal', documento);
+    if (!existsSync(path.join(carpeta, 'index.html'))) {
+      throw new Error(`Falta la página de ${documento} en dist/.`);
+    }
+    const ruta = path.join(carpeta, `v${version}.md`);
     if (!existsSync(ruta)) throw new Error(`Falta ${documento} v${version} en dist/.`);
     if (createHash('sha256').update(readFileSync(ruta)).digest('hex') !== huella) {
       throw new Error(`La huella de ${documento} v${version} no coincide con vigentes.json.`);
@@ -292,8 +328,9 @@ async function empaquetar() {
     { cwd: raiz, stdio: 'inherit' },
   );
   if (final.status !== 0) throw new Error('build:final no pasó.');
-  const conFormulario = usaFormulario();
-  if (conFormulario) comprobarServidor();
+  const llamada = buscarLlamada();
+  const conFormulario = llamada !== undefined;
+  if (conFormulario) comprobarServidor(llamada);
   else comprobarSinFormulario();
   copiarPublico();
   if (conFormulario) {
