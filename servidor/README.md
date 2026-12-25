@@ -124,11 +124,12 @@ instala así:
    suprimir algo, o de registrar un evento, confirma cada radicado por separado
    con el `nombre` y el `telefono` guardados en la tabla `solicitudes`:
 
-   - Si escribe desde ese mismo número y te da el mismo nombre, basta. Si el
-     teléfono guardado tiene el código de otro país, no es el mismo número,
-     aunque los demás dígitos y el nombre coincidan.
-   - Si no, pídele un dato que ya esté guardado, como el radicado o la fecha del
-     envío, sin decirle tú los datos.
+   - Basta el número desde el que escribe, si además te da el mismo nombre, solo
+     en dos casos: escribe desde un celular colombiano (`+57 3…`) y el guardado
+     es ese celular, con `57` delante o sin él; o el guardado empieza por `+` y es
+     igual, con todos sus dígitos, al número desde el que escribe.
+   - En cualquier otro caso, aunque los números se parezcan, pídele un dato que ya
+     esté guardado, como el radicado o la fecha del envío, sin decirle tú los datos.
 
    Trabaja solo con los radicados que confirmaste: suprimir no se puede deshacer.
 
