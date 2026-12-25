@@ -509,12 +509,13 @@ test('PQ6. Si nadie llama a la API, el paquete es solo public_html/ y no corre C
 test('PQ7. Si nadie llama a la API pero queda algo del formulario, lo nombra y remite a la receta del README', () => {
   crearCaso(false);
   const receta = 'termina la receta "Quitar el formulario" del README';
-  const borrados = readFileSync(path.join(RAIZ, 'README.md'), 'utf8')
+  const readme = readFileSync(path.join(RAIZ, 'README.md'), 'utf8');
+  const borrados = readme
     .match(/^2\. Borra (`src\/components\/formulario\/`.*?), y quita el script/m)?.[1]
     .match(/`[^`]+`/g)
     ?.map((ruta) => ruta.replace(/^`|\/?`$/g, ''));
-  // Un sitio que ya aplicó la receta puede no tenerla en su README.
-  if (CON_FORMULARIO) expect(borrados).toHaveLength(11);
+  // El sitio de un cliente tiene su propio README, sin la receta.
+  if (CON_FORMULARIO && readme.startsWith('# plantilla-sitios')) expect(borrados).toHaveLength(11);
   for (const resto of borrados ?? ['src/components/formulario']) {
     escribir(`${resto}/queda`);
     dejarPaqueteViejo(CASO);
