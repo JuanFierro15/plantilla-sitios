@@ -20,12 +20,17 @@ final class HtaccessTest extends TestCase
 
     private string $raiz = '';
 
-    /** @var array<string, string> los de public/_headers: si un cliente los cambia, cambian aquí */
+    /** @var array<string, string> los del primer bloque de public/_headers: si un cliente los cambia, cambian aquí */
     private array $encabezados = [];
 
     protected function setUp(): void
     {
-        $this->encabezados = $this->leerEncabezados();
+        // La forma de ese bloque la comprueba tests/plantilla.spec.ts.
+        foreach (array_slice(file('/repo/public/_headers', FILE_IGNORE_NEW_LINES) ?: [], 1, 6) as $linea) {
+            [$nombre, $valor] = explode(':', $linea, 2);
+            $this->encabezados[strtolower(trim($nombre))] = trim($valor);
+        }
+        $this->assertCount(6, $this->encabezados);
         $this->nombre = 'prueba-' . bin2hex(random_bytes(6));
         $this->raiz = '/home/sitio/public_html/' . $this->nombre;
         mkdir($this->raiz, 0755, true);
@@ -79,30 +84,15 @@ final class HtaccessTest extends TestCase
 
         $this->assertSame(301, $respuesta['status']);
         $this->assertSame(["https://localhost/{$this->nombre}/v1.md"], $respuesta['cabeceras']['location'] ?? null);
+        $this->assertEncabezados($respuesta['cabeceras'], 'redirección');
     }
 
-    /**
-     * Los de la única regla de _headers, que vale para todo el sitio. Con otra
-     * ruta, o sin sangría, Cloudflare deja páginas sin esos encabezados.
-     *
-     * @return array<string, string>
-     */
-    private function leerEncabezados(): array
+    public function testUnaPaginaQueNoExisteTambienLlevaLosEncabezados(): void
     {
-        $lineas = preg_split('/\R/', (string) file_get_contents('/repo/public/_headers')) ?: [];
-        // Cloudflare se salta las líneas vacías y los comentarios.
-        $lineas = array_values(preg_grep('/^\s*(#|$)/', $lineas, PREG_GREP_INVERT) ?: []);
-        $this->assertSame('/*', array_shift($lineas), '_headers empieza por la regla de todo el sitio');
-        $encabezados = [];
-        foreach ($lineas as $linea) {
-            $this->assertSame(1, preg_match('/^[ \t]+([A-Za-z-]+):[ \t]*(\S.*?)[ \t]*$/D', $linea, $partes), "_headers: no es un encabezado de esa regla: {$linea}");
-            $nombre = strtolower($partes[1]);
-            $this->assertArrayNotHasKey($nombre, $encabezados, "_headers repite {$nombre}");
-            $encabezados[$nombre] = $partes[2];
-        }
-        $this->assertCount(6, $encabezados);
+        $respuesta = $this->pedir('no-existe');
 
-        return $encabezados;
+        $this->assertSame(404, $respuesta['status']);
+        $this->assertEncabezados($respuesta['cabeceras'], 'no-existe');
     }
 
     /**
