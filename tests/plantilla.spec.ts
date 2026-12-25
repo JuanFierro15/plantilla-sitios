@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { SITIO_DE_MUESTRA } from '../src/lib/negocio.ts';
+import { negocio, SITIO_DE_MUESTRA } from '../src/lib/negocio.ts';
 
 const DIST = path.resolve(process.cwd(), 'dist-pruebas');
 const DIST_DEMO = path.resolve(process.cwd(), 'dist-demo');
@@ -85,31 +85,14 @@ function construirDemo(valorSitioDemo: string): void {
   construirEnDistDemo({ SITIO_DEMO: valorSitioDemo });
 }
 
-function parsearHeadersCloudflare(texto: string): Map<string, string> {
-  const mapa = new Map<string, string>();
-  for (const linea of texto.split(/\r?\n/)) {
-    const limpia = linea.trim();
-    if (!limpia || limpia.startsWith('#') || limpia === '/*') {
-      continue;
-    }
-    const separador = limpia.indexOf(':');
-    if (separador === -1) {
-      continue;
-    }
-    mapa.set(limpia.slice(0, separador).trim(), limpia.slice(separador + 1).trim());
-  }
-  return mapa;
-}
-
-function parsearHeadersHtaccess(texto: string): Map<string, string> {
-  const mapa = new Map<string, string>();
-  for (const linea of texto.split(/\r?\n/)) {
-    const coincidencia = linea.trim().match(/^Header\s+always\s+set\s+(\S+)\s+"(.*)"$/i);
-    if (coincidencia) {
-      mapa.set(coincidencia[1], coincidencia[2]);
-    }
-  }
-  return mapa;
+// El bloque va primero para que ninguna condición lo encierre. Si nada después
+// nombra sus encabezados, no se repiten ni se anulan.
+function comprobarEncabezados(archivo: string, texto: string, bloque: string[], nombres: string[]) {
+  const lineas = texto.split(/\r?\n/);
+  expect(lineas.slice(0, bloque.length), `${archivo} empieza por el bloque de seguridad`).toEqual(bloque);
+  const resto = lineas.slice(bloque.length).filter((linea) => !/^\s*#/.test(linea));
+  const nombrado = new RegExp(`(?<![\\w-])(?:${nombres.join('|')})(?![\\w-])`, 'i');
+  expect(resto.filter((linea) => nombrado.test(linea)), `${archivo}, después del bloque`).toEqual([]);
 }
 
 test('1. La página de inicio carga sin errores de consola ni respuestas 4xx o 5xx', async ({
@@ -203,9 +186,14 @@ test('6. canonical y og:url usan SITIO_URL, salvo en páginas con noindex', asyn
     'content',
     'https://ejemplo.com/',
   );
-  await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary');
-  await expect(page.locator('meta[property="og:image"]')).toHaveCount(0);
-  await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(0);
+  await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
+    'content',
+    negocio.imagenRedes ? 'summary_large_image' : 'summary',
+  );
+  await expect(page.locator('meta[property="og:image"]')).toHaveCount(negocio.imagenRedes ? 1 : 0);
+  await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(
+    negocio.buscadores ? 1 : 0,
+  );
 
   await page.goto('/404.html');
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
@@ -346,16 +334,30 @@ test('11. _headers y .htaccess declaran los mismos seis encabezados de seguridad
 
   const textoCloudflare = readFileSync(path.join(DIST, '_headers'), 'utf8');
   const textoHtaccess = readFileSync(path.join(DIST, '.htaccess'), 'utf8');
-  const headersCloudflare = parsearHeadersCloudflare(textoCloudflare);
-  const headersHtaccess = parsearHeadersHtaccess(textoHtaccess);
-
-  expect(headersCloudflare.size).toBe(6);
-  expect(headersHtaccess.size).toBe(6);
-
-  for (const [nombre, valor] of Object.entries(esperados)) {
-    expect(headersCloudflare.get(nombre), `_headers: ${nombre}`).toBe(valor);
-    expect(headersHtaccess.get(nombre), `.htaccess: ${nombre}`).toBe(valor);
-  }
+  const pares = Object.entries(esperados);
+  const nombres = Object.keys(esperados);
+  comprobarEncabezados(
+    '_headers',
+    textoCloudflare,
+    ['/*', ...pares.map(([nombre, valor]) => `  ${nombre}: ${valor}`)],
+    nombres,
+  );
+  comprobarEncabezados(
+    '.htaccess',
+    // Apache une las líneas que terminan en \, también las de un comentario.
+    textoHtaccess.replace(/\\\r?\n/g, ''),
+    [
+      '<IfModule mod_headers.c>',
+      ...pares.map(([nombre, valor]) => `  Header always set ${nombre} "${valor}"`),
+      '</IfModule>',
+    ],
+    nombres,
+  );
+  // El de una subcarpeta podría anular los encabezados solo ahí.
+  const htaccess = readdirSync(DIST, { recursive: true, encoding: 'utf8' }).filter(
+    (archivo) => path.basename(archivo) === '.htaccess',
+  );
+  expect(htaccess).toEqual(['.htaccess']);
 
   const condHttps = textoHtaccess.indexOf('RewriteCond %{HTTPS} off');
   const condProxy = textoHtaccess.indexOf('RewriteCond %{HTTP:X-Forwarded-Proto} !https');
@@ -372,10 +374,6 @@ test('11. _headers y .htaccess declaran los mismos seis encabezados de seguridad
   expect(condHttps).toBeGreaterThan(abreRewrite);
   expect(condProxy).toBeGreaterThan(abreRewrite);
 
-  expect(textoHtaccess).toContain('<IfModule mod_headers.c>');
-  expect(textoHtaccess).toMatch(
-    /<IfModule mod_headers\.c>[\s\S]*?Header always set Strict-Transport-Security "max-age=31536000"[\s\S]*?<\/IfModule>/,
-  );
   expect(textoHtaccess).toContain('ErrorDocument 404 /404.html');
 });
 
