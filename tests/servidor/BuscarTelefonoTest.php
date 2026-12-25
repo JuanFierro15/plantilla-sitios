@@ -243,13 +243,36 @@ final class BuscarTelefonoTest extends TestCase
         foreach ($pdo->sentencias as $sql) {
             $this->assertDoesNotMatchRegularExpression('/[0-9]/', $sql);
         }
-        $this->assertSame(
-            [
-                ['3000000001', '573000000001', '+573000000001', '00573000000001'],
-                ['+13000000001'],
-            ],
-            $pdo->valores,
+        $this->assertCount(2, $pdo->valores);
+        $this->assertEqualsCanonicalizing(
+            ['3000000001', '573000000001', '+573000000001', '00573000000001'],
+            $pdo->valores[0],
         );
+        $this->assertSame(['+13000000001'], $pdo->valores[1]);
+    }
+
+    public function testLaConsultaDeLaGuiaDevuelveLoMismoQueElComando(): void
+    {
+        $this->guardar(self::CELULAR + self::PARECIDOS);
+        $guia = file_get_contents(__DIR__ . '/../../docs/operacion.md');
+        $this->assertIsString($guia);
+        $consultas = [];
+        preg_match_all('/```sql\r?\n(.*?)```/s', $guia, $bloques);
+        foreach ($bloques[1] as $bloque) {
+            if (preg_match('/WHERE[^;]*s\.telefono/s', $bloque) === 1) {
+                $consultas[] = $bloque;
+            }
+        }
+        $this->assertCount(1, $consultas, 'la guía trae una sola consulta por teléfono');
+
+        $deLaGuia = array_column(Soporte::pdoAdmin()->query($consultas[0])->fetchAll(), 'radicado');
+        $this->assertSame(
+            ['PH-20261219-0001', 'PH-20261219-0002', 'PH-20261219-0003', 'PH-20261219-0004'],
+            $deLaGuia,
+        );
+        $delComando = $this->radicados($this->buscar('3000000001'));
+        sort($delComando);
+        $this->assertSame($deLaGuia, $delComando);
     }
 }
 

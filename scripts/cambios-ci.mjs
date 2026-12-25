@@ -15,6 +15,8 @@ export const PAQUETE = ['mysql', 'mariadb', 'sin-formulario'];
 const AFECTAN_LA_BASE = [
   '.gitattributes',
   '.github/workflows/',
+  // Una prueba corre la consulta de esta guía.
+  'docs/operacion.md',
   'scripts/cambios-ci.mjs',
   'scripts/probar-servidor.mjs',
   'servidor/',

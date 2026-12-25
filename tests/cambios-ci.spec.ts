@@ -80,6 +80,7 @@ test('CI1. La segunda base de datos corre solo si cambia algo que la afecta', ()
     'scripts/cambios-ci.mjs',
     '.github/workflows/ci.yml',
     '.gitattributes',
+    'docs/operacion.md',
   ]) {
     expect(decidir(['README.md', archivo]).bases, archivo).toEqual(TODAS);
   }

@@ -4,8 +4,11 @@ Las rutas de este documento son desde la raíz del repositorio.
 
 El formulario envía los datos a `servidor/publico/solicitud.php`, que usa el
 código privado de `servidor/privado/` para guardar la solicitud y el
-consentimiento en MySQL y avisar por correo. En el hosting compartido se
-instala así:
+consentimiento en MySQL y avisar por correo.
+
+Para publicar en cPanel sigue [docs/publicar.md](../docs/publicar.md):
+`npm run paquete` hace los pasos 2 y 4 de abajo. Esto es lo que queda instalado y
+por qué, y sirve para un hosting distinto:
 
 1. **Base de datos y usuarios.** Crea la base de datos (por ejemplo `sitio`) y
    dos usuarios:
@@ -114,24 +117,24 @@ instala así:
 
    Un celular colombiano se busca una sola vez: `buscar` lo encuentra guardado
    sin código, con `+57`, con `57` y con `0057`. Un fijo o un número de otro
-   país se busca siempre cuatro veces, aunque la primera ya muestre algo: con
-   `+` y el código del país, con el código y sin el `+`, con `00` y el código, y
-   sin el código.
+   país se busca siempre cinco veces, aunque la primera ya muestre algo: con
+   `+` y el código del país, con el código y sin el `+`, con `00` y el código, sin
+   el código, y como se marca allá mismo (un fijo, solo con sus 7 dígitos; un
+   número de otro país, con el `0` inicial).
+
+   Antes del primer `buscar` corre `set +o history`: sin eso, el teléfono queda en
+   el historial de la terminal del hosting.
 
    `buscar` puede mostrar solicitudes de otras personas: sin su código, un
    número de otro país se ve igual que un celular colombiano, y esa búsqueda
-   muestra también los guardados con `+57`. Por eso, antes de decir, corregir o
-   suprimir algo, o de registrar un evento, confirma cada radicado por separado
-   con el `nombre` y el `telefono` guardados en la tabla `solicitudes`:
-
-   - Basta el número desde el que escribe, si además te da el mismo nombre, solo
-     en dos casos: escribe desde un celular colombiano (`+57 3…`) y el guardado
-     es ese celular, con `57` delante o sin él; o el guardado empieza por `+` y es
-     igual, con todos sus dígitos, al número desde el que escribe.
-   - En cualquier otro caso, aunque los números se parezcan, pídele un dato que ya
-     esté guardado, como el radicado o la fecha del envío, sin decirle tú los datos.
-
-   Trabaja solo con los radicados que confirmaste: suprimir no se puede deshacer.
+   muestra también los guardados con `+57`. **Sin confirmar que quien pide es el
+   titular, no muestres, corrijas, suprimas ni entregues nada:** solo confirma una
+   respuesta que llega desde el teléfono guardado, con el nombre guardado. Ni el
+   silencio ni saberse los datos confirman a nadie. Lo que no se confirme así lo
+   decide el responsable de los datos. Se confirma cada radicado por separado, con
+   los pasos de
+   [docs/operacion.md](../docs/operacion.md#2-confirmar-que-es-el-titular), y
+   suprimir no se puede deshacer.
 
 6. **Pruebas.** `npm run test:servidor` corre las pruebas PHPUnit del servidor
    contra MySQL 8.0 y Mailpit en Docker. Necesita Docker instalado y no usa tu
