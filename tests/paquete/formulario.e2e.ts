@@ -10,7 +10,10 @@ import {
   archivos,
   casillas,
   compose,
+  comprobarContenido,
   comprobarHtaccess,
+  comprobarOtroUsuario,
+  comprobarPermisos,
   comprobarRaizWeb,
   comprobarRedireccion,
   cuenta,
@@ -33,6 +36,9 @@ function sql(consulta: string): string {
 }
 
 let radicado = '';
+
+// Desde la 4, cada prueba usa la solicitud que dejó la anterior.
+test.describe.configure({ mode: 'serial' });
 
 test(`1. En ${RAIZ_WEB} queda lo compilado y la API, y nada más`, () => {
   comprobarRaizWeb(['api/solicitud.php']);
@@ -63,21 +69,22 @@ test('2. En la carpeta privada queda la lista cerrada, con las librerías sin la
 });
 
 test('2b. El .tar.gz no trae config.php ni librerías del equipo, y solo escribe en sus dos carpetas', () => {
-  const nombres = cuenta('tar -tzf paquete.tar.gz').split('\n');
+  const nombres = comprobarContenido([RAIZ_WEB, CARPETA_PRIVADA]);
   expect(nombres.length).toBeGreaterThan(50);
-  const permitido = new RegExp(`^(?:${RAIZ_WEB}|${CARPETA_PRIVADA})/[^/]`);
-  expect(nombres.filter((n) => !permitido.test(n))).toEqual([]);
-  expect(nombres.filter((n) => n.split('/').includes('..') || n.endsWith('/'))).toEqual([]);
   // La copia del sitio tenía los dos: ver scripts/probar-paquete.mjs.
   expect(nombres).not.toContain(`${CARPETA_PRIVADA}/config.php`);
   expect(nombres.filter((n) => n.startsWith(`${CARPETA_PRIVADA}/vendor/phpunit/`))).toEqual([]);
 });
 
-test('3. Extraer no cambia los permisos de las carpetas y config.php solo lo lee la cuenta', () => {
+test('3. Extraer no cambia los permisos de la raíz web, y lo privado solo lo lee la cuenta', () => {
   expect(
-    cuenta(`stat -c '%a %U' ${RAIZ_WEB} ${CARPETA_PRIVADA} ${CARPETA_PRIVADA}/config.php`),
-  ).toBe(['750 sitio', '700 sitio', '600 sitio'].join('\n'));
-  expect(cuenta(`find ${RAIZ_WEB} ${CARPETA_PRIVADA} -perm /022`)).toBe('');
+    cuenta(`stat -c '%a %U:%G' ${RAIZ_WEB} ${CARPETA_PRIVADA} ${CARPETA_PRIVADA}/config.php`),
+  ).toBe(['750 sitio:www-data', '700 sitio:sitio', '600 sitio:sitio'].join('\n'));
+  comprobarOtroUsuario();
+});
+
+test('3b. Los permisos no dependen del umask de la cuenta ni de las carpetas que ya estaban', () => {
+  comprobarPermisos([RAIZ_WEB, CARPETA_PRIVADA]);
 });
 
 test('4. Un envío real desde la página deja la solicitud, el consentimiento y el aviso por correo', async ({
@@ -210,7 +217,7 @@ test('8. Extraer el paquete encima repone sus archivos y no toca config.php ni l
   const antes = cuenta(estadoDeConfig);
   const vigentes = sha256(readFileSync(path.join(SITIO, 'servidor', 'privado', 'vigentes.json')));
   cuenta(`echo dañado > ${CARPETA_PRIVADA}/vigentes.json; echo dañado > ${RAIZ_WEB}/index.html`);
-  cuenta('tar -xzf paquete.tar.gz');
+  cuenta('umask 0002; tar -xpzf paquete.tar.gz');
   expect(cuenta(estadoDeConfig)).toBe(antes);
   expect(cuenta(`sha256sum < ${CARPETA_PRIVADA}/vigentes.json`)).toContain(vigentes);
   expect(cuenta(`stat -c '%a' ${RAIZ_WEB} ${CARPETA_PRIVADA}`)).toBe('750\n700');

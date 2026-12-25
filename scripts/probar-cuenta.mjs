@@ -14,6 +14,7 @@ import {
   armar,
   crearEnsayo,
   env,
+  extraer,
   probarCon,
 } from './probar-paquete.mjs';
 
@@ -202,8 +203,7 @@ async function publicar(sitio, paquetes) {
   }
   await enLaCuenta(
     [
-      `tar -xzf ${paqueteDe(sitio, 1)}`,
-      `chmod 700 ${donde.privada}`,
+      ...extraer(paqueteDe(sitio, 1)),
       `cat > ${donde.privada}/config.php <<'FIN'\n${configDe(sitio)}FIN`,
       `chmod 600 ${donde.privada}/config.php`,
       `php ${donde.privada}/migrar.php`,

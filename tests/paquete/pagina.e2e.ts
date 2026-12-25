@@ -6,7 +6,10 @@ import {
   RAIZ_WEB,
   SITIO,
   compose,
+  comprobarContenido,
   comprobarHtaccess,
+  comprobarOtroUsuario,
+  comprobarPermisos,
   comprobarRaizWeb,
   comprobarRedireccion,
   cuenta,
@@ -21,13 +24,14 @@ test(`1. En ${RAIZ_WEB} queda lo compilado, sin la API, y nada más`, () => {
 });
 
 test('2. El paquete solo trae la raíz web y no deja una carpeta privada', () => {
-  const nombres = cuenta('tar -tzf paquete.tar.gz').split('\n');
-  expect(nombres).toContain(`${RAIZ_WEB}/index.html`);
-  expect(nombres.filter((n) => !n.startsWith(`${RAIZ_WEB}/`))).toEqual([]);
-  expect(nombres.filter((n) => n.split('/').includes('..') || n.endsWith('/'))).toEqual([]);
+  comprobarContenido([RAIZ_WEB]);
   expect(cuenta('ls -A').split('\n').sort()).toEqual(['paquete.tar.gz', RAIZ_WEB].sort());
-  expect(cuenta(`stat -c '%a %U' ${RAIZ_WEB}`)).toBe('750 sitio');
-  expect(cuenta(`find ${RAIZ_WEB} -perm /022`)).toBe('');
+  expect(cuenta(`stat -c '%a %U:%G' ${RAIZ_WEB}`)).toBe('750 sitio:www-data');
+  comprobarOtroUsuario();
+});
+
+test('2b. Los permisos no dependen del umask de la cuenta ni de las carpetas que ya estaban', () => {
+  comprobarPermisos([RAIZ_WEB]);
 });
 
 test('3. No se levantó la base de datos ni el correo', () => {

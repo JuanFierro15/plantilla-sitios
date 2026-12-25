@@ -193,7 +193,7 @@ test('PC2. CUENTA_PUERTO cambia el puerto del contenedor y el de los dominios', 
 });
 
 for (const [falla, hasta] of [
-  ['paquete', ['paquete']],
+  ['paquete', ['paquete', 'rm']],
   ['up', [...PAQUETES, 'down', 'up', 'down']],
   ['exec', [...PAQUETES, 'down', 'up', 'exec', 'down']],
 ] as Array<[string, string[]]>) {
@@ -247,7 +247,10 @@ for (const [senal, codigo, momento] of [
     const desde = eventos.findIndex(({ nombre }) => nombre === 'colgado');
     const [pid] = eventos[desde].argumentos;
     expect(eventos.slice(desde + 1).map(({ argumentos }) => argumentos)).toEqual([
-      ['rm', '--force', '--volumes', `nandu-compania-empaquetar-${pid}`],
+      // El contenedor de paquete.mjs solo queda si se cortó mientras corría.
+      ...(momento === 'paquete'
+        ? [['rm', '--force', '--volumes', `nandu-compania-empaquetar-${pid}`]]
+        : []),
       [
         'compose',
         '-p',

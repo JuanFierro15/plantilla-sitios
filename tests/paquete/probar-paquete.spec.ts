@@ -27,7 +27,8 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 
 const { spawn, spawnSync } = childProcess;
-const { SIM_LOG, SIM_FALLA, SIM_SENAL, SIM_SENAL_EN, SIM_SIN_DOCKER } = process.env;
+const { SIM_LOG, SIM_FALLA, SIM_SENAL, SIM_SENAL_EN, SIM_SENAL_AL_MORIR, SIM_SIN_DOCKER } =
+  process.env;
 
 function nombreDe(comando, argumentos) {
   if (comando === 'docker') return argumentos[0] === 'compose' ? argumentos[5] : argumentos[0];
@@ -67,6 +68,10 @@ childProcess.spawn = (comando, argumentos, opciones) => {
     hijo = spawn('docker-que-no-existe', argumentos, opciones);
   } else if (nombre === 'paquete') {
     hijo = spawn(comando, argumentos, opciones);
+    // El script ya sabe que murió, pero todavía no ha hecho nada.
+    if (SIM_SENAL_AL_MORIR) {
+      hijo.on('exit', () => process.nextTick(() => process.emit(SIM_SENAL_AL_MORIR)));
+    }
   } else {
     hijo = spawn(process.execPath, ['-e', nombre === SIM_FALLA ? 'process.exit(7)' : ''], opciones);
   }
@@ -88,6 +93,7 @@ const env = Object.fromEntries(
 );
 appendFileSync(process.env.SIM_LOG, JSON.stringify({
   nombre: 'paquete',
+  pid: process.pid,
   argumentos: process.argv.slice(2),
   env,
   formulario: existsSync('src/components/formulario'),
@@ -95,6 +101,7 @@ appendFileSync(process.env.SIM_LOG, JSON.stringify({
   delEquipo: ['config.php', 'vendor/phpunit/viejo.php'].filter((a) => existsSync('servidor/privado/' + a)),
 }) + '\\n');
 if (process.env.SIM_FALLA === 'paquete') process.exit(7);
+if (process.env.SIM_FALLA === 'paquete-muere') process.kill(process.pid, 'SIGKILL');
 mkdirSync('paquete');
 writeFileSync('paquete/notas.txt', '');
 writeFileSync('paquete/sitio-2026-01-01-0000.tar.gz', '');
@@ -104,6 +111,7 @@ interface Evento {
   nombre: string;
   argumentos: string[];
   env: Record<string, string>;
+  pid?: number;
   formulario?: boolean;
   terminos?: string;
   delEquipo?: string[];
@@ -330,7 +338,7 @@ test('PP6. El paquete se arma con textos aprobados, sin las variables del equipo
   expect(paquete.delEquipo).toEqual(['config.php', 'vendor/phpunit/viejo.php']);
   expect(up.env).toEqual({ BASE_DATOS_IMAGEN: 'mysql:8.0', PAQUETE_PUERTO: '9443' });
   // Un paso que falla detiene los que siguen.
-  expect(exec.argumentos.at(-1)).toMatch(/^set -e\n/);
+  expect(exec.argumentos.at(-1)).toMatch(/^set -e\numask 0077\ntar -xpzf paquete\.tar\.gz\n/);
   expect(exec.argumentos.at(-1)).toContain("sed 's/__PUERTO__/9443/'");
 });
 
@@ -342,7 +350,7 @@ test('PP6. Sin PAQUETE_PUERTO usa el 8453', () => {
 });
 
 for (const [falla, esperados] of [
-  ['paquete', ['paquete']],
+  ['paquete', ['paquete', 'rm']],
   ['up', ['paquete', 'down', 'up', 'down']],
   ['exec', ['paquete', 'down', 'up', 'cp', 'cp', 'exec', 'down']],
   ['playwright', ['paquete', ...CON_MOTOR]],
@@ -370,6 +378,30 @@ test('PP7. Sin Docker instalado termina con error y borra la copia', () => {
   expect(existsSync(COPIA)).toBe(false);
 });
 
+const borrarContenedor = (pid: string | number | undefined): string[] => [
+  'rm',
+  '--force',
+  '--volumes',
+  `nandu-compania-empaquetar-${pid}`,
+];
+
+for (const [senal, esperado] of [
+  ['', { estado: 1, eventos: ['paquete', 'rm'] }],
+  // Ctrl+C les llega a los dos, y paquete.mjs puede morir primero.
+  ['SIGINT', { estado: 130, eventos: ['paquete', 'rm', 'down'] }],
+] as Array<[string, { estado: number; eventos: string[] }]>) {
+  test(`PP9. Si paquete.mjs muere de golpe${senal && ` justo antes de llegar ${senal}`}, se borra su contenedor`, () => {
+    const { estado, salida, eventos } = correr(['mysql'], {
+      SIM_FALLA: 'paquete-muere',
+      SIM_SENAL_AL_MORIR: senal,
+    });
+    expect(estado, salida).toBe(esperado.estado);
+    expect(nombres(eventos)).toEqual(esperado.eventos);
+    expect(eventos[1].argumentos).toEqual(borrarContenedor(eventos[0].pid));
+    expect(existsSync(COPIA)).toBe(false);
+  });
+}
+
 for (const [senal, codigo, momento] of [
   ['SIGINT', 130, 'playwright'],
   ['SIGTERM', 143, 'paquete'],
@@ -383,16 +415,12 @@ for (const [senal, codigo, momento] of [
     const desde = eventos.findIndex((evento) => evento.nombre === 'colgado');
     expect(desde).toBeGreaterThanOrEqual(0);
     const [pid] = eventos[desde].argumentos;
-    const [nieto, borrado, bajado, ...resto] = eventos.slice(desde + 1);
+    const [nieto, ...limpieza] = eventos.slice(desde + 1);
     expect(nieto.nombre).toBe('nieto');
-    expect(borrado.argumentos).toEqual([
-      'rm',
-      '--force',
-      '--volumes',
-      `nandu-compania-empaquetar-${pid}`,
-    ]);
-    expect(bajado.argumentos.slice(5)).toEqual(['down', '-v', '--remove-orphans']);
-    expect(resto).toEqual([]);
+    // El contenedor de paquete.mjs solo queda si se cortó mientras corría.
+    expect(nombres(limpieza)).toEqual(momento === 'paquete' ? ['rm', 'down'] : ['down']);
+    if (momento === 'paquete') expect(limpieza[0].argumentos).toEqual(borrarContenedor(pid));
+    expect(limpieza.at(-1)?.argumentos.slice(5)).toEqual(['down', '-v', '--remove-orphans']);
     for (const cerrado of [pid, nieto.argumentos[0]]) {
       await expect.poll(() => estaVivo(Number(cerrado)), { message: cerrado }).toBe(false);
     }

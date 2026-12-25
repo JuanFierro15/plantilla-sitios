@@ -158,7 +158,9 @@ test('C1. Cada dominio tiene su paquete extraído en su carpeta, al lado del sit
   for (const sitio of SITIOS) {
     const { web, privada, paquetes } = sitio.carpetas;
     await comprobarPortada(sitio, 1);
-    const delPaquete = cuenta(`tar -tzf ${paqueteDe(sitio, 1)}`).split('\n');
+    const delPaquete = cuenta(`tar -tzf ${paqueteDe(sitio, 1)}`)
+      .split('\n')
+      .filter((ruta) => !ruta.endsWith('/'));
     expect(delPaquete.length).toBeGreaterThan(50);
     const subidos = cuenta(`find ${web} ${privada} -type f -printf '%H/%P\\n'`)
       .split('\n')
@@ -340,11 +342,11 @@ for (const [sitio, otro] of PAREJAS) {
     }
 
     await comprobarPortada(sitio, 1);
-    await operar('actualizar', `tar -xzf ${paqueteDe(sitio, 2)}`, () =>
+    await operar('actualizar', `tar -xpzf ${paqueteDe(sitio, 2)}`, () =>
       comprobarPortada(sitio, 2),
     );
     await comprobarEnvio('actualizar');
-    await operar('volver atrás', `tar -xzf ${paqueteDe(sitio, 1)}`, () =>
+    await operar('volver atrás', `tar -xpzf ${paqueteDe(sitio, 1)}`, () =>
       comprobarPortada(sitio, 1),
     );
     await comprobarEnvio('volver atrás');
@@ -361,7 +363,7 @@ ${RETIRAR}`,
         expect((await pedir(sitio, '/api/solicitud.php')).estado).toBe(404);
       },
     );
-    await operar('volver a poner', `tar -xzf ${paqueteDe(sitio, 1)}`, async () => {
+    await operar('volver a poner', `tar -xpzf ${paqueteDe(sitio, 1)}`, async () => {
       await comprobarPortada(sitio, 1);
       expect(await pedir(sitio, '/api/solicitud.php')).toMatchObject({
         estado: 405,
@@ -402,13 +404,13 @@ for (const [sitio, otro] of PAREJAS) {
     const correctas = huellas();
     await comprobarPortada(sitio, 1);
 
-    cuenta(`tar -xzf ${paqueteDe(otro, 1)}`, carpetas.sitio);
+    cuenta(`tar -xpzf ${paqueteDe(otro, 1)}`, carpetas.sitio);
     await comprobarPortada(sitio, 1, otro);
     expect(huellas()).not.toBe(correctas);
     expect(estadoDeConfig(sitio)).toBe(config);
     expect(volcado(sitio.base)).toBe(datos);
 
-    cuenta(`tar -xzf ${paqueteDe(sitio, 1)}`, carpetas.sitio);
+    cuenta(`tar -xpzf ${paqueteDe(sitio, 1)}`, carpetas.sitio);
     await comprobarPortada(sitio, 1);
     expect(huellas()).toBe(correctas);
     expect(estadoDeConfig(sitio)).toBe(config);
