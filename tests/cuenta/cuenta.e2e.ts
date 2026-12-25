@@ -81,11 +81,14 @@ function archivosDe(sitio: Alojado): string[] {
   // Los dominios adicionales están dentro de la carpeta del principal.
   const buscar = `find ${sitio.carpetas.sitio} -path ${AGRUPA} -prune -o`;
   const lineas = cuenta(
-    `${buscar} -printf '%p %y %m %u %T@\\n'; ${buscar} -type f -exec sha256sum {} +`,
+    `${buscar} -printf '%p %y %m %u %T@\\n' && ${buscar} -type f -exec sha256sum {} +`,
   ).split('\n');
   expect(lineas.some((linea) => linea.includes(`${sitio.carpetas.web}/index.html`))).toBe(true);
   return lineas.sort();
 }
+
+const adicional = ({ dominio }: Alojado): Sitio | undefined =>
+  SITIOS.find((sitio) => sitio.dominio === dominio);
 
 /** Todo lo que no puede cambiar en un sitio cuando se trabaja en otro. */
 async function foto(sitio: Alojado) {
@@ -95,7 +98,7 @@ async function foto(sitio: Alojado) {
     respuestas[ruta] = `${estado} ${sha256(cuerpo)}`;
   }
   expect(respuestas['/']).toMatch(/^200 /);
-  const propio = SITIOS.find(({ dominio }) => dominio === sitio.dominio);
+  const propio = adicional(sitio);
   return {
     archivos: archivosDe(sitio),
     datos: propio ? volcado(propio.base) : null,
@@ -279,8 +282,12 @@ for (const desde of TODOS) {
         }),
       );
     }
-    // Y ese dominio sí estaba respondiendo.
-    expect((await pedir(desde, '/')).estado).toBe(200);
+    // Y ese dominio sí estaba respondiendo, con su página y no con la del principal.
+    const propio = adicional(desde);
+    if (propio) await comprobarPortada(propio, 1);
+    else {
+      expect(await pedir(desde, '/')).toMatchObject({ estado: 200, cuerpo: PRINCIPAL.pagina });
+    }
   });
 }
 

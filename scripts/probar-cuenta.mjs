@@ -74,6 +74,12 @@ const { docker, enLaCuenta, bajar } = ensayo;
 const leer = (...partes) =>
   readFileSync(path.join(raiz, ...partes), 'utf8').replaceAll('\r\n', '\n');
 
+/** Cambia todas las apariciones. Si no hay ninguna, el archivo es otro del que se espera. */
+function reemplazar(texto, buscado, valor, archivo) {
+  if (!texto.includes(buscado)) throw new Error(`${archivo} no trae ${buscado}.`);
+  return texto.replaceAll(buscado, () => valor);
+}
+
 function ponerVersion(copia, version) {
   const ruta = path.join(copia, 'src', 'layouts', 'Base.astro');
   const partes = readFileSync(ruta, 'utf8').split('</body>');
@@ -107,14 +113,18 @@ async function armarPaquetes() {
  * El permiso lleva los guiones bajos escapados, como los pone cPanel.
  */
 const sqlDe = ({ base, usuarios: { web, admin } }) =>
-  leer('servidor', 'docker', 'inicio', '01_base.sql')
-    .replaceAll('clave_sitio_pruebas', web.clave)
-    .replaceAll('clave_admin_pruebas', admin.clave)
-    .replaceAll('ON sitio.*', `ON \`${base.replaceAll('_', '\\_')}\`.*`)
-    .replaceAll('sitio', base);
+  [
+    ['clave_sitio_pruebas', web.clave],
+    ['clave_admin_pruebas', admin.clave],
+    ['ON sitio.*', `ON \`${base.replaceAll('_', '\\_')}\`.*`],
+    ['sitio', base],
+  ].reduce(
+    (texto, [buscado, valor]) => reemplazar(texto, buscado, valor, '01_base.sql'),
+    leer('servidor', 'docker', 'inicio', '01_base.sql'),
+  );
 
-const configDe = ({ origen, base, prefijo, usuarios: { web, admin } }) =>
-  Object.entries({
+function configDe({ origen, base, prefijo, usuarios: { web, admin } }) {
+  const config = Object.entries({
     __ORIGEN__: origen,
     __BASE__: base,
     __PREFIJO__: prefijo,
@@ -123,13 +133,22 @@ const configDe = ({ origen, base, prefijo, usuarios: { web, admin } }) =>
     __USUARIO_ADMIN__: admin.usuario,
     __CLAVE_ADMIN__: admin.clave,
   }).reduce(
-    (texto, [marca, valor]) => texto.replaceAll(marca, valor),
+    (texto, [marca, valor]) => reemplazar(texto, marca, valor, 'config.cuenta.php'),
     leer('tests', 'cuenta', 'config.cuenta.php'),
   );
+  // Una marca mal escrita dejaría lo mismo en los dos sitios. __DIR__ es de PHP y
+  // __MARCA__ está en el comentario que las explica.
+  const quedan = (config.match(/__\w+?__/g) ?? []).filter(
+    (marca) => !['__DIR__', '__MARCA__'].includes(marca),
+  );
+  if (quedan.length > 0) throw new Error(`config.cuenta.php trae ${quedan.join(', ')} sin cambiar.`);
+  return config;
+}
 
 // Lo que hace el hosting: el dominio y su raíz web, y la base con sus usuarios.
 async function agregarDominio(sitio) {
   const { dominio, carpetas: donde } = sitio;
+  const archivo = `sitio-${dominio}.conf`;
   await docker(
     'exec',
     '-T',
@@ -141,7 +160,12 @@ async function agregarDominio(sitio) {
       'cd /etc/apache2/sites-available',
       // Después de paquete.conf en orden alfabético: el primero atiende los
       // dominios que ningún otro nombra, y ese es el sitio principal.
-      `sed -e 's#${PRINCIPAL.carpetas.web}#${donde.web}#' -e 's#^<VirtualHost.*#&\\n    ServerName ${dominio}#' paquete.conf > sitio-${dominio}.conf`,
+      `sed -e 's#${PRINCIPAL.carpetas.web}#${donde.web}#' -e 's#^<VirtualHost.*#&\\n    ServerName ${dominio}#' paquete.conf > ${archivo}`,
+      // sed no avisa si no encontró qué cambiar.
+      ...[`DocumentRoot ${donde.web}`, `<Directory ${donde.web}>`, `ServerName ${dominio}`].map(
+        (linea) =>
+          `grep -qF '${linea}' ${archivo} || { echo 'A ${archivo} le falta: ${linea}' >&2; exit 1; }`,
+      ),
       `a2ensite sitio-${dominio}`,
     ].join('\n'),
   );
