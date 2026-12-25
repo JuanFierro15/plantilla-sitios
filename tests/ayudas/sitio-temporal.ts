@@ -121,13 +121,20 @@ const titulo = ciudad === null ? termino : \`\${termino} en \${ciudad}\`;
 
 /**
  * Aplica a la copia los pasos de la receta "Quitar el formulario" del README
- * que cambian lo compilado. Si el sitio ya no lo tiene, no hace nada.
+ * que cambian lo compilado y borran lo que trae la copia. Si el sitio ya no lo
+ * tiene, no hace nada.
  */
 export function quitarFormulario(carpeta: string): void {
   const componente = path.join(carpeta, 'src', 'components', 'formulario');
   if (!existsSync(componente)) return;
   rmSync(componente, { recursive: true, force: true });
-  rmSync(path.join(carpeta, 'src', 'lib', 'opciones-formulario.ts'), { force: true });
+  for (const archivo of [
+    'src/lib/opciones-formulario.ts',
+    'scripts/probar-formulario.mjs',
+    'servidor/docker/compose.formulario.yaml',
+  ]) {
+    rmSync(path.join(carpeta, archivo), { force: true });
+  }
   writeFileSync(path.join(carpeta, 'src', 'pages', 'index.astro'), PORTADA_SIN_FORMULARIO, 'utf8');
 }
 
