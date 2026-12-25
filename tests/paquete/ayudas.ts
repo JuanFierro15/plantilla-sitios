@@ -39,12 +39,12 @@ export function compose(...argumentos: string[]): Resultado {
 }
 
 /** Corre una orden con el usuario de la cuenta, como por SSH en el hosting. */
-export function cuenta(orden: string): string {
+export function cuenta(orden: string, usuario: string = CUENTA): string {
   const { estado, salida, error } = compose(
     'exec',
     '-T',
     '--user',
-    CUENTA,
+    usuario,
     '--workdir',
     CASA,
     'php',
@@ -116,6 +116,61 @@ export function comprobarRaizWeb(ademas: string[]): void {
   expect(cuenta(`find ${RAIZ_WEB} -mindepth 1 -type d ! -perm 755`)).toBe('');
 }
 
+/** Lo que hay en el .tar.gz: solo escribe en `carpetas` y no cambia la raíz web. */
+export function comprobarContenido(carpetas: string[]): string[] {
+  const nombres = cuenta('tar -tzf paquete.tar.gz').split('\n');
+  expect(nombres).toContain(`${RAIZ_WEB}/index.html`);
+  // Con la carpeta en el paquete, extraerlo le quitaría los permisos del hosting.
+  expect(nombres).not.toContain(`${RAIZ_WEB}/`);
+  expect(nombres.filter((n) => !carpetas.includes(n.split('/')[0]))).toEqual([]);
+  expect(nombres.filter((n) => n.split('/').includes('..'))).toEqual([]);
+  expect(new Set(nombres).size).toBe(nombres.length);
+  return nombres;
+}
+
+/**
+ * Los permisos son los del paquete con cualquier umask de la cuenta, también al
+ * extraerlo sobre carpetas que ya estaban mal.
+ */
+export function comprobarPermisos(carpetas: string[]): void {
+  const [, privada] = carpetas;
+  const yaEstaban = [`${RAIZ_WEB}/legal`, ...(privada ? [privada] : [])].join(' ');
+  const casos = [
+    ['0002', '-xpzf'],
+    ['0022', '-xpzf'],
+    ['0077', '-xpzf'],
+    // El umask común en los hostings, si a alguien se le olvida la p.
+    ['0002', '-xzf'],
+  ];
+  for (const [umask, opciones] of casos) {
+    for (const antes of ['', `mkdir -m 777 ${yaEstaban}`]) {
+      const caso = `umask ${umask}, tar ${opciones}, antes: ${antes || 'nada'}`;
+      const permisos = cuenta(
+        [
+          'set -e',
+          'rm -rf permisos; mkdir permisos; cd permisos',
+          `mkdir -m 750 ${RAIZ_WEB}`,
+          antes,
+          `umask ${umask}`,
+          `tar ${opciones} ../paquete.tar.gz`,
+          "find . -mindepth 1 -printf '%y%m %P\\n'",
+          'cd ..; rm -rf permisos',
+        ].join('\n'),
+      ).split('\n');
+      expect(permisos.length, caso).toBeGreaterThan(10);
+      expect(permisos.filter((linea) => !/^(?:f644|d755) /.test(linea)).sort(), caso).toEqual([
+        ...(privada ? [`d700 ${privada}`] : []),
+        `d750 ${RAIZ_WEB}`,
+      ]);
+    }
+  }
+}
+
+/** Apache suele correr con otro usuario, que entra a la raíz web por su grupo. */
+export function comprobarOtroUsuario(): void {
+  expect(cuenta(`find ${RAIZ_WEB} ! -readable`, 'www-data')).toBe('');
+}
+
 /** El .htaccess publicado pone la página 404, los encabezados y no deja listar carpetas. */
 export async function comprobarHtaccess(): Promise<void> {
   const encabezados = [
@@ -133,6 +188,16 @@ export async function comprobarHtaccess(): Promise<void> {
       expect(cabeceras[nombre.toLowerCase()], nombre).toBe(valor);
     }
   }
+
+  // Los enlaces del pie van sin la barra final.
+  const sinBarra = await pedirCruda('/legal/terminos');
+  expect(sinBarra.estado).toBe(301);
+  expect(sinBarra.cabeceras.location).toBe(`https://localhost:${PUERTO}/legal/terminos/`);
+  const terminos = await pedirCruda('/legal/terminos/');
+  expect(terminos.estado).toBe(200);
+  expect(terminos.cuerpo).toBe(
+    readFileSync(path.join(SITIO, 'dist', 'legal', 'terminos', 'index.html'), 'utf8'),
+  );
 
   expect((await pedirCruda('/legal/')).estado).toBe(403);
   // Sin él, este Apache sí la lista: el 403 es de nuestro archivo.

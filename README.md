@@ -82,6 +82,8 @@ La directiva `form-action 'self'` bloquea los formularios que envían a otro dom
 4. Borra la demo de Cloudflare Pages (o quita su despliegue) cuando el sitio final esté publicado.
 5. Si el sitio tiene el formulario, sube `vigentes.json` a la ruta configurada en `config.php` cada vez que recompiles el sitio (ver [Servidor del formulario](#servidor-del-formulario)).
 
+Si subes el archivo que arma `npm run paquete`, extráelo por SSH desde la carpeta de inicio de la cuenta con `tar -xpzf <paquete>.tar.gz`. La `p` deja los permisos que trae el paquete (644 los archivos, 755 las carpetas y 700 `servidor-formulario/`) sin importar el `umask` de la cuenta: con otros, algunos hostings responden `403` o `500`. Los de `public_html` no cambian. `config.php` no viene en el paquete: al crearlo, córrele `chmod 600`.
+
 ## Reglas de SEO
 
 Al terminar `npm run build`, una integración de Astro revisa el HTML solo de las páginas que genera Astro (toma la lista de páginas del build), no de los archivos `.html` copiados desde `public/`, como la verificación de Google Search Console. Aplica el mismo filtro que el sitemap: salta la `404`, `/prueba-jsonld` y, fuera del modo demo y de los sitios de muestra, las páginas con `<meta name="robots" content="noindex...">`. Además salta las páginas de redirección (`<meta http-equiv="refresh">`), en demo y fuera de demo. Las páginas revisadas son las del sitemap menos las que llevan `noindex` (salvo en demo y en los sitios de muestra, donde lo llevan todas) y las de redirección. Si alguna regla falla, el build imprime cada problema con la ruta de la página y la regla, y termina con un error. Si todo pasa, imprime `Revisión SEO: <n> páginas sin problemas`.
