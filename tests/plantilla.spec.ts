@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { SITIO_DE_MUESTRA } from '../src/lib/negocio.ts';
+import { negocio, SITIO_DE_MUESTRA } from '../src/lib/negocio.ts';
 
 const DIST = path.resolve(process.cwd(), 'dist-pruebas');
 const DIST_DEMO = path.resolve(process.cwd(), 'dist-demo');
@@ -203,9 +203,14 @@ test('6. canonical y og:url usan SITIO_URL, salvo en páginas con noindex', asyn
     'content',
     'https://ejemplo.com/',
   );
-  await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary');
-  await expect(page.locator('meta[property="og:image"]')).toHaveCount(0);
-  await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(0);
+  await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
+    'content',
+    negocio.imagenRedes ? 'summary_large_image' : 'summary',
+  );
+  await expect(page.locator('meta[property="og:image"]')).toHaveCount(negocio.imagenRedes ? 1 : 0);
+  await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(
+    negocio.buscadores ? 1 : 0,
+  );
 
   await page.goto('/404.html');
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute(

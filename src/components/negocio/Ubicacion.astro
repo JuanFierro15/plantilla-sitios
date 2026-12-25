@@ -1,0 +1,23 @@
+---
+import { negocio } from '../../lib/negocio.ts';
+import estilos from '../../styles/negocio.css?url';
+
+const { direccion, zona, ciudad, departamento } = negocio;
+const municipio = [ciudad, departamento].filter(Boolean).join(', ');
+---
+
+{
+  (direccion || municipio || zona) && (
+    <section class="negocio" id="ubicacion" aria-labelledby="ubicacion-titulo">
+      <link rel="stylesheet" href={estilos} />
+      <h2 id="ubicacion-titulo">Dónde estamos</h2>
+      {(direccion || municipio) && (
+        <address>
+          {direccion && <p>{direccion}</p>}
+          {municipio && <p>{municipio}</p>}
+        </address>
+      )}
+      {zona && <p class="negocio__zona">{zona}</p>}
+    </section>
+  )
+}
