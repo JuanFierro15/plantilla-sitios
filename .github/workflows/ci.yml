@@ -153,3 +153,26 @@ jobs:
           name: paquete-${{ matrix.variante }}-test-results
           path: test-results/paquete-e2e/
           retention-days: 7
+
+  cuenta:
+    name: Varios sitios en una cuenta
+    # Solo corre en la plantilla, y cuando corre el trabajo del paquete.
+    needs: cambios
+    if: ${{ !cancelled() && github.repository == 'JuanFierro15/plantilla-sitios' && needs.cambios.outputs.paquete != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:cuenta
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() }}
+        with:
+          name: cuenta-test-results
+          path: test-results/cuenta-e2e/
+          retention-days: 7

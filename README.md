@@ -168,6 +168,7 @@ npm test              # ejecuta las pruebas de Playwright
 npm run test:servidor # corre las pruebas PHPUnit del servidor en Docker
 npm run test:formulario # pruebas de punta a punta del formulario (necesita Docker)
 npm run test:paquete # prueba el paquete extraído en un Apache como el del hosting (necesita Docker)
+npm run test:cuenta # prueba varios sitios en una misma cuenta de cPanel (necesita Docker)
 npm run test:cliente # simula los datos de un cliente y corre Playwright en una copia
 ```
 
@@ -175,4 +176,6 @@ npm run test:cliente # simula los datos de un cliente y corre Playwright en una 
 
 `npm run test:cliente` es de la plantilla: copia el repositorio a `.cliente-simulado/`, aplica los datos de un cliente de prueba y corre Playwright en esa copia; en los sitios de clientes no se usa. Sin opciones usa la variante `completo`: nombre, textos legales sin reembolso, README y un `formulario.json` de un solo servicio. `npm run test:cliente -- --variante formulario tests/formulario tests/servidor` cambia solo `src/lib/formulario.json`, por uno de seis servicios, y corre esas dos carpetas.
 
-La suite completa (tipos, página, servidor, formulario, paquete y cliente simulado) corre en GitHub Actions en cada push de un PR y en `main`: `.github/workflows/ci.yml`. Las pruebas del servidor corren con MySQL 8.0 y con MariaDB 10.6; en un PR, la segunda solo si el PR cambia algo que la afecta. La prueba del paquete corre siempre en `main`, y en un PR también, salvo que solo cambie documentos u otras pruebas. Las listas están en `scripts/cambios-ci.mjs`. Si proteges `main` con checks obligatorios, no marques los del paquete ni el de MariaDB: un PR que no los corre quedaría esperándolos. En tu computador basta con las pruebas de lo que cambiaste, por ejemplo `npm test -- tests/seo.spec.ts`; el PR se fusiona cuando la suite de su último commit pasa.
+`npm run test:cuenta` también es de la plantilla y no se usa en los sitios de clientes: publica dos sitios más en la cuenta de un sitio principal y comprueba que publicar, actualizar o retirar uno no toca a los demás. Usa el puerto `8454` o el que indiques con `CUENTA_PUERTO`, así que puede correr a la vez que `npm run test:paquete`.
+
+La suite completa (tipos, página, servidor, formulario, paquete, varios sitios en una cuenta y cliente simulado) corre en GitHub Actions en cada push de un PR y en `main`: `.github/workflows/ci.yml`. Las pruebas del servidor corren con MySQL 8.0 y con MariaDB 10.6; en un PR, la segunda solo si el PR cambia algo que la afecta. La prueba del paquete corre siempre en `main`, y en un PR también, salvo que solo cambie documentos u otras pruebas; la de varios sitios en una cuenta corre en esos mismos casos, pero solo en el repositorio de la plantilla. Las listas están en `scripts/cambios-ci.mjs`. Si proteges `main` con checks obligatorios, no marques los del paquete, el de la cuenta ni el de MariaDB: un PR que no los corre quedaría esperándolos. En tu computador basta con las pruebas de lo que cambiaste, por ejemplo `npm test -- tests/seo.spec.ts`; el PR se fusiona cuando la suite de su último commit pasa.
