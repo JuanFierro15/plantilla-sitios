@@ -5,7 +5,9 @@ name: sitio-pruebas
 # el usuario de administracion puede crear los disparadores sin privilegios extra.
 services:
   db:
-    image: mysql:8.0
+    # No se sabe qué motor trae el hosting: las pruebas corren también con
+    # BASE_DATOS_IMAGEN=mariadb:10.6.
+    image: ${BASE_DATOS_IMAGEN:-mysql:8.0}
     command: ["--skip-log-bin"]
     environment:
       MYSQL_ROOT_PASSWORD: root_pruebas
@@ -29,6 +31,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    # Los que usa public/.htaccess. No van en la imagen: las pruebas del
+    # formulario la comparten y ahí la redirección a HTTPS no tiene quien responda.
+    command: ["sh", "-c", "a2enmod headers rewrite && exec apache2-foreground"]
     depends_on:
       db:
         condition: service_healthy

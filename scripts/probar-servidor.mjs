@@ -102,6 +102,25 @@ function prepararObjetivos(argumentos) {
   return { objetivos, copias };
 }
 
+// Sin esto, si la variable dejara de llegar a Docker, las pruebas pasarían con
+// el motor por defecto sin avisar.
+function esElMotorPedido() {
+  const [motor, version] = (process.env.BASE_DATOS_IMAGEN || 'mysql:8.0').split(':');
+  const { stdout, stderr } = spawnSync(
+    'docker',
+    [...baseCompose, 'exec', '-T', 'db', 'mysql', '-uroot', '-proot_pruebas', '-N', '-e', 'SELECT VERSION()'],
+    { cwd: raiz, encoding: 'utf8' },
+  );
+  const real = (stdout ?? '').trim();
+  console.log(`Motor de la base de datos: ${real}`);
+  // `8.0` acepta 8.0.41 y `8.0.4` no: la versión pedida puede traer el parche.
+  const mismaVersion = Boolean(version) && real.startsWith(version) && !/^\d/.test(real.slice(version.length));
+  if (mismaVersion && real.includes('MariaDB') === (motor === 'mariadb')) return true;
+  console.error(`Se pidió ${motor}:${version} y responde "${real}".`);
+  if (real === '') console.error(stderr);
+  return false;
+}
+
 const { objetivos, copias } = prepararObjetivos(process.argv.slice(2));
 
 async function ejecutar() {
@@ -112,6 +131,7 @@ async function ejecutar() {
 
     const arriba = await correrDocker(['up', '--build', '--wait']);
     if (arriba !== 0) return fallo(arriba);
+    if (!esElMotorPedido()) return 1;
 
     const composer = await correrDocker([
       'exec',

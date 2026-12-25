@@ -16,6 +16,25 @@ permissions:
   contents: read
 
 jobs:
+  # Los minutos del CI tienen tope: en un PR, la segunda base de datos corre
+  # solo si el PR cambia algo que la afecta. Si este trabajo falla, los que
+  # dependen de él corren completos.
+  cambios:
+    name: Qué cambió
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      bases: ${{ steps.decidir.outputs.bases }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - id: decidir
+        run: node scripts/cambios-ci.mjs
+
   pagina:
     name: Página (tipos y Playwright)
     runs-on: ubuntu-latest
@@ -62,9 +81,17 @@ jobs:
           retention-days: 7
 
   servidor:
-    name: Servidor (PHPUnit con MySQL)
+    name: Servidor (PHPUnit con ${{ matrix.base }})
+    needs: cambios
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        base: ${{ fromJSON(needs.cambios.outputs.bases || '["mysql:8.0","mariadb:10.6"]') }}
+    env:
+      BASE_DATOS_IMAGEN: ${{ matrix.base }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
