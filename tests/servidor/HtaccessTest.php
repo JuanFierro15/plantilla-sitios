@@ -18,18 +18,14 @@ final class HtaccessTest extends TestCase
 
     private string $nombre;
 
-    private string $raiz;
+    private string $raiz = '';
 
     /** @var array<string, string> los de public/_headers: si un cliente los cambia, cambian aquí */
     private array $encabezados = [];
 
     protected function setUp(): void
     {
-        preg_match_all('/^\s+([A-Za-z-]+):\s*(.+?)\s*$/m', (string) file_get_contents('/repo/public/_headers'), $lineas, PREG_SET_ORDER);
-        foreach ($lineas as [, $nombre, $valor]) {
-            $this->encabezados[strtolower($nombre)] = $valor;
-        }
-        $this->assertCount(6, $this->encabezados);
+        $this->encabezados = $this->leerEncabezados();
         $this->nombre = 'prueba-' . bin2hex(random_bytes(6));
         $this->raiz = '/home/sitio/public_html/' . $this->nombre;
         mkdir($this->raiz, 0755, true);
@@ -38,7 +34,10 @@ final class HtaccessTest extends TestCase
 
     protected function tearDown(): void
     {
-        exec('rm -rf ' . escapeshellarg($this->raiz));
+        // Vacía si setUp falló antes de crearla: esa falla es la que hay que ver.
+        if ($this->raiz !== '') {
+            exec('rm -rf ' . escapeshellarg($this->raiz));
+        }
     }
 
     public function testLosDocumentosLegalesLleganEnUtf8YConLosMismosBytes(): void
@@ -53,7 +52,7 @@ final class HtaccessTest extends TestCase
             $respuesta = $this->pedir($relativa);
 
             $this->assertSame(200, $respuesta['status'], $relativa);
-            $this->assertSame('text/markdown; charset=utf-8', $respuesta['cabeceras']['content-type'] ?? null, $relativa);
+            $this->assertSame(['text/markdown; charset=utf-8'], $respuesta['cabeceras']['content-type'] ?? null, $relativa);
             $this->assertSame(hash_file('sha256', $ruta), hash('sha256', $respuesta['cuerpo']), $relativa);
             $this->assertEncabezados($respuesta['cabeceras'], $relativa);
         }
@@ -67,7 +66,7 @@ final class HtaccessTest extends TestCase
             $respuesta = $this->pedir($archivo);
 
             $this->assertSame(200, $respuesta['status'], $archivo);
-            $this->assertSame($tipo, $respuesta['cabeceras']['content-type'] ?? null, $archivo);
+            $this->assertSame([$tipo], $respuesta['cabeceras']['content-type'] ?? null, $archivo);
             $this->assertEncabezados($respuesta['cabeceras'], $archivo);
         }
     }
@@ -79,22 +78,48 @@ final class HtaccessTest extends TestCase
         $respuesta = $this->pedir('v1.md', []);
 
         $this->assertSame(301, $respuesta['status']);
-        $this->assertSame("https://localhost/{$this->nombre}/v1.md", $respuesta['cabeceras']['location'] ?? null);
+        $this->assertSame(["https://localhost/{$this->nombre}/v1.md"], $respuesta['cabeceras']['location'] ?? null);
     }
 
     /**
-     * @param array<string, string> $cabeceras
+     * Los de la única regla de _headers, que vale para todo el sitio. Con otra
+     * ruta, o sin sangría, Cloudflare deja páginas sin esos encabezados.
+     *
+     * @return array<string, string>
+     */
+    private function leerEncabezados(): array
+    {
+        $lineas = preg_split('/\R/', (string) file_get_contents('/repo/public/_headers')) ?: [];
+        // Cloudflare se salta las líneas vacías y los comentarios.
+        $lineas = array_values(preg_grep('/^\s*(#|$)/', $lineas, PREG_GREP_INVERT) ?: []);
+        $this->assertSame('/*', array_shift($lineas), '_headers empieza por la regla de todo el sitio');
+        $encabezados = [];
+        foreach ($lineas as $linea) {
+            $this->assertSame(1, preg_match('/^[ \t]+([A-Za-z-]+):[ \t]*(\S.*?)[ \t]*$/D', $linea, $partes), "_headers: no es un encabezado de esa regla: {$linea}");
+            $nombre = strtolower($partes[1]);
+            $this->assertArrayNotHasKey($nombre, $encabezados, "_headers repite {$nombre}");
+            $encabezados[$nombre] = $partes[2];
+        }
+        $this->assertCount(6, $encabezados);
+
+        return $encabezados;
+    }
+
+    /**
+     * Cada uno llega una sola vez y con su valor.
+     *
+     * @param array<string, list<string>> $cabeceras
      */
     private function assertEncabezados(array $cabeceras, string $archivo): void
     {
         foreach ($this->encabezados as $nombre => $valor) {
-            $this->assertSame($valor, $cabeceras[$nombre] ?? null, "{$archivo}: {$nombre}");
+            $this->assertSame([$valor], $cabeceras[$nombre] ?? [], "{$archivo}: {$nombre}");
         }
     }
 
     /**
      * @param list<string> $cabeceras por defecto, como si el proxy del hosting ya hubiera recibido HTTPS
-     * @return array{status: int, cabeceras: array<string, string>, cuerpo: string}
+     * @return array{status: int, cabeceras: array<string, list<string>>, cuerpo: string}
      */
     private function pedir(string $ruta, array $cabeceras = ['X-Forwarded-Proto: https']): array
     {
@@ -107,7 +132,7 @@ final class HtaccessTest extends TestCase
             CURLOPT_HEADERFUNCTION => static function ($ch, string $linea) use (&$recibidas): int {
                 $partes = explode(':', $linea, 2);
                 if (count($partes) === 2) {
-                    $recibidas[strtolower(trim($partes[0]))] = trim($partes[1]);
+                    $recibidas[strtolower(trim($partes[0]))][] = trim($partes[1]);
                 }
 
                 return strlen($linea);

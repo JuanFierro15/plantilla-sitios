@@ -85,29 +85,35 @@ function construirDemo(valorSitioDemo: string): void {
   construirEnDistDemo({ SITIO_DEMO: valorSitioDemo });
 }
 
+// Una sola regla, para todo el sitio: con otra ruta, o sin sangría, Cloudflare
+// deja páginas sin esos encabezados. Las líneas vacías y los comentarios se los salta.
 function parsearHeadersCloudflare(texto: string): Map<string, string> {
   const mapa = new Map<string, string>();
-  for (const linea of texto.split(/\r?\n/)) {
-    const limpia = linea.trim();
-    if (!limpia || limpia.startsWith('#') || limpia === '/*') {
-      continue;
-    }
-    const separador = limpia.indexOf(':');
-    if (separador === -1) {
-      continue;
-    }
-    mapa.set(limpia.slice(0, separador).trim(), limpia.slice(separador + 1).trim());
+  const [regla, ...lineas] = texto.split(/\r?\n/).filter((linea) => !/^\s*(?:#|$)/.test(linea));
+  expect(regla, '_headers empieza por la regla de todo el sitio').toBe('/*');
+  for (const linea of lineas) {
+    const [, nombre, valor] = /^[ \t]+([A-Za-z-]+):[ \t]*(\S.*?)[ \t]*$/.exec(linea) ?? [];
+    expect(nombre, `_headers: no es un encabezado de esa regla: ${linea}`).toBeDefined();
+    expect(mapa.has(nombre), `_headers repite ${nombre}`).toBe(false);
+    mapa.set(nombre, valor);
   }
   return mapa;
 }
 
-function parsearHeadersHtaccess(texto: string): Map<string, string> {
+// Los de seguridad van solo con `Header always set`: con otra forma, Apache los
+// envía dos veces o los quita.
+function parsearHeadersHtaccess(texto: string, deSeguridad: string[]): Map<string, string> {
   const mapa = new Map<string, string>();
-  for (const linea of texto.split(/\r?\n/)) {
-    const coincidencia = linea.trim().match(/^Header\s+always\s+set\s+(\S+)\s+"(.*)"$/i);
+  for (const linea of texto.split(/\r?\n/).map((cruda) => cruda.trim())) {
+    if (!/^Header\s/i.test(linea)) continue;
+    const coincidencia = /^Header\s+always\s+set\s+(\S+)\s+"(.*)"$/i.exec(linea);
     if (coincidencia) {
+      expect(mapa.has(coincidencia[1]), `.htaccess repite ${coincidencia[1]}`).toBe(false);
       mapa.set(coincidencia[1], coincidencia[2]);
+      continue;
     }
+    const tocado = deSeguridad.find((nombre) => linea.toLowerCase().includes(nombre.toLowerCase()));
+    expect(tocado, `.htaccess: ${linea}`).toBeUndefined();
   }
   return mapa;
 }
@@ -347,7 +353,7 @@ test('11. _headers y .htaccess declaran los mismos seis encabezados de seguridad
   const textoCloudflare = readFileSync(path.join(DIST, '_headers'), 'utf8');
   const textoHtaccess = readFileSync(path.join(DIST, '.htaccess'), 'utf8');
   const headersCloudflare = parsearHeadersCloudflare(textoCloudflare);
-  const headersHtaccess = parsearHeadersHtaccess(textoHtaccess);
+  const headersHtaccess = parsearHeadersHtaccess(textoHtaccess, Object.keys(esperados));
 
   expect(headersCloudflare.size).toBe(6);
   expect(headersHtaccess.size).toBe(6);
