@@ -136,7 +136,8 @@ el mismo día. Si en A no coincidió el nombre o pide por otra persona, haz solo
 **El responsable de los datos** es quien decide sobre ellos en el negocio; si nadie más
 lo hace, el dueño. Si eres tú, decídelo con el abogado. Le tocan, entre otros:
 
-- nadie contesta, o contestan que no la hicieron;
+- nadie contesta, o contestan que no la hicieron. Lo segundo vale solo para ese caso: si
+  después piden algo desde ese teléfono, es un caso nuevo;
 - la persona ya no tiene ese teléfono, o no sabes a qué número escribir;
 - el nombre no coincide, el radicado no existe o la solicitud está suprimida;
 - alguien pide por otra persona, o el titular murió, **aunque escriba desde el teléfono
@@ -153,11 +154,16 @@ php servidor-formulario/titular.php evento consulta --canal whatsapp --atendio "
 
 El responsable decide con el abogado qué prueba pedir (en un reclamo, en los 5 días
 siguientes) y qué responder. Mientras no lo decida por escrito, no se muestra, cambia ni
-borra nada, salvo que el titular confirme antes desde el teléfono guardado, como en A o en
-B. Si el plazo va a vencer, avísale a la persona antes, con el motivo, como dice la tabla
-del comienzo. Si lo aprueba y la solicitud sigue activa, hazlo como en el paso 3. Si no, o
-si la solicitud está suprimida, anota lo que se decidió con otro `evento` del mismo tipo,
-también sin `--radicado`.
+borra nada. **Hay una sola excepción:** si el caso le pasó porque nadie contestó o porque
+la petición llegó por otro número o medio, el titular todavía puede confirmar desde el
+teléfono guardado, como en A o en B. No vale si desde ese teléfono dieron un nombre que no
+coincide o pidieron por otra persona, ni si el titular murió: eso queda con el
+responsable, también en las peticiones que lleguen después.
+
+Si el plazo va a vencer, avísale a la persona antes, con el motivo, como dice la tabla del
+comienzo. Si el responsable lo aprueba y la solicitud sigue activa, hazlo como en el paso
+3. Si no, o si la solicitud está suprimida, anota lo que se decidió con otro `evento` del
+mismo tipo, también sin `--radicado`.
 
 Si alguien escribe por WhatsApp sin radicado y `buscar` con su número no muestra nada,
 dile que con ese número no aparece ninguna y pregúntale por el radicado o por otro número.
