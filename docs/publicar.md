@@ -67,7 +67,9 @@ otro sitio, lo reemplazaría.
 1. En **Domains**, mira la carpeta (**Document Root**) del dominio. Debe ser
    `public_html`. **Si es otra, para:** el dominio está agregado a una cuenta que
    ya tiene otro sitio, y esta guía no sirve ahí. En esa cuenta, la carpeta
-   privada podría quedar dentro de la web.
+   privada podría quedar dentro de la web. Mira también los demás dominios y
+   subdominios: **si la carpeta de alguno está dentro de `public_html`, para,**
+   porque al actualizar se quitaría.
 2. Por SSH o en **Terminal**, con el dominio en la primera línea:
 
    ```bash
@@ -100,7 +102,7 @@ de comprobarlos con tus ojos:
 - lo que hay en `public_html` es la página de ejemplo del hosting, que se borra
   en el paso 5.3;
 - `servidor-formulario` la dejó a medias una publicación de este mismo sitio que
-  no llegó al paso 6.
+  no terminó el paso 6: no tiene `config.php`, o todavía es el del ejemplo.
 
 En cualquier otro caso, el sitio necesita su propia cuenta de cPanel. Publicar
 varios sitios en una misma cuenta está pendiente en la issue #34.
@@ -194,7 +196,7 @@ los disparadores que protegen el registro de autorizaciones.
 
 ## 6. `config.php` (formulario)
 
-Si `servidor-formulario/config.php` ya existe y está lleno, salta este paso.
+Si `servidor-formulario/config.php` ya está lleno, salta este paso.
 
 ```bash
 cd ~/servidor-formulario
@@ -375,8 +377,8 @@ Al terminar, borra el proyecto de la demo en Cloudflare Pages.
 4. **(formulario)** Aplica otra vez la versión de PHP (paso 5.5) y corre
    `php servidor-formulario/migrar.php`.
 5. Repite las comprobaciones, incluidos el envío de prueba y su supresión. Cuando
-   pasen, borra la carpeta `anterior-…`; si habías puesto a mano algún archivo en
-   `public_html`, está ahí.
+   pasen, borra la carpeta `anterior-…`. Si habías puesto a mano algún archivo en
+   `public_html`, está ahí: cópialo de vuelta antes.
 
 Lo público y lo privado van siempre juntos, del mismo paquete: si las versiones
 de los documentos no coinciden, el servidor rechaza todos los envíos con
@@ -412,17 +414,20 @@ find public_html -mindepth 1 -maxdepth 1 ! -name cgi-bin ! -name .well-known -ex
 ls -A public_html
 ```
 
-En la lista solo pueden quedar `cgi-bin` y `.well-known`. Para ponerlo
-de nuevo, repite los pasos 5.4 y 5.5 y devuelve los ajustes de PHP que cPanel guarda
-en `public_html`, si los había:
+En la lista solo pueden quedar `cgi-bin` y `.well-known`. `config.php` y la base
+siguen como estaban. **Para ponerlo de nuevo:**
 
-```bash
-cd ~
-for ajuste in .user.ini php.ini; do
-  if [ -f 'retirado-<fecha>'/"$ajuste" ]; then cp -p 'retirado-<fecha>'/"$ajuste" public_html/; fi
-done
-```
+1. Corre el bloque de «Subir una versión nueva» (paso 3) con el paquete que
+   estaba publicado o con uno corregido, **no con el que falló**.
+2. Devuelve los ajustes de PHP que cPanel guarda en `public_html`, si los había:
 
-`retirado-<fecha>` es la carpeta que creó el bloque de arriba (mírala con
-`ls -d retirado-*`). Después repite las comprobaciones. Los pasos 6 y 7 no se repiten
-si ya los habías hecho: `config.php` y la base siguen como estaban.
+   ```bash
+   cd ~
+   for ajuste in .user.ini php.ini; do
+     ultimo=$(ls -t retirado-*/"$ajuste" 2>/dev/null | head -n 1)
+     if [ -n "$ultimo" ] && [ ! -e "public_html/$ajuste" ]; then cp -p "$ultimo" public_html/; fi
+   done
+   ```
+
+3. **(formulario)** Aplica otra vez la versión de PHP (paso 5.5).
+4. Repite las comprobaciones.

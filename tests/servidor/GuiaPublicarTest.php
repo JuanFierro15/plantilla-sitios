@@ -8,9 +8,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Corre tres comandos de docs/publicar.md sobre cuentas de cPanel de mentira: el
- * primero, que evita reemplazar el sitio de otro cliente, el que sube una versión
- * nueva o vuelve atrás, y el que retira el sitio.
+ * Corre comandos de docs/publicar.md sobre cuentas de cPanel de mentira: el que
+ * evita reemplazar otro sitio, el que crea config.php, el que compara las
+ * huellas, el que sube una versión nueva o vuelve atrás, y los que retiran el
+ * sitio y devuelven sus ajustes.
  */
 final class GuiaPublicarTest extends TestCase
 {
@@ -109,6 +110,10 @@ final class GuiaPublicarTest extends TestCase
                 ['public_html/index.html' => self::NUESTRA, $privado => '<?php return ["origenes" => ["https://cliente.com"]];'],
                 self::ACTUALIZACION,
             ],
+            'servidor con el config.php del ejemplo' => [
+                ['public_html/index.html' => self::NUESTRA, $privado => (string) file_get_contents(__DIR__ . '/../../servidor/privado/config.ejemplo.php')],
+                self::PRIVADO,
+            ],
             'servidor sin config.php' => [['servidor-formulario/migrar.php' => ''], self::PRIVADO],
         ];
     }
@@ -130,6 +135,52 @@ final class GuiaPublicarTest extends TestCase
         rmdir($this->cuenta . '/public_html');
 
         $this->assertSame([self::SIN_RAIZ], $this->correr('/```bash\n(\s+dominio=.*?)```/s'));
+    }
+
+    public function testCrearConfigPhpNoReemplazaElQueYaEstaLleno(): void
+    {
+        $crear = '/```bash\n(cd ~\/servidor-formulario\n.*?)```/s';
+        $this->escribir(['servidor-formulario/config.ejemplo.php' => 'ejemplo']);
+        foreach (['ejemplo', 'clave'] as $contenido) {
+            $this->escribir($contenido === 'clave' ? ['servidor-formulario/config.php' => 'clave'] : []);
+
+            $salida = $this->correr($crear);
+
+            $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $salida[0]);
+            $this->assertSame($contenido, file_get_contents($this->cuenta . '/servidor-formulario/config.php'));
+            $this->assertSame(0600, fileperms($this->cuenta . '/servidor-formulario/config.php') & 0777);
+        }
+    }
+
+    public function testLasHuellasSeComparanConLaVersionDeCadaDocumento(): void
+    {
+        $documentos = [];
+        foreach (['terminos' => 2, 'cookies' => 1, 'reembolso' => 1] as $documento => $version) {
+            $documentos[$documento] = ['version' => $version, 'huella' => hash('sha256', "{$documento} v{$version}")];
+        }
+        $this->escribir([
+            'servidor-formulario/vigentes.json' => json_encode([
+                'documentos' => $documentos + ['aviso-privacidad' => ['version' => 1, 'huella' => 'x']],
+            ], JSON_THROW_ON_ERROR),
+            'web/legal/terminos/v1.md' => 'terminos v1',
+            'web/legal/terminos/v2.md' => 'terminos v2',
+            'web/legal/cookies/v1.md' => 'cambiado',
+            // En lugar de internet, lee la carpeta web/.
+            'curl' => "#!/bin/sh\ncat \"\$HOME/web/\${2#https://cliente.com/}\" 2>/dev/null || printf 'No existe'\n",
+        ]);
+        chmod($this->cuenta . '/curl', 0755);
+
+        $this->assertSame(
+            ['ok terminos v2', 'NO COINCIDE cookies v1', 'NO COINCIDE reembolso v1'],
+            $this->correr('/```bash\n(\s*cd ~\n\s*php -r (?:(?!```).)*?sha256sum.*?)```/s'),
+        );
+    }
+
+    public function testLaGuiaSiempreExtraeConLosPermisosDelPaquete(): void
+    {
+        // Como root, tar los pone igual: aquí no se nota si falta la p.
+        preg_match_all('/tar -x\S*/', (string) file_get_contents(__DIR__ . '/../../docs/publicar.md'), $extraer);
+        $this->assertSame(['tar -xpzf', 'tar -xpzf'], $extraer[0]);
     }
 
     public function testActualizarYVolverAtrasSoloDejanLoQueTraeElPaquete(): void
@@ -220,6 +271,34 @@ final class GuiaPublicarTest extends TestCase
         $this->assertSame(['dos', 'uno'], $retirados);
     }
 
+    public function testAlPonerloDeNuevoVuelvenLosUltimosAjustesDePhp(): void
+    {
+        $devolver = '/```bash\n(\s*cd ~\n\s*for ajuste .*?)```/s';
+        $this->escribir(['public_html/index.html' => 'nuevo']);
+        $this->assertSame([], $this->correr($devolver));
+        $this->assertSame(['public_html/index.html' => 'nuevo'], $this->publicados());
+
+        // El retiro más nuevo no tenía php.ini, y su carpeta no es la última por nombre.
+        $this->escribir([
+            'retirado-20270105-zzzz/.user.ini' => 'viejo',
+            'retirado-20270105-zzzz/php.ini' => 'viejo',
+            'retirado-20270105-aaaa/.user.ini' => 'último',
+        ]);
+        touch($this->cuenta . '/retirado-20270105-zzzz/.user.ini', time() - 60);
+        $this->assertSame([], $this->correr($devolver));
+        $esperados = [
+            'public_html/.user.ini' => 'último',
+            'public_html/index.html' => 'nuevo',
+            'public_html/php.ini' => 'viejo',
+        ];
+        $this->assertSame($esperados, $this->publicados());
+
+        // Uno que ya está en public_html no se cambia.
+        $this->escribir(['public_html/php.ini' => 'de ahora']);
+        $this->correr($devolver);
+        $this->assertSame('de ahora', file_get_contents($this->cuenta . '/public_html/php.ini'));
+    }
+
     /**
      * @param array<string, string> $archivos
      */
@@ -275,7 +354,7 @@ final class GuiaPublicarTest extends TestCase
         $guia = str_replace("\r\n", "\n", (string) file_get_contents(__DIR__ . '/../../docs/publicar.md'));
         $this->assertSame(1, preg_match($patron, $guia, $bloque));
         $comando = str_replace(['<dominio>', '<paquete>'], ['cliente.com', $paquete], $bloque[1]);
-        exec('HOME=' . escapeshellarg($this->cuenta) . ' bash -c ' . escapeshellarg($comando) . ' 2>&1', $salida, $codigo);
+        exec('HOME=' . escapeshellarg($this->cuenta) . ' PATH="$HOME:$PATH" bash -c ' . escapeshellarg($comando) . ' 2>&1', $salida, $codigo);
         $this->assertSame(0, $codigo, implode("\n", $salida));
 
         return $salida;
