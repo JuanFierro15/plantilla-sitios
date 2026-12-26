@@ -56,7 +56,7 @@ final class EndpointsSolicitudTest extends TestCase
         $this->assertSame('cotizacion', $solicitud['tipo']);
         $this->assertSame('agora', $solicitud['servicio']);
         $this->assertSame('Ana Pérez', $solicitud['nombre']);
-        $this->assertSame('3107740572', $solicitud['telefono']);
+        $this->assertSame('3000000000', $solicitud['telefono']);
         $this->assertSame('Quiero una página para mi tienda.', $solicitud['mensaje']);
         $this->assertSame('nueva', $solicitud['estado']);
         $this->assertNull($solicitud['suprimida_utc']);
@@ -313,20 +313,20 @@ final class EndpointsSolicitudTest extends TestCase
     public function testTelefonoSeNormalizaYValidaLimites(): void
     {
         $payload = Soporte::payload();
-        $payload['telefono'] = '310 774 0572';
+        $payload['telefono'] = '300 000 0000';
         $r1 = Soporte::peticion('POST', $payload);
         $this->assertSame(201, $r1['status'], $r1['cuerpo']);
 
-        $payload['telefono'] = '+57 (310) 774-0572';
+        $payload['telefono'] = '+57 (300) 000-0000';
         $r2 = Soporte::peticion('POST', $payload);
         $this->assertSame(201, $r2['status'], $r2['cuerpo']);
 
         $guardados = Soporte::pdoAdmin()
             ->query('SELECT telefono FROM solicitudes ORDER BY id')
             ->fetchAll(\PDO::FETCH_COLUMN);
-        $this->assertSame(['3107740572', '+573107740572'], $guardados);
+        $this->assertSame(['3000000000', '+573000000000'], $guardados);
 
-        foreach (['123456', '1234567890123456', '310ABC0572', '310+7740572', '310 774'] as $invalido) {
+        foreach (['123456', '1234567890123456', '300ABC0000', '300+0000000', '300 000'] as $invalido) {
             $payload['telefono'] = $invalido;
             $respuesta = Soporte::peticion('POST', $payload);
             $this->assertSame(422, $respuesta['status'], $invalido);
@@ -583,7 +583,7 @@ final class EndpointsSolicitudTest extends TestCase
         );
         $payload = Soporte::payload();
         $payload['nombre'] = 'NombreSecreto';
-        $payload['telefono'] = '3107740572';
+        $payload['telefono'] = '3000000000';
         $payload['mensaje'] = 'MensajeSecretoLargo';
         $servidor = [
             'REQUEST_METHOD' => 'POST',
@@ -612,7 +612,7 @@ final class EndpointsSolicitudTest extends TestCase
         $log = (string) file_get_contents($rutaLog);
         unlink($rutaLog);
         $this->assertNotSame('', trim($log));
-        foreach (['NombreSecreto', '3107740572', 'MensajeSecretoLargo', '198.51.100.77', 'Agente Secreto'] as $dato) {
+        foreach (['NombreSecreto', '3000000000', 'MensajeSecretoLargo', '198.51.100.77', 'Agente Secreto'] as $dato) {
             $this->assertStringNotContainsString($dato, $log);
         }
     }

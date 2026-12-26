@@ -34,7 +34,7 @@ final class NotificadorCorreoTest extends TestCase
         string $radicado = 'PH-20261219-0001',
         string $tipo = 'cotizacion',
         string $servicio = 'agora',
-        ?string $telefono = '3107740572',
+        ?string $telefono = '3000000000',
         ?string $mensaje = 'Quiero una página para mi tienda.',
     ): SolicitudGuardada {
         $etiquetaServicio = Soporte::vigentes()['servicios'][$servicio] ?? null;
@@ -90,8 +90,8 @@ final class NotificadorCorreoTest extends TestCase
                 'Tipo: Cotización',
                 'Servicio: Ágora',
                 'Nombre: Ana Pérez',
-                'Teléfono: 3107740572',
-                'WhatsApp: https://wa.me/573107740572',
+                'Teléfono: 3000000000',
+                'WhatsApp: https://wa.me/573000000000',
                 'Mensaje:',
                 'Quiero una página para mi tienda.',
             ],
@@ -121,11 +121,11 @@ final class NotificadorCorreoTest extends TestCase
     public function testLineaWhatsAppSegunElTelefono(): void
     {
         $casos = [
-            ['3107740572', 'WhatsApp: https://wa.me/573107740572'],
-            ['+573107740572', 'WhatsApp: https://wa.me/573107740572'],
+            ['3000000000', 'WhatsApp: https://wa.me/573000000000'],
+            ['+573000000000', 'WhatsApp: https://wa.me/573000000000'],
             ['6088712345', null],
-            ['31077405', null],
-            ['31077405720', null],
+            ['30000000', null],
+            ['30000000000', null],
             [null, null],
         ];
         foreach ($casos as [$telefono, $esperada]) {
@@ -325,7 +325,7 @@ final class NotificadorCorreoTest extends TestCase
 
     public function testWhatsAppConSignoMasMalPuestoNoGeneraLinea(): void
     {
-        foreach (['3107740572+', 'x+573107740572', '+573107740572x'] as $telefono) {
+        foreach (['3000000000+', 'x+573000000000', '+573000000000x'] as $telefono) {
             Soporte::limpiarCorreos();
             $notificador = new NotificadorCorreo($this->configuracion());
             $correo = $this->enviarYLeer($notificador, $this->solicitud(telefono: $telefono));

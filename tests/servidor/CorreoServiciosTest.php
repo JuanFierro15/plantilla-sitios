@@ -74,7 +74,7 @@ final class CorreoServiciosTest extends TestCase
             'cotizacion',
             'corte',
             'Ana Pérez',
-            '3107740572',
+            '3000000000',
             'Quiero corte.',
             'Corte & barba <premium>',
         );
@@ -90,7 +90,7 @@ final class CorreoServiciosTest extends TestCase
             'pqr',
             'pqr',
             'Ana Pérez',
-            '3107740572',
+            '3000000000',
             'Mensaje de prueba largo.',
         );
         $notificador->notificar($pqr);
@@ -105,7 +105,7 @@ final class CorreoServiciosTest extends TestCase
             'datos-personales',
             'datos-personales',
             'Ana Pérez',
-            '3107740572',
+            '3000000000',
             'Mensaje de prueba largo.',
         );
         $notificador->notificar($datos);
@@ -120,7 +120,7 @@ final class CorreoServiciosTest extends TestCase
             'cotizacion',
             'corte',
             'Ana Pérez',
-            '3107740572',
+            '3000000000',
             'Quiero corte.',
         );
         $notificador->notificar($sinEtiqueta);

@@ -139,7 +139,7 @@ test('S2. Un envío con el primer servicio y otro con el último mandan su id y 
 
   for (const [indice, id] of elegidos.entries()) {
     await form.locator('[name="nombre"]').fill('Ana María Pérez');
-    await form.locator('[name="telefono"]').fill('310 774 0572');
+    await form.locator('[name="telefono"]').fill('300 000 0000');
     await form.locator('[name="servicio"]').selectOption({ value: id });
     await form.locator('[name="terminos"]').check();
     await form.locator('[name="datos"]').check();
