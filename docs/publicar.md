@@ -102,7 +102,8 @@ de comprobarlos con tus ojos:
 - lo que hay en `public_html` es la página de ejemplo del hosting, que se borra
   en el paso 5.3;
 - `servidor-formulario` la dejó a medias una publicación de este mismo sitio que
-  no terminó el paso 6: no tiene `config.php`, o todavía es el del ejemplo.
+  no terminó el paso 6: no tiene `config.php`, o su `origenes` todavía tiene el dominio del
+  ejemplo, `https://cliente.example`.
 
 En cualquier otro caso, el sitio necesita su propia cuenta de cPanel. Publicar
 varios sitios en una misma cuenta está pendiente en la issue #34.
@@ -376,9 +377,10 @@ Al terminar, borra el proyecto de la demo en Cloudflare Pages.
    cualquier otro error, corre el bloque otra vez con el paquete anterior.
 4. **(formulario)** Aplica otra vez la versión de PHP (paso 5.5) y corre
    `php servidor-formulario/migrar.php`.
-5. Repite las comprobaciones, incluidos el envío de prueba y su supresión. Cuando
-   pasen, borra la carpeta `anterior-…`. Si habías puesto a mano algún archivo en
-   `public_html`, está ahí: cópialo de vuelta antes.
+5. Si habías puesto a mano algún archivo en `public_html`, cópialo de vuelta: está en `web`,
+   dentro de alguna de las carpetas `anterior-…`, no siempre la última. Después repite las
+   comprobaciones, incluidos el envío de prueba y su supresión. Cuando pasen, borra todas
+   las `anterior-…`.
 
 Lo público y lo privado van siempre juntos, del mismo paquete: si las versiones
 de los documentos no coinciden, el servidor rechaza todos los envíos con
@@ -388,13 +390,13 @@ de los documentos no coinciden, el servidor rechaza todos los envíos con
 
 **A la versión anterior.** Mira con `ls ~/paquetes` cómo se llama el paquete
 anterior, corre con ese nombre el bloque de «Subir una versión nueva» (paso 3) y,
-con formulario, aplica otra vez la versión de PHP (paso 5.5).
+con formulario, aplica otra vez la versión de PHP (paso 5.5). Termina con el paso 5 de esa
+sección.
 
 Devuelve la página, la API y `vigentes.json` a la vez, y quita lo que solo tenía
 la versión nueva. Si alguien alcanzó a aceptar un documento de esa versión, no
 borres su paquete: es donde queda el texto que aceptó. **No restaures la base** desde una
 copia: se perderían las solicitudes y autorizaciones que llegaron después.
-Después repite las comprobaciones del paso 8.
 
 Si la versión nueva traía un documento legal que ya rige, el sitio vuelve a
 mostrar el anterior y las personas vuelven a aceptar ese. Úsalo solo mientras
@@ -418,8 +420,11 @@ ls -A public_html
 En la lista solo pueden quedar `cgi-bin` y `.well-known`. `config.php` y la base
 siguen como estaban. **Para ponerlo de nuevo:**
 
-1. Sigue los pasos 1 a 3 de «Subir una versión nueva», con el paquete que estaba
-   publicado o con uno corregido, **no con el que falló**.
+1. Extrae el paquete, según el caso:
+   - **Si en `paquetes/` hay uno que sirve,** el que estaba publicado si la falla no era suya
+     o uno anterior: comprueba la cuenta (sección «Primero») y corre con él el paso 3 de
+     «Subir una versión nueva».
+   - **Si no hay ninguno:** sigue los pasos 1 a 3 de esa sección con uno corregido.
 2. Devuelve los ajustes de PHP que cPanel guarda en `public_html`, si los había al
    retirarlo:
 
@@ -435,6 +440,5 @@ siguen como estaban. **Para ponerlo de nuevo:**
    terminar el paso 6, hazlo ahora. Después corre
    `php servidor-formulario/migrar.php` (paso 7): si no falta nada, dice
    `Sin migraciones pendientes.`
-4. Repite las comprobaciones. Cuando pasen, borra las carpetas `retirado-…` y
-   `anterior-…`. Si habías puesto a mano algún archivo en `public_html`, está ahí:
-   cópialo de vuelta antes.
+4. Termina con el paso 5 de «Subir una versión nueva». Lo que habías puesto a mano también
+   puede estar en una carpeta `retirado-…`: cuando pasen las comprobaciones, bórralas todas.

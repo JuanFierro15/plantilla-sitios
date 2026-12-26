@@ -230,6 +230,29 @@ final class GuiaPublicarTest extends TestCase
         }
     }
 
+    public function testAlVolverAtrasLoPuestoAManoQuedaEnUnaCarpetaQueNoEsLaUltima(): void
+    {
+        $this->empaquetar('viejo.tar.gz', ['public_html/index.html' => 'viejo']);
+        $this->empaquetar('nuevo.tar.gz', ['public_html/index.html' => 'nuevo']);
+        $this->escribir(['public_html/index.html' => 'viejo', 'public_html/google123.html' => 'a mano']);
+
+        $this->correr(self::ACTUALIZAR, 'nuevo.tar.gz');
+        $primera = glob($this->cuenta . '/anterior-*') ?: [];
+        // La versión nueva falla y se vuelve atrás antes de copiarlo de vuelta.
+        $this->correr(self::ACTUALIZAR, 'viejo.tar.gz');
+
+        $this->assertSame(['public_html/index.html' => 'viejo'], $this->publicados());
+        $this->assertCount(2, glob($this->cuenta . '/anterior-*') ?: []);
+        $this->assertSame(["{$primera[0]}/web/google123.html"], glob($this->cuenta . '/anterior-*/web/google123.html'));
+        $this->assertSame('a mano', file_get_contents("{$primera[0]}/web/google123.html"));
+
+        // Por eso la guía manda buscarlo en todas, también al volver atrás y al reponer.
+        $guia = (string) preg_replace('/\s+/', ' ', (string) file_get_contents(__DIR__ . '/../../docs/publicar.md'));
+        $this->assertMatchesRegularExpression('/## Subir una versión nueva .* 5\. [^#]*alguna de las carpetas `anterior-…`, no siempre la última\..* ## Volver atrás /u', $guia);
+        $this->assertMatchesRegularExpression('/## Volver atrás [^#]*Termina con el paso 5 de esa sección\. [^#]*## Retirar el sitio /u', $guia);
+        $this->assertMatchesRegularExpression('/## Retirar el sitio .* 4\. Termina con el paso 5 de «Subir una versión nueva»\./u', $guia);
+    }
+
     public function testActualizarUnSitioSinFormulario(): void
     {
         $this->empaquetar('nuevo.tar.gz', ['public_html/index.html' => 'nuevo']);
