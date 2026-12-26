@@ -274,6 +274,221 @@ final class BuscarTelefonoTest extends TestCase
         sort($delComando);
         $this->assertSame($deLaGuia, $delComando);
     }
+
+    public function testLosEventosDeUnRadicadoSalenConSuNumeroYElDelCaso(): void
+    {
+        [$porRadicado] = $this->consultasDeLaGuia();
+        [$uno, $dos, $tres] = array_keys(self::CELULAR);
+        $caso = $this->anotar("Abierto: pide borrar sus datos. {$uno} {$dos}");
+        $otro = $this->anotar("Abierto: el nombre no coincide. {$uno}");
+        $cierre = $this->anotar("Cerrado, caso {$caso}: se borraron sus datos. {$uno} {$dos}");
+        $this->guardar(self::CELULAR);
+        $constancia = Soporte::ejecutarTitular(
+            ['evento', 'consulta', '--radicado', $uno, '--canal', 'correo', '--atendio', 'Juan', '--detalle', 'Se le enviaron sus datos'],
+        );
+
+        $ver = static fn (string $radicado): array => array_column(
+            Soporte::pdoAdmin()->query(str_replace('<radicado>', $radicado, $porRadicado))->fetchAll(),
+            'detalle',
+            'id',
+        );
+        // La constancia no abre un caso: responde sin número.
+        $this->assertSame("Evento consulta registrado.\n", $constancia['salida'], $constancia['error']);
+        $this->assertSame(
+            [
+                $caso => "Abierto: pide borrar sus datos. {$uno} {$dos}",
+                $otro => "Abierto: el nombre no coincide. {$uno}",
+                $cierre => "Cerrado, caso {$caso}: se borraron sus datos. {$uno} {$dos}",
+                Soporte::ultimoEvento() => 'Se le enviaron sus datos',
+            ],
+            $ver($uno),
+        );
+        $this->assertSame([$caso, $cierre], array_keys($ver($dos)));
+        $this->assertSame([], $ver($tres));
+    }
+
+    public function testLaConsultaDeCadaDiaMuestraSoloLosCasosSinCerrar(): void
+    {
+        [$uno, $dos] = array_keys(self::CELULAR);
+        $this->assertSame([], $this->casosAbiertos());
+
+        // Dos sin radicado el mismo día, con las mismas palabras.
+        $primero = $this->anotar('Abierto: pide borrar sus datos.', 'correo');
+        $segundo = $this->anotar('Abierto: pide borrar sus datos.', 'correo');
+        $this->anotar("Cerrado, caso {$primero}: se borraron sus datos.");
+        $this->assertSame([$segundo => 'Abierto'], $this->casosAbiertos());
+
+        // Uno con tres anotaciones sigue siendo uno, con la fecha, el tipo y el canal del comienzo.
+        Soporte::pdoAdmin()->exec("UPDATE eventos_titular SET fecha_utc = '2026-12-19 03:30:00', tipo = 'consulta' WHERE id = {$segundo}");
+        $this->anotar("Abierto, caso {$segundo}: escribió desde su teléfono. {$uno}");
+        $ultima = $this->anotar("Abierto, caso {$segundo}: el nombre no coincide. {$uno}", 'whatsapp', 'Miguel');
+        Soporte::pdoAdmin()->exec("UPDATE eventos_titular SET fecha_utc = '2026-12-22 04:59:59' WHERE id = {$ultima}");
+        $this->assertSame(
+            [[
+                'caso' => $segundo,
+                'entro' => '2026-12-18 22:30:00',
+                'vence' => '2026-12-29',
+                'tipo' => 'consulta',
+                'canal' => 'correo',
+                'atendido_por' => 'Miguel',
+                'primero' => 'Abierto: pide borrar sus datos.',
+                'ultimo' => "Abierto, caso {$segundo}: el nombre no coincide. {$uno}",
+                'desde' => '2026-12-21 23:59:59',
+            ]],
+            Soporte::pdoAdmin()->query($this->consultasDeLaGuia()[1])->fetchAll(),
+        );
+        $this->anotar("Cerrado, caso {$segundo}: la prueba convenció y se borraron sus datos. {$uno}");
+        $this->assertSame([], $this->casosAbiertos());
+
+        // Dos del mismo radicado: cerrar uno no cierra el otro. El más viejo va primero.
+        $casos = [];
+        foreach (["Abierto: pide borrar. {$dos}", "Abierto: pide corregir. {$dos}", "Abierto: pide borrar. {$dos}"] as $detalle) {
+            $casos[] = $this->anotar($detalle);
+        }
+        $this->anotar("Cerrado, caso {$casos[1]}: se corrigió el teléfono. {$dos}");
+        $this->assertSame([$casos[0] => 'Abierto', $casos[2] => 'Abierto'], $this->casosAbiertos());
+        // Si se cerró por error, la última anotación lo abre otra vez.
+        $this->anotar("Abierto, caso {$casos[1]}: no era ese. {$dos}");
+        $this->assertSame($casos, array_keys($this->casosAbiertos()));
+    }
+
+    public function testCerrarUnCasoNoCierraOtroCuyoNumeroSeParece(): void
+    {
+        $crear = Soporte::pdoAdmin()->prepare(
+            'INSERT INTO eventos_titular (id, tipo, fecha_utc, canal, atendido_por, detalle) '
+            . "VALUES (?, 'reclamo', '2026-12-19 12:00:00', 'correo', 'Juan', 'Abierto: pide borrar sus datos.')",
+        );
+        $abiertos = [4, 14, 41, 141, 410];
+        foreach ($abiertos as $numero) {
+            $crear->execute([$numero]);
+        }
+        foreach ([14, 41, 4] as $cerrado) {
+            $this->anotar("Cerrado, caso {$cerrado}: se borraron sus datos.");
+            $abiertos = array_values(array_diff($abiertos, [$cerrado]));
+            $this->assertSame($abiertos, array_keys($this->casosAbiertos()), "al cerrar el {$cerrado}");
+        }
+    }
+
+    public function testUnCasoMalAnotadoSigueALaVista(): void
+    {
+        $caso = $this->anotar('Abierto: pide borrar sus datos.');
+        foreach (["Cerrado caso {$caso}: listo.", "Cerrado, caso: {$caso}", 'Cerrado: listo.', 'Cerrado, caso 999999: listo.'] as $detalle) {
+            $this->anotar($detalle);
+            $this->assertSame([$caso], array_keys($this->casosAbiertos()), $detalle);
+        }
+        $this->anotar("Cerrado, caso {$caso}: se borraron sus datos.");
+        $this->assertSame([], $this->casosAbiertos());
+        // Abrirlo otra vez con un error: sale como un caso aparte.
+        $abiertos = [];
+        foreach (["Abierto, caso {$caso} escribió otra vez", "Abierto, caso {$caso} : escribió otra vez", 'Abierto, caso <número>: escribió otra vez'] as $detalle) {
+            $abiertos[] = $this->anotar($detalle);
+            $this->assertSame($abiertos, array_keys($this->casosAbiertos()), $detalle);
+        }
+        $sinMarca = $this->anotar('pide borrar sus datos');
+        $sinDetalle = Soporte::ejecutarTitular(['evento', 'consulta', '--canal', 'correo', '--atendio', 'Juan']);
+        $this->assertSame([...$abiertos, $sinMarca, self::numero($sinDetalle['salida'])], array_keys($this->casosAbiertos()));
+    }
+
+    public function testLasConstanciasYLaBajaDePublicidadNoSonCasos(): void
+    {
+        $guia = (string) file_get_contents(__DIR__ . '/../../docs/operacion.md');
+        $this->assertSame(1, preg_match('/titular\.php (evento reclamo [^\n]*"Cerrado: baja de publicidad[^\n]*)/', $guia, $baja));
+        $this->guardar(self::CELULAR);
+        $radicado = array_key_first(self::CELULAR);
+        foreach ([$baja[1], "evento consulta --radicado {$radicado} --canal whatsapp --atendio Juan --detalle \"Se le enviaron sus datos\""] as $linea) {
+            $resultado = Soporte::ejecutarTitular(str_getcsv(rtrim($linea), ' ', '"', ''));
+            $this->assertSame(0, $resultado['codigo'], $resultado['error']);
+        }
+        $this->assertSame([], $this->casosAbiertos());
+    }
+
+    public function testLosEjemplosDeLaGuiaAbrenSiguenYCierranUnCaso(): void
+    {
+        $guia = (string) file_get_contents(__DIR__ . '/../../docs/operacion.md');
+        $this->assertSame(1, preg_match('/titular\.php (evento reclamo [^\n]*--atendio )("[^"]*" --detalle "Abierto: [^\n]*")/u', $guia, $abrir));
+        $this->assertSame(1, preg_match('/`--detalle ("Abierto, caso <número>: [^`\n]*")`/u', $guia, $seguir));
+        $this->assertSame(1, preg_match('/titular\.php evento reclamo --canal whatsapp --atendio ("[^"]*" --detalle "Cerrado, caso <número>: [^\n]*")/u', $guia, $cerrar));
+        $correr = static fn (string $resto): array => Soporte::ejecutarTitular(str_getcsv($abrir[1] . $resto, ' ', '"', ''));
+        $caso = self::numero($correr($abrir[2])['salida']);
+        $this->assertSame([$caso => 'Abierto'], $this->casosAbiertos());
+        $this->assertSame(0, $correr('Juan --detalle ' . str_replace('<número>', (string) $caso, $seguir[1]))['codigo']);
+        $this->assertSame([$caso => 'Abierto'], $this->casosAbiertos());
+        $this->assertSame(0, $correr(str_replace('<número>', (string) $caso, $cerrar[1]))['codigo']);
+        $this->assertSame([], $this->casosAbiertos());
+    }
+
+    /** Contra el plazo de ley contado día por día. Sin festivos, que solo lo alargan. */
+    public function testLaFechaEnQueVenceNuncaPasaDelPlazoDeLey(): void
+    {
+        $crear = Soporte::pdoAdmin()->prepare(
+            'INSERT INTO eventos_titular (tipo, fecha_utc, canal, atendido_por, detalle) VALUES (?, ?, ?, ?, ?)',
+        );
+        $leyes = [];
+        foreach (['consulta' => 10, 'reclamo' => 15] as $tipo => $habiles) {
+            // Dos semanas seguidas, a las 11 de la noche de Colombia: en UTC ya es el otro día.
+            for ($dia = 0; $dia < 14; $dia++) {
+                $llega = new \DateTimeImmutable('2027-03-01 23:00:00 +' . $dia . ' days', new \DateTimeZone('America/Bogota'));
+                $crear->execute([$tipo, $llega->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'), 'correo', 'Juan', 'Abierto: pide.']);
+                $ley = $llega;
+                for ($cuenta = $llega->format('N') < 6 ? 1 : 0; $cuenta < $habiles;) {
+                    $ley = $ley->modify('+1 day');
+                    $cuenta += $ley->format('N') < 6 ? 1 : 0;
+                }
+                $leyes[] = [$llega->format('Y-m-d'), $ley->format('Y-m-d')];
+            }
+        }
+        $casos = Soporte::pdoAdmin()->query($this->consultasDeLaGuia()[1])->fetchAll();
+        $this->assertCount(28, $casos);
+        $margen = [];
+        foreach ($casos as $i => $caso) {
+            [$llega, $ley] = $leyes[$i];
+            $this->assertLessThanOrEqual($ley, $caso['vence'], "{$caso['tipo']} del {$llega}");
+            $margen[$caso['tipo']][] = (int) (new \DateTimeImmutable($caso['vence']))->diff(new \DateTimeImmutable($ley))->days;
+        }
+        // Y no sobra: algún día de la semana cae justo.
+        $this->assertSame(['consulta' => 0, 'reclamo' => 0], array_map(min(...), $margen));
+    }
+
+    /** Anota como la guía y devuelve el número que respondió el comando. */
+    private function anotar(string $detalle, string $canal = 'whatsapp', string $atendio = 'Juan'): int
+    {
+        $resultado = Soporte::ejecutarTitular(['evento', 'reclamo', '--canal', $canal, '--atendio', $atendio, '--detalle', $detalle]);
+        $this->assertSame(0, $resultado['codigo'], $resultado['error']);
+
+        return self::numero($resultado['salida']);
+    }
+
+    private static function numero(string $salida): int
+    {
+        self::assertSame(1, preg_match('/^Evento [a-z]+ registrado con el número (\d+)\.\n$/', $salida, $partes), $salida);
+
+        return (int) $partes[1];
+    }
+
+    /**
+     * @return array{string, string} los eventos de un radicado y los casos sin cerrar
+     */
+    private function consultasDeLaGuia(): array
+    {
+        $guia = (string) file_get_contents(__DIR__ . '/../../docs/operacion.md');
+        preg_match_all('/```sql\r?\n([^`]*FROM eventos_titular[^`]*)```/', $guia, $consultas);
+        $this->assertCount(2, $consultas[1]);
+
+        return $consultas[1];
+    }
+
+    /**
+     * @return array<int, string> cómo empieza la última anotación de cada caso, en el orden en que sale
+     */
+    private function casosAbiertos(): array
+    {
+        $casos = [];
+        foreach (Soporte::pdoAdmin()->query($this->consultasDeLaGuia()[1])->fetchAll() as $caso) {
+            $casos[(int) $caso['caso']] = preg_split('/[,:]/', (string) $caso['ultimo'])[0];
+        }
+
+        return $casos;
+    }
 }
 
 /** Conexión real que anota cada consulta preparada y los valores con que se ejecuta. */
