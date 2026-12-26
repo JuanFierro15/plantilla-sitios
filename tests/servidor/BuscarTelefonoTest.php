@@ -407,7 +407,7 @@ final class BuscarTelefonoTest extends TestCase
         $guia = (string) file_get_contents(__DIR__ . '/../../docs/operacion.md');
         $this->assertSame(1, preg_match('/titular\.php (evento reclamo [^\n]*--atendio )("[^"]*" --detalle "Abierto: [^\n]*")/u', $guia, $abrir));
         $this->assertSame(1, preg_match('/`--detalle ("Abierto, caso <número>: [^`\n]*")`/u', $guia, $seguir));
-        $this->assertSame(1, preg_match('/`--atendio ("[^"]*" --detalle "Cerrado, caso <número>: [^`\n]*")`/u', $guia, $cerrar));
+        $this->assertSame(1, preg_match('/titular\.php evento reclamo --canal whatsapp --atendio ("[^"]*" --detalle "Cerrado, caso <número>: [^\n]*")/u', $guia, $cerrar));
         $correr = static fn (string $resto): array => Soporte::ejecutarTitular(str_getcsv($abrir[1] . $resto, ' ', '"', ''));
         $caso = self::numero($correr($abrir[2])['salida']);
         $this->assertSame([$caso => 'Abierto'], $this->casosAbiertos());

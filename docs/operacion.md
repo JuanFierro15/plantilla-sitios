@@ -13,8 +13,9 @@ Falta el borrado de las solicitudes viejas cuando vence el plazo de la sección
 
 Los comandos se corren por SSH en la carpeta de inicio del hosting
 (`/home/<usuario>`), y las consultas SQL, en **phpMyAdmin** con la base
-escogida. Cambia `<radicado>` por el de la solicitud. Las dos cosas dejan ver datos personales: no copies resultados en
-issues, en el repositorio ni en chats que no sean con el titular.
+escogida. Cambia `<radicado>` por el de la solicitud. Las dos cosas dejan ver datos
+personales: no copies resultados en issues, en el repositorio ni en chats que no sean con el
+titular.
 
 ## Atender una consulta o un reclamo
 
@@ -64,15 +65,17 @@ radicado.
 ### 2. Confirmar que es el titular
 
 **Si pide no recibir más publicidad, hazlo hoy mismo** (paso 3), sin confirmar nada y
-aunque pida algo más; si no dio el número, pídeselo. Lo demás sigue aquí.
+aunque pida algo más. Si no dio el número, pídeselo.
 
 **Nada se muestra, corrige, borra ni entrega el mismo día que llega, ni sin que lo revise
 el responsable de los datos:** quien decide sobre ellos en el negocio o, si nadie más lo
 hace, el dueño. Si atiende otra persona, lo revisan juntos.
 
-**Si el responsable no está, el caso lo espera,** con la prórroga de la tabla del comienzo
-si hace falta. Solo si ni así alcanza, quien atiende lo revisa con el abogado. Antes de
-irse, deja a alguien leyendo los mensajes y los casos.
+**Si el responsable no está, el caso lo espera.** Quien atiende pide la prueba que falte y
+avisa la prórroga. Si ni así alcanza, revisa la lista con el abogado: si se cumple entera,
+hace lo que pide; si no, no muestra, cambia ni borra nada, y responde que no se pudo
+confirmar. Si atiendes tú solo, antes de irte avisa las prórrogas que hagan falta, y mira los
+mensajes y los casos al menos una vez por semana.
 
 **Quien recibe el mensaje,** el mismo día:
 
@@ -81,8 +84,8 @@ irse, deja a alguien leyendo los mensajes y los casos.
    o, si no, el número desde el que escribe.
 2. **Anota el caso** con los radicados que salgan, sin `--radicado` y sin datos personales.
    Si no hay ninguno, anótalo igual. Cambia el canal y lo que pide, y di si es por otra
-   persona, si avisa una muerte o si dice que no la hizo. Si solo quiere saber qué datos
-   tenemos, o la prueba, es `consulta`:
+   persona, si avisa una muerte o si dice que no la hizo. Si quiere saber qué datos tenemos,
+   o la prueba, es `consulta` aunque pida algo más, porque vence antes:
 
    ```bash
    php servidor-formulario/titular.php evento reclamo --canal whatsapp --atendio "Nombre de quien atiende" --detalle "Abierto: pide borrar sus datos. <radicado> <radicado>"
@@ -93,13 +96,15 @@ irse, deja a alguien leyendo los mensajes y los casos.
    `--detalle "Abierto, caso <número>: llegó otro radicado. <radicado>"`.
    Una petición nueva es un caso nuevo.
 3. **Manda esta respuesta,** siempre la misma, con la fecha que da la consulta de cada día
-   (paso 4). No contestes nada más por tu cuenta:
+   (paso 4); si lo anotaste tarde, réstale esos días. Fuera de la baja de publicidad, no
+   contestes nada más por tu cuenta:
 
    > Recibimos tu petición y te respondemos a más tardar el [fecha de `vence`]. Para cuidar
-   > los datos, necesitamos que nos escribas por WhatsApp desde el teléfono que dejaste en
-   > el formulario, con tu nombre y tu apellido. Si no puedes escribir desde ahí o pides por
-   > otra persona, dínoslo aquí mismo. Cómo tratamos los datos:
-   > https://[dominio]/legal/datos-personales/
+   > los datos, necesitamos que nos escribas por WhatsApp al [número] desde el teléfono que
+   > dejaste en el formulario, con tu nombre y tu apellido. Si no puedes escribir desde ahí o
+   > pides por otra persona, dínoslo aquí mismo, con el radicado o ese teléfono. Cómo
+   > tratamos los datos: https://[dominio]/legal/datos-personales/
+
 4. **Cuéntaselo al responsable,** si eres otra persona: el número del caso y cuándo vence.
    Los datos no van por chat.
 
@@ -121,15 +126,20 @@ más, revisa la lista otra vez.
 **Si falta algo,** no se muestra, cambia ni borra nada. El responsable decide por escrito qué
 prueba pedir (en un reclamo, en los 5 días siguientes) y qué responder, sin decir qué falló
 ni si hay solicitud. **Si con la prueba queda seguro, se hace** y se anota qué lo convenció:
-esa duda ya no cuenta. Puede escribir o llamar al teléfono guardado si está seguro de cuál
-es, sin contar qué datos tenemos. Si tiene dudas, le pregunta al abogado.
+esa duda ya no cuenta. Si no hay ninguna solicitud, se responde igual. Puede
+escribir o llamar al teléfono guardado si está seguro de cuál es, sin contar qué datos
+tenemos. Si tiene dudas, le pregunta al abogado.
 
 **Si va a vencer,** avísale antes a la persona, con el motivo, y anota en el caso la fecha
-nueva.
+nueva. `vence` no cambia: repítela en cada anotación que siga.
 
-**Cuando ya tenga la respuesta final, anota `Cerrado`,** con el nombre de quienes lo
-revisaron, qué pasó y qué se decidió:
-`--atendio "Nombre y nombre" --detalle "Cerrado, caso <número>: se cumplió todo y se borraron sus datos. <radicado> <radicado>"`.
+**Cuando ya tenga la respuesta final,** o pasen 2 meses sin que mande la prueba, anota
+`Cerrado` con el nombre de quienes lo revisaron, qué pasó y qué se decidió:
+
+```bash
+php servidor-formulario/titular.php evento reclamo --canal whatsapp --atendio "Nombre de quien lo revisó" --detalle "Cerrado, caso <número>: se cumplió todo y se borraron sus datos. <radicado> <radicado>"
+```
+
 Mira después la consulta de cada día: debe faltar solo ese caso.
 
 **El teléfono es el mismo** solo si:
@@ -141,8 +151,8 @@ Mira después la consulta de cada día: debe faltar solo ese caso.
 
 **El nombre es el mismo** si son iguales un nombre y un apellido, sin mirar tildes; si no se
 guardó apellido, todo lo guardado. No se compara con una solicitud que envió después de
-pedir. Si no dio un radicado, se hace lo que pide solo en las que tengan ese nombre, sin
-mencionar las otras.
+pedir. Si no dio un radicado, se hace lo que pide solo en las que tengan ese nombre, y se
+le dice en cuáles, sin mencionar las otras. Que haya otra con otro nombre no es una duda.
 
 ### 3. Hacer lo que pide
 
@@ -233,8 +243,10 @@ Al suprimir:
   suprimir ya no se aceptan para ese radicado.
 - La prueba de la autorización se conserva, sin nombre ni teléfono. Díselo en la
   respuesta, con el motivo.
-- Después de responderle, borra también su conversación y su contacto de WhatsApp, y el correo de aviso
-  de esa solicitud: tienen los mismos datos y el comando no los toca.
+- Después de responderle, borra también su conversación y su contacto de WhatsApp, y el
+  correo de aviso de esa solicitud: tienen los mismos datos y el comando no los toca. Si
+  queda otra solicitud con ese teléfono, anota antes en ella las dudas de ese chat; si
+  queda un caso abierto, borra el chat al cerrarlo.
 
 Los canales son `whatsapp`, `telefono`, `correo`, `formulario` y `presencial`.
 
@@ -257,8 +269,8 @@ ORDER BY id;
 ```
 
 **Cada día hábil, mira los casos sin cerrar:** los que llevan 3 días hábiles sin respuesta
-(`desde`) y los que están por vencer. `vence` cuenta por lo bajo, sin festivos: nunca cae
-después del plazo de ley.
+(`desde`) y los que están por vencer. `vence` cuenta por lo bajo, sin festivos: si lo anotaste
+el día que llegó, nunca cae después del plazo de ley.
 
 ```sql
 SELECT c.id AS caso,
