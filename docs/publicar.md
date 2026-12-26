@@ -377,10 +377,11 @@ Al terminar, borra el proyecto de la demo en Cloudflare Pages.
    cualquier otro error, corre el bloque otra vez con el paquete anterior.
 4. **(formulario)** Aplica otra vez la versión de PHP (paso 5.5) y corre
    `php servidor-formulario/migrar.php`.
-5. Si habías puesto a mano algún archivo en `public_html`, cópialo de vuelta: está en `web`,
-   dentro de alguna de las carpetas `anterior-…`, no siempre la última. Después repite las
-   comprobaciones (paso 8), incluidos el envío de prueba y su supresión. Cuando pasen, borra
-   todas las `anterior-…`.
+5. Si habías puesto a mano algún archivo en `public_html`, cópialo de vuelta. Puede estar en
+   `web`, dentro de cualquier carpeta `anterior-…`, o en cualquier `retirado-…`; si está en
+   varias, usa la copia más nueva. Después repite las comprobaciones (paso 8), incluidos el
+   envío de prueba y su supresión. Cuando pasen, borra todas las `anterior-…` y todas las
+   `retirado-…`.
 
 Lo público y lo privado van siempre juntos, del mismo paquete: si las versiones
 de los documentos no coinciden, el servidor rechaza todos los envíos con
@@ -440,6 +441,4 @@ siguen como estaban. **Para ponerlo de nuevo:**
    terminar el paso 6, hazlo ahora. Después corre
    `php servidor-formulario/migrar.php` (paso 7): si no falta nada, dice
    `Sin migraciones pendientes.`
-4. Termina con el paso 5 de «Subir una versión nueva». Lo que habías puesto a mano también
-   puede estar en una carpeta `retirado-…`: cuando pasen las comprobaciones,
-   borra también todas las `retirado-…`.
+4. Termina con el paso 5 de «Subir una versión nueva».
