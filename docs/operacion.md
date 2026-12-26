@@ -26,15 +26,6 @@ issues, en el repositorio ni en chats que no sean con el titular.
 Si a un reclamo le falta información, se pide en los 5 días siguientes. Si pasan
 2 meses sin que la envíe, se entiende que desistió.
 
-**Un reclamo se anota en máximo 2 días hábiles,** mejor el día que llega, sin
-esperar a confirmar a la persona. Va sin `--radicado` y sin datos personales:
-
-```bash
-php servidor-formulario/titular.php evento reclamo --canal whatsapp --atendio "Nombre de quien atiende" --detalle "Reclamo en trámite: pide borrar los datos de <radicado>"
-```
-
-Sigue en trámite hasta que registres qué se decidió (paso 3).
-
 ### 1. Encontrar sus solicitudes
 
 Con el radicado ya la tienes. Con el teléfono, corre antes la primera línea: sin
@@ -65,111 +56,94 @@ y estado.
 
 Pueden salir solicitudes de otras personas: sin su código, un número de otro país
 se ve igual que un celular colombiano, y esa búsqueda muestra también los
-guardados con `+57`. Por eso, antes de decir, corregir o suprimir algo, o de
-registrar un evento con `--radicado`, sigue el paso 2.
+guardados con `+57`. Por eso, antes de hacer lo que pide, sigue el paso 2.
 
 Una solicitud suprimida ya no tiene teléfono: esa solo se encuentra por
 radicado.
 
 ### 2. Confirmar que es el titular
 
-**Sin confirmar, no muestres, corrijas, borres ni entregues nada.** Solo confirma una
-respuesta que llega **desde el teléfono guardado** en la solicitud, con el nombre
-guardado. No confirman a nadie el silencio, que un mensaje haya llegado, ni saberse el
-radicado, la fecha, el servicio, el teléfono o el mensaje.
+Si solo quiere dejar de recibir publicidad, no hace falta confirmar nada: ve al paso 3.
 
-Mira el `nombre` y el `telefono` de la solicitud con la consulta del paso 3, sin decirle
-ninguno ni cuál no coincide. Compara con la solicitud que quiere ver, cambiar o borrar,
-no con la petición que acaba de enviar. El nombre coincide si son iguales un nombre y un
-apellido, sin mirar tildes; si no se guardó apellido, todo lo guardado. **Se pregunta una
-sola vez:** si no coincide, decide el responsable de los datos, aunque después dé otro.
-Si son varias solicitudes, confirma cada una y no menciones las de otras personas.
+**Sin confirmar, no muestres, corrijas, borres ni entregues nada.** Lo atiendes tú solo
+si se cumplen las cuatro condiciones:
 
-**A. Te escribe por WhatsApp desde el teléfono guardado.** Pídele nombre y apellido. Si
-coinciden y pide por sus propios datos, está confirmado: haz lo que pide y respóndele por
-ahí mismo. Mira el número en la información del contacto. Es el mismo solo si:
+1. te escribe por WhatsApp **desde el teléfono guardado** en la solicitud;
+2. pide por sus propios datos;
+3. te da el nombre guardado **a la primera**;
+4. ningún otro caso frena una solicitud con ese teléfono (la tabla de abajo).
 
-- escribe desde un celular colombiano (`+57 3…`) y el guardado es ese celular, con
-  `57` o `0057` delante o sin él; o
-- el guardado empieza por `+` o por `00` y el código del país, y es igual, con todos sus
-  dígitos.
+**Con todo lo demás, decide el responsable de los datos.** No busques el motivo, no des
+otra oportunidad y no digas qué falló.
 
-**B. En cualquier otro caso** (otro número, llamada, SMS, correo o formulario), haz esto
-el mismo día. Si en A no coincidió el nombre o pide por otra persona, o si alguien cuenta,
-desde cualquier número, que el titular murió, **haz solo el 1 y el 3:** no le escribas al
-teléfono guardado.
+Haz esto en orden, el mismo día que llega. Cada día hábil, mira además los casos abiertos
+(al final del paso 4).
 
-1. **Responde siempre lo mismo,** exista o no el radicado y esté o no suprimida la
-   solicitud:
+1. **Busca.** Mira el teléfono guardado en la solicitud que pide (consulta del paso 3) y
+   búscalo como en el paso 1. Si no da un radicado, busca el número que dé o, si no, el
+   número desde el que escribe. Usa solo las que tengan ese mismo teléfono: las demás
+   pueden ser de otras personas.
+2. **Anota el caso antes de preguntar nada,** con todos esos radicados, sin `--radicado` y
+   sin datos personales. Si no hay ninguno, anótalo igual, y otra vez con ellos si llegan
+   después. Cambia el canal y lo que pide; si solo quiere saber qué datos tenemos, o la
+   prueba, es `consulta` en vez de `reclamo`:
+
+   ```bash
+   php servidor-formulario/titular.php evento reclamo --canal whatsapp --atendio "Nombre de quien atiende" --detalle "<marca>: pide borrar sus datos. <radicado> <radicado>"
+   ```
+
+   | Marca | Cuándo | ¿Frena otro caso? |
+   | --- | --- | --- |
+   | `En trámite` | escribe desde el teléfono guardado y pide por sus datos | sí, hasta un `Cerrado` |
+   | `Espera su mensaje` | llegó de cualquier otra forma y solo hace la petición | no |
+   | `Con el responsable` | todo lo demás | sí, hasta un `Cerrado` que diga «vuelve al trato normal» |
+   | `Cerrado` | ya se hizo lo que pidió, o el responsable decidió. Di la fecha y hora del caso que cierra | no |
+
+3. **Mira los eventos** de cada radicado (paso 4), siempre después de anotar. Si otro caso
+   lo frena, no preguntes nada: es del responsable.
+4. **Si quedó `En trámite`, pídele nombre y apellido.** Cuenta solo lo que conteste a esa
+   pregunta. Coincide si son iguales un nombre y un apellido, sin mirar tildes; si no se
+   guardó apellido, todo lo guardado. Se compara con la solicitud que quiere ver, cambiar o
+   borrar, no con la que acaba de enviar; si no dio un radicado, haz lo que pide solo en
+   las que tengan ese nombre, sin mencionar las otras.
+5. **Mira otra vez los eventos.** Si se cumplen las cuatro condiciones, haz lo que pide
+   (paso 3), respóndele en ese chat y anota `Cerrado`.
+6. **Si no se cumplen,** mándale la respuesta de abajo, siempre la misma, exista o no la
+   solicitud. Pásalo al responsable, salvo que quede en `Espera su mensaje`:
 
    > Recibimos tu petición y te respondemos a más tardar el [fecha en que vence el
    > plazo]. Para cuidar los datos, solo damos información o hacemos cambios si la
    > persona lo confirma desde el teléfono que dejó en el formulario. Si es el tuyo,
-   > escríbenos por WhatsApp desde ese número. Si no puedes, ya lo hiciste o pides por
-   > otra persona, dínoslo: lo revisa el responsable de los datos. Cómo los tratamos:
-   > https://[dominio]/legal/datos-personales/
+   > escríbenos por WhatsApp desde ese número. Si no puedes escribir desde ahí, ya lo
+   > hiciste o pides por otra persona, dínoslo aquí mismo: lo revisa el responsable de los
+   > datos. Cómo los tratamos: https://[dominio]/legal/datos-personales/
 
-2. **Escríbele por WhatsApp al teléfono guardado,** o llámalo si es un fijo o no tiene
-   WhatsApp. Di solo esto:
+Si un caso que `Espera su mensaje` escribe desde el teléfono guardado, empieza de nuevo en
+el punto 1; **el plazo sigue contando desde la primera petición.** Si contesta otra cosa,
+como que no puede, que pide por otra persona o que el titular murió, pásalo al responsable
+ese mismo día. También si en 3 días hábiles no escribe, o no te contesta el nombre.
 
-   > Hola, soy [nombre], de [negocio]. Recibimos una petición sobre datos personales.
-   > ¿La hiciste tú, por tus propios datos? ¿Con qué nombre y apellido? No pedimos
-   > claves ni dinero.
+**Pasarlo al responsable** es anotar `Con el responsable` y contárselo **en ese momento**,
+con los radicados, qué pide, por dónde escribió, qué pasó y **qué día vence el plazo, que
+no se detiene**. Los datos guardados muéstraselos en persona; no los mandes por chat.
 
-   Si en ese chat o en esa llamada dice que sí, que son sus datos, y el nombre coincide,
-   está confirmado. Pregúntale por ahí qué necesita, haz solo eso y respóndele por ahí.
-   Si pide sus datos o la prueba en una llamada, no se los leas: cómo entregárselos lo
-   decide el responsable de los datos.
+El teléfono es el mismo solo si:
 
-   Hazlo solo si sabes con seguridad cuál es el número:
+- es un celular colombiano: escribe desde `+57 3…` y el guardado es ese celular, con `57`
+  o `0057` delante o sin él; o
+- el guardado empieza por `+` o por `00` y el código del país, y es igual, con todos sus
+  dígitos.
 
-   - el que empieza por `+` o por `00` y el código del país;
-   - un celular de 10 dígitos que empieza por 3: ponle `+57`. **No se lo pongas si hay
-     señas de que es de otro país:** la persona escribe desde un número de otro país, dice
-     que vive afuera o el mensaje lo deja ver;
-   - uno de 12 dígitos que empieza por `573`: ponle solo el `+`;
-   - un fijo de 10 dígitos que empieza por 60.
+**El responsable de los datos** es quien decide sobre ellos en el negocio; si nadie más lo
+hace, el dueño. Si eres tú, decídelo con el abogado. Decide por escrito, con el abogado,
+qué prueba pedir (en un reclamo, en los 5 días siguientes) y qué responder. Mientras no
+quede decidido, no se muestra, cambia ni borra nada. Si el plazo va a vencer, avísale a la
+persona antes, con el motivo, como dice la tabla del comienzo.
 
-   Con cualquier otro, como un fijo de 7 dígitos, y ante la duda, no escribas ni llames:
-   podrías contactar a otra persona.
-
-3. **Si ese día no quedó confirmado, pásale el caso al responsable de los datos.**
-
-**El responsable de los datos** es quien decide sobre ellos en el negocio; si nadie más
-lo hace, el dueño. Si eres tú, decídelo con el abogado. Le tocan, entre otros:
-
-- nadie contesta, o contestan que no la hicieron. Lo segundo vale solo para ese caso: si
-  después piden algo desde ese teléfono, es un caso nuevo;
-- la persona ya no tiene ese teléfono, o no sabes a qué número escribir;
-- el nombre no coincide, el radicado no existe o la solicitud está suprimida;
-- alguien pide por otra persona, o el titular murió, **aunque escriba desde el teléfono
-  guardado y dé bien el nombre**.
-
-Dile el radicado, qué pide, por dónde escribió, qué pasó al escribirle al teléfono
-guardado y **qué día vence el plazo, que no se detiene** mientras decide. Los datos
-guardados muéstraselos en persona; no los mandes por chat. Anótalo así, sin datos
-personales; si es un reclamo, basta con lo que ya anotaste como «en trámite»:
-
-```bash
-php servidor-formulario/titular.php evento consulta --canal whatsapp --atendio "Nombre de quien atiende" --detalle "Sin confirmar, lo decide el responsable: pregunta por <radicado>"
-```
-
-El responsable decide con el abogado qué prueba pedir (en un reclamo, en los 5 días
-siguientes) y qué responder. Mientras no lo decida por escrito, no se muestra, cambia ni
-borra nada. **Hay una sola excepción:** si el caso le pasó porque nadie contestó o porque
-la petición llegó por otro número o medio, el titular todavía puede confirmar desde el
-teléfono guardado, como en A o en B. No vale si desde ese teléfono dieron un nombre que no
-coincide o pidieron por otra persona, ni si el titular murió: eso queda con el
-responsable, también en las peticiones que lleguen después.
-
-Si el plazo va a vencer, avísale a la persona antes, con el motivo, como dice la tabla del
-comienzo. Si el responsable lo aprueba y la solicitud sigue activa, hazlo como en el paso
-3. Si no, o si la solicitud está suprimida, anota lo que se decidió con otro `evento` del
-mismo tipo, también sin `--radicado`.
-
-Si alguien escribe por WhatsApp sin radicado y `buscar` con su número no muestra nada,
-dile que con ese número no aparece ninguna y pregúntale por el radicado o por otro número.
-Si te da alguno, sigue B; si no, pásale el caso al responsable.
+El responsable puede escribir o llamar al teléfono guardado si le sirve y está seguro de
+cuál es el número, sin contar qué datos tenemos. Al terminar anota `Cerrado` y qué
+decidió. Agrega «vuelve al trato normal» solo si no queda otro caso sin decidir de esos
+radicados. Sin esa frase, sus próximas peticiones también las decide él.
 
 ### 3. Hacer lo que pide
 
@@ -211,12 +185,23 @@ ese dato, o está suprimida y no hay nada que corregir. Si cambió:
 php servidor-formulario/titular.php evento reclamo --radicado <radicado> --canal whatsapp --atendio "Nombre de quien atiende" --detalle "Se corrigió el teléfono"
 ```
 
-**No recibir más publicidad.** Sácalo de la lista de difusión: el comando solo
-deja la constancia, y `publicidad` sigue en `1` porque es la prueba de lo que
-aceptó ese día. Su solicitud sigue igual:
+**No recibir más publicidad.** Saca el número de la lista de difusión el mismo día. No
+pidas nombre, no abras un caso y hazlo también si piden sacar otro número: no se muestra
+ni se borra nada, y se puede deshacer. Responde solo que a ese número no le llegarán más
+promociones, aparezca o no en `buscar`.
+
+Deja la constancia con cada radicado de ese mismo teléfono (paso 2). `publicidad` sigue en
+`1`, porque es la prueba de lo que aceptó ese día:
 
 ```bash
 php servidor-formulario/titular.php evento baja-publicidad --radicado <radicado> --canal whatsapp --atendio "Nombre de quien atiende"
+```
+
+Si no tiene solicitudes, ese comando no sirve, porque exige un radicado. Anótalo así, sin
+escribir el número:
+
+```bash
+php servidor-formulario/titular.php evento reclamo --canal whatsapp --atendio "Nombre de quien atiende" --detalle "Cerrado: baja de publicidad de un número sin solicitudes"
 ```
 
 **Revocar la autorización.** Queda la constancia, pero **no borra nada**: si
@@ -257,6 +242,9 @@ Al suprimir:
 - Borra también su conversación y su contacto de WhatsApp, y el correo de aviso
   de esa solicitud: tienen los mismos datos y el comando no los toca.
 
+**Al terminar, anota `Cerrado`** con los mismos radicados y con la fecha y hora del caso
+(paso 2). Sin eso queda abierto y frena el siguiente.
+
 Los canales son `whatsapp`, `telefono`, `correo`, `formulario` y `presencial`.
 Una consulta o un reclamo de alguien sin solicitudes se registra igual, sin
 `--radicado`.
@@ -282,11 +270,21 @@ ORDER BY id;
 La segunda parte del `WHERE` trae lo que se registró sin `--radicado`, si lo
 escribiste en el detalle.
 
+**Cada día hábil, mira los casos** y busca los que sigan sin `Cerrado`, los que ya pasaron
+3 días hábiles sin respuesta y los que están por vencer:
+
+```sql
+SELECT DATE_SUB(fecha_utc, INTERVAL 5 HOUR) AS fecha_colombia, tipo, atendido_por, detalle
+FROM eventos_titular
+WHERE radicado IS NULL
+ORDER BY id DESC;
+```
+
 ## Sacar la prueba de una autorización
 
-Entrégala solo a quien ya confirmaste en el paso 2, también si te dio el
-radicado. La consulta sirve aunque la solicitud esté suprimida, pero en ese caso
-decide el responsable de los datos (paso 2). Por radicado:
+Entrégala solo a quien ya confirmaste en el paso 2, también si te dio el radicado. La
+consulta sirve aunque la solicitud esté suprimida, pero en ese caso decide el responsable
+de los datos (paso 2). Por radicado:
 
 ```sql
 SELECT c.radicado,
@@ -338,10 +336,10 @@ ORDER BY c.id;
   curl -s https://<dominio>/legal/datos-personales/v<datos_version>.md | sha256sum
   ```
 
-Si buscaste por teléfono, confirma cada radicado como en el paso 2 y quita los
-que no confirmaste. Entrega el resultado de la consulta junto con esos dos `.md`. Mira también sus
-eventos: una autorización revocada después sigue probando que existió, pero ya
-no permite usar los datos.
+Si buscaste por teléfono, confirma cada radicado como en el paso 2 y quita los que no
+confirmaste. Entrega el resultado de la consulta junto con esos dos `.md`. Mira también
+sus eventos: una autorización revocada después sigue probando que existió, pero ya no
+permite usar los datos.
 
 La tabla `consentimientos` no se edita ni se borra: la base rechaza cualquier
 intento con `consentimientos es solo de insercion`. No quites esos disparadores.

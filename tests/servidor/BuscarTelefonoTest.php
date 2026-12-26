@@ -274,6 +274,38 @@ final class BuscarTelefonoTest extends TestCase
         sort($delComando);
         $this->assertSame($deLaGuia, $delComando);
     }
+
+    public function testLosEventosDeUnCasoSalenConCadaUnoDeSusRadicados(): void
+    {
+        $guia = file_get_contents(__DIR__ . '/../../docs/operacion.md');
+        $this->assertIsString($guia);
+        $conMarca = '/titular\.php (evento [^\n]*--detalle ")<marca>(: [^"\n<]*)<radicado> <radicado>"/';
+        $this->assertSame(1, preg_match($conMarca, $guia, $comando));
+        $marcas = ['En trámite', 'Espera su mensaje', 'Con el responsable', 'Cerrado'];
+        preg_match_all('/^ *\| `([^`]+)` \| [^|\n]+ \| (sí|no)\b[^|\n]*\|\r?$/mu', $guia, $tabla);
+        $this->assertSame($marcas, $tabla[1]);
+        $this->assertSame(['sí', 'no', 'sí', 'no'], $tabla[2], 'cuáles frenan otro caso');
+        preg_match_all('/```sql\r?\n([^`]*FROM eventos_titular[^`]*)```/', $guia, $consultas);
+        $this->assertCount(2, $consultas[1], 'los eventos de un radicado y los casos de cada día');
+        [$porRadicado, $deCadaDia] = $consultas[1];
+
+        $radicados = array_slice(array_keys(self::CELULAR), 0, 3);
+        foreach ($marcas as $marca) {
+            $linea = $comando[1] . $marca . $comando[2] . implode(' ', $radicados) . '"';
+            $resultado = Soporte::ejecutarTitular(str_getcsv($linea, ' ', '"', ''));
+            $this->assertSame(0, $resultado['codigo'], $resultado['error']);
+        }
+
+        $ver = static fn (string $consulta): array => array_map(
+            static fn (array $evento): string => explode(':', (string) $evento['detalle'])[0],
+            Soporte::pdoAdmin()->query($consulta)->fetchAll(),
+        );
+        foreach ([...$radicados, 'PH-20261219-0004'] as $posicion => $radicado) {
+            $vistas = $ver(str_replace('<radicado>', $radicado, $porRadicado));
+            $this->assertSame($posicion < 3 ? $marcas : [], $vistas, $radicado);
+        }
+        $this->assertSame(array_reverse($marcas), $ver($deCadaDia), 'los casos de cada día');
+    }
 }
 
 /** Conexión real que anota cada consulta preparada y los valores con que se ejecuta. */
