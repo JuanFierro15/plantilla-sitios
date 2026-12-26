@@ -60,7 +60,7 @@ final class LimitesExactosTest extends TestCase
             'J',
         ]);
         $this->assertSame(0, $resultado['codigo'], $resultado['error']);
-        $this->assertSame("Evento consulta registrado.\n", $resultado['salida']);
+        $this->assertSame("Evento consulta registrado con el número " . Soporte::ultimoEvento() . ".\n", $resultado['salida']);
         $this->assertSame(
             'J',
             Soporte::pdoAdmin()->query('SELECT atendido_por FROM eventos_titular')->fetchColumn(),

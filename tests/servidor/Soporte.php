@@ -52,6 +52,11 @@ final class Soporte
         return Conexion::crear($config['base_datos']);
     }
 
+    public static function ultimoEvento(): int
+    {
+        return (int) self::pdoAdmin()->query('SELECT MAX(id) FROM eventos_titular')->fetchColumn();
+    }
+
     public static function limpiarBase(): void
     {
         $pdo = self::pdoAdmin();
