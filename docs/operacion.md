@@ -71,12 +71,6 @@ aunque pida algo más. Si no dio el número, pídeselo.
 el responsable de los datos:** quien decide sobre ellos en el negocio o, si nadie más lo
 hace, el dueño. Si atiende otra persona, lo revisan juntos.
 
-**Si el responsable no está, el caso lo espera.** Quien atiende pide la prueba que falte y
-avisa la prórroga. Si ni así alcanza, revisa la lista con el abogado: si se cumple entera,
-hace lo que pide; si no, no muestra, cambia ni borra nada, y responde que no se pudo
-confirmar. Si atiendes tú solo, antes de irte avisa las prórrogas que hagan falta, y mira los
-mensajes y los casos al menos una vez por semana.
-
 **Quien recibe el mensaje,** el mismo día:
 
 1. **Busca.** Mira el teléfono guardado en la solicitud que pide (consulta del paso 3) y
@@ -129,6 +123,12 @@ ni si hay solicitud. **Si con la prueba queda seguro, se hace** y se anota qué 
 esa duda ya no cuenta. Si no hay ninguna solicitud, se responde igual. Puede
 escribir o llamar al teléfono guardado si está seguro de cuál es, sin contar qué datos
 tenemos. Si tiene dudas, le pregunta al abogado.
+
+**Si el responsable no está, el caso lo espera.** Quien atiende pide la prueba que falte y
+avisa la prórroga. Si ni así alcanza, revisa la lista con el abogado: si se cumple entera,
+hace lo que pide; si no, no muestra, cambia ni borra nada, y responde que no se pudo
+confirmar. Si atiendes tú solo, antes de irte avisa las prórrogas que hagan falta, y mira los
+mensajes y los casos al menos una vez por semana.
 
 **Si va a vencer,** avísale antes a la persona, con el motivo, y anota en el caso la fecha
 nueva. `vence` no cambia: repítela en cada anotación que siga.
@@ -216,9 +216,7 @@ php servidor-formulario/titular.php evento revocacion --radicado <radicado> --ca
 ```
 
 **Borrar.** Quita el nombre, el teléfono y el mensaje, y deja la constancia en
-el mismo paso. **No se puede deshacer.** Antes mira si es o fue cliente, y
-pregúntale si quiere la prueba de su autorización: después de borrar ya no hay con
-qué confirmarlo.
+el mismo paso. **No se puede deshacer.** Antes mira si es o fue cliente.
 
 ```bash
 php servidor-formulario/titular.php suprimir <radicado> --canal whatsapp --atendio "Nombre de quien atiende"
