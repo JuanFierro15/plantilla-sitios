@@ -150,6 +150,7 @@ function correr(
 ): { estado: number | null; salida: string; eventos: Evento[] } {
   const env: Record<string, string | undefined> = { ...process.env, SIM_LOG: LOG };
   delete env.PAQUETE_PUERTO;
+  delete env.BASE_DATOS_REGISTRO;
   const { status, stdout, stderr } = spawnSync(
     process.execPath,
     [
