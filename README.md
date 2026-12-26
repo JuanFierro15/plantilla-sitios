@@ -24,7 +24,7 @@ Plantilla base en [Astro](https://astro.build) para los sitios estáticos de cli
 
 3. Configura el servicio principal, sus variantes y la ciudad del cliente en `src/lib/configuracion-seo.ts`, en los campos `servicio`, `variantes` y `ciudad` (usa `ciudad: null` si el negocio no es local). La revisión del build usa esos datos para validar el `h1` y el `<title>` de la página de inicio.
 
-4. Completa el nombre del negocio y los textos legales como se explica en [Documentos legales](#documentos-legales), y las opciones del formulario como se explica en [Formulario de contacto](#formulario-de-contacto).
+4. Llena los datos del negocio y los precios como se explica en [Datos del negocio](#datos-del-negocio), completa los textos legales como se explica en [Documentos legales](#documentos-legales), y las opciones del formulario como se explica en [Formulario de contacto](#formulario-de-contacto).
 
 ## Variables de entorno
 
@@ -101,11 +101,123 @@ Cuando el build falla por SEO, lee las líneas que nombran cada página y su reg
 
 La revisión garantiza que la estructura de las páginas cumpla estas reglas; no garantiza un puesto en Google.
 
+## Datos del negocio
+
+Los datos del cliente van en dos archivos: `src/lib/negocio.ts` y `src/lib/precios.json`. De ellos salen los datos del negocio en la página, las etiquetas para redes, los íconos y los datos para buscadores. El título, el `h1` y los textos de la portada se escriben en `src/pages/index.astro`.
+
+- Un dato mal escrito detiene `npm run build` con un mensaje que nombra el archivo y el campo.
+- Un dato que el cliente no tiene va en `null`, sin comillas, y su pieza no sale. `nombre` es obligatorio.
+- `iconos` y `otros` nunca van en `null`: si no hay nada, van en `[]` y `{}`. Con `null`, el build se detiene con un error que no nombra el campo.
+- Los textos van sin espacios al inicio ni al final y nunca vacíos.
+
+### Campos de `negocio.ts`
+
+| Campo | Cómo va | Dónde sale |
+| --- | --- | --- |
+| `nombre` | Texto. | Pie, páginas legales, redes y buscadores. |
+| `whatsapp` | `57` y diez dígitos, entre comillas, sin `+`, espacios ni guiones. | Enlace en «Contacto», si la portada tiene esa sección, y teléfono para buscadores. |
+| `correo` | Completo, como `hola@ejemplo.com`, sin tildes, eñes ni espacios. | Enlace en «Contacto», si la portada tiene esa sección. |
+| `direccion` | Texto. | «Dónde estamos» y buscadores. |
+| `zona` | Texto: una referencia para llegar. | «Dónde estamos»; no llega a los buscadores. |
+| `ciudad` | Texto. | «Dónde estamos» y buscadores. |
+| `departamento` | Texto. | «Dónde estamos» y buscadores. |
+| `horario` | Ver [Horario](#horario). | Sección «Horario» y buscadores. |
+| `buscadores` | Ver [Buscadores](#buscadores). | Datos para buscadores de la portada. |
+| `imagenRedes` | Ver [Imagen e íconos](#imagen-e-íconos). | Al compartir la portada y, con `buscadores`, en sus datos. |
+| `iconos` | Ver [Imagen e íconos](#imagen-e-íconos). | Todas las páginas. |
+
+`ciudad` no reemplaza la de `src/lib/configuracion-seo.ts`, que es la que revisa el SEO.
+
+`SITIO_DE_MUESTRA`, al final de `negocio.ts`, queda en `false` en el sitio de un cliente (ver [Sitios de muestra](#sitios-de-muestra)).
+
+Un ejemplo completo:
+
+```ts
+export const negocio: Negocio = {
+  nombre: 'Restaurante de Ejemplo',
+  whatsapp: '573000000000',
+  correo: 'hola@ejemplo.com',
+  direccion: 'Calle 1 # 2-3',
+  zona: 'frente al parque principal',
+  ciudad: 'Neiva',
+  departamento: 'Huila',
+  horario: {
+    dias: {
+      lunes: [],
+      martes: [{ abre: '12:00', cierra: '15:00' }, { abre: '18:00', cierra: '22:00' }],
+      miércoles: [{ abre: '12:00', cierra: '22:00' }],
+      jueves: [{ abre: '12:00', cierra: '22:00' }],
+      viernes: [{ abre: '18:00', cierra: '02:00' }],
+      sábado: [{ abre: '12:00', cierra: '23:59' }],
+      domingo: [{ abre: '12:00', cierra: '17:00' }],
+    },
+    festivos: [{ abre: '12:00', cierra: '17:00' }],
+    abiertoAhora: true,
+  },
+  buscadores: {
+    tipo: 'Restaurant',
+    otros: { servesCuisine: 'Comida colombiana' },
+  },
+  imagenRedes: {
+    ruta: '/redes.jpg',
+    ancho: 1200,
+    alto: 630,
+    alt: 'Mesas del restaurante',
+  },
+  iconos: [
+    { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
+    { rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' },
+  ],
+};
+```
+
+### Horario
+
+- `dias` lleva siempre los siete días, escritos como en el ejemplo (`miércoles` y `sábado` con tilde). Una lista vacía es un día cerrado.
+- Cada franja tiene `abre` y `cierra` en `HH:MM` de 24 horas, de `00:00` a `23:59`, y las dos horas no pueden ser iguales.
+- Las franjas de un día van en el orden en que abren, sin cruzarse ni tocarse.
+- Si `cierra` es menor que `abre`, cierra al día siguiente. Esa franja debe ser la última del día y no puede cruzarse con la primera del día siguiente.
+- `festivos` usa las mismas franjas. En `null`, el sitio no dice nada de los festivos; en `[]`, dice que está cerrado.
+- Hace falta al menos una franja en la semana o en los festivos.
+- `abiertoAhora: true` muestra si está abierto a la hora de Colombia y exige que `festivos` no sea `null`. Si no lo quieres, va en `false`.
+
+### Buscadores
+
+- Con `buscadores: null`, el sitio no lleva datos para buscadores.
+- `tipo` es un tipo de [schema.org](https://schema.org/LocalBusiness), como `Restaurant` o `Dentist`.
+- `otros` son más propiedades de schema.org, sin valores vacíos ni `null`: si un dato falta, quita la propiedad.
+- No repitas en `otros` lo que ya sale de los demás campos (nombre, teléfono, dirección, horario y precios): gana el dato del campo.
+
+### Imagen e íconos
+
+- Los archivos van en `public/`, y su ruta empieza por una sola `/`: `public/redes.jpg` se escribe `/redes.jpg`.
+- `imagenRedes` lleva `ruta`, `ancho` y `alto` (enteros en píxeles, sin comillas) y `alt`, que dice qué se ve.
+- `iconos` es una lista. Cada uno lleva `rel` y `href` (la ruta del archivo) y, si aplican, `type` y `sizes`.
+
+El build no comprueba que esos archivos existan ni que el `tipo` exista en schema.org: revísalo a mano.
+
+### Precios
+
+`src/lib/precios.json` es una lista y cada elemento solo admite los campos de abajo. Si no hay precios, va `[]` y la sección «Precios» no sale.
+
+```json
+[
+  { "id": "almuerzo", "nombre": "Almuerzo del día", "detalle": null, "precio": 18000 },
+  { "id": "clase-cocina", "nombre": "Clase de cocina", "detalle": "Incluye ingredientes", "precio": 80000, "minutos": 90 }
+]
+```
+
+- `id`: no se repite; solo minúsculas sin tilde ni eñe, dígitos y guiones.
+- `nombre`: texto.
+- `detalle`: texto o `null`, pero el campo va siempre.
+- `precio`: entero en pesos desde 1000, sin comillas, puntos ni signo de pesos.
+- `minutos`: opcional, entero desde 1 y sin comillas. Si no aplica, quita el campo.
+
 ## Documentos legales
 
 Las páginas legales salen de `src/content/legal/`. Cada cliente completa:
 
-- El nombre comercial en `negocio.nombre`, dentro de `src/lib/negocio.ts`. Se usa en el `<title>` de las páginas legales, en la barra superior, en el pie y en el aviso de copyright.
+- El nombre comercial en `negocio.nombre`, dentro de `src/lib/negocio.ts` (ver [Datos del negocio](#datos-del-negocio)). Se usa en el `<title>` de las páginas legales, en la barra superior, en el pie y en el aviso de copyright.
 - Los textos de los documentos, reemplazando las marcas `[[PENDIENTE: …]]` y `[[EJEMPLO: …]]` de cada `v1.md`. El detalle de qué significa cada marca y cómo se versionan los documentos está en `src/content/legal/README.md`.
 - Las opciones del formulario en `src/lib/formulario.json`: los textos de las casillas (`casillas`) y las opciones de servicio (`servicios`) que se publican en `vigentes.json`.
 
@@ -129,7 +241,9 @@ En la demo (`SITIO_DEMO=1`) el formulario valida igual que en producción pero n
 
 Si un cliente no lleva formulario:
 
-1. En `src/pages/index.astro`, quita el `import` de `Formulario` y la sección `#contacto` completa junto con su regla `#contacto` del `<style>`; o, si la sección se queda con otro contenido, el `import` y solo el `<div data-seccion="formulario">`.
+1. En `src/pages/index.astro`, sigue uno de estos dos caminos:
+   - **Conservar los enlaces de WhatsApp y correo:** la sección `#contacto` se queda con `EnlacesContacto`. Quita el `import` de `Formulario` y solo el `<div data-seccion="formulario">` con lo que tiene dentro. Si `whatsapp` y `correo` están en `null`, la sección quedaría sin forma de contacto: sigue el otro camino.
+   - **Quitar la sección completa:** se van también esos enlaces. Quita la sección `#contacto`, los `import` de `Formulario` y de `EnlacesContacto`, y la regla `#contacto` del `<style>` (si el `<style>` queda vacío, quítalo también).
 2. Borra `src/components/formulario/`, `src/lib/opciones-formulario.ts`, `tests/formulario/formulario.spec.ts`, `tests/formulario/formulario.e2e.ts`, `tests/formulario/formulario-plantilla.spec.ts`, `tests/formulario/formulario-sitio.spec.ts`, `tests/formulario/probar-formulario.spec.ts`, `tests/formulario/mensaje-telefono.spec.ts`, `tests/formulario/config.formulario.php`, `scripts/probar-formulario.mjs`, `playwright.formulario.config.ts`, `servidor/docker/compose.formulario.yaml`, `tests/paquete/formulario.e2e.ts` y `tests/paquete/config.paquete.php`, y quita el script `test:formulario` de `package.json` y el trabajo `formulario` completo de `.github/workflows/ci.yml` (si se queda, el CI falla en cada PR). El trabajo `servidor` se queda: prueba `servidor/`, que sigue en el repositorio. El trabajo `paquete` también, pero solo con `sin-formulario`: quita `mysql` y `mariadb` de la lista `variante` en `ci.yml` y de la lista `PAQUETE` en `scripts/cambios-ci.mjs`.
 3. En `playwright.config.ts`, quita la variable `FORMULARIO_ORIGEN_PRUEBAS` del `webServer` y su comentario. En `.gitignore`, quita `dist-formulario/` y `tests/formulario/.generado/`.
 4. En este `README.md`, quita la sección "Formulario de contacto" completa (guarda en "Servidor del formulario" los párrafos de abajo que dicen qué no borrar); la línea de `npm run test:formulario` y la palabra "formulario" de la lista de la suite completa, en "Comandos"; y las menciones del paso 4 de "Crear un cliente nuevo" y de "Documentos legales". En "Servidor del formulario", di que el sitio no lo usa.
