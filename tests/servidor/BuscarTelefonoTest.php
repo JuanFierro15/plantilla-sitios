@@ -279,8 +279,8 @@ final class BuscarTelefonoTest extends TestCase
     {
         [$porRadicado] = $this->consultasDeLaGuia();
         [$uno, $dos, $tres] = array_keys(self::CELULAR);
-        $caso = $this->anotar("En trámite: pide borrar sus datos. {$uno} {$dos}");
-        $otro = $this->anotar("Con el responsable: el nombre no coincide. {$uno}");
+        $caso = $this->anotar("Abierto: pide borrar sus datos. {$uno} {$dos}");
+        $otro = $this->anotar("Abierto: el nombre no coincide. {$uno}");
         $cierre = $this->anotar("Cerrado, caso {$caso}: se borraron sus datos. {$uno} {$dos}");
         $this->guardar(self::CELULAR);
         $constancia = Soporte::ejecutarTitular(
@@ -296,8 +296,8 @@ final class BuscarTelefonoTest extends TestCase
         $this->assertSame("Evento consulta registrado.\n", $constancia['salida'], $constancia['error']);
         $this->assertSame(
             [
-                $caso => "En trámite: pide borrar sus datos. {$uno} {$dos}",
-                $otro => "Con el responsable: el nombre no coincide. {$uno}",
+                $caso => "Abierto: pide borrar sus datos. {$uno} {$dos}",
+                $otro => "Abierto: el nombre no coincide. {$uno}",
                 $cierre => "Cerrado, caso {$caso}: se borraron sus datos. {$uno} {$dos}",
                 Soporte::ultimoEvento() => 'Se le enviaron sus datos',
             ],
@@ -313,15 +313,15 @@ final class BuscarTelefonoTest extends TestCase
         $this->assertSame([], $this->casosAbiertos());
 
         // Dos sin radicado el mismo día, con las mismas palabras.
-        $primero = $this->anotar('Espera su mensaje: pide borrar sus datos.', 'correo');
-        $segundo = $this->anotar('Espera su mensaje: pide borrar sus datos.', 'correo');
+        $primero = $this->anotar('Abierto: pide borrar sus datos.', 'correo');
+        $segundo = $this->anotar('Abierto: pide borrar sus datos.', 'correo');
         $this->anotar("Cerrado, caso {$primero}: se borraron sus datos.");
-        $this->assertSame([$segundo => 'Espera su mensaje'], $this->casosAbiertos());
+        $this->assertSame([$segundo => 'Abierto'], $this->casosAbiertos());
 
-        // Uno que pasa por tres marcas sigue siendo uno, con la fecha, el tipo y el canal del comienzo.
+        // Uno con tres anotaciones sigue siendo uno, con la fecha, el tipo y el canal del comienzo.
         Soporte::pdoAdmin()->exec("UPDATE eventos_titular SET fecha_utc = '2026-12-19 03:30:00', tipo = 'consulta' WHERE id = {$segundo}");
-        $this->anotar("En trámite, caso {$segundo}: escribió desde su teléfono. {$uno}");
-        $ultima = $this->anotar("Con el responsable, caso {$segundo}: el nombre no coincide. {$uno}", 'whatsapp', 'Miguel');
+        $this->anotar("Abierto, caso {$segundo}: escribió desde su teléfono. {$uno}");
+        $ultima = $this->anotar("Abierto, caso {$segundo}: el nombre no coincide. {$uno}", 'whatsapp', 'Miguel');
         Soporte::pdoAdmin()->exec("UPDATE eventos_titular SET fecha_utc = '2026-12-22 04:59:59' WHERE id = {$ultima}");
         $this->assertSame(
             [[
@@ -331,24 +331,24 @@ final class BuscarTelefonoTest extends TestCase
                 'tipo' => 'consulta',
                 'canal' => 'correo',
                 'atendido_por' => 'Miguel',
-                'primero' => 'Espera su mensaje: pide borrar sus datos.',
-                'ultimo' => "Con el responsable, caso {$segundo}: el nombre no coincide. {$uno}",
+                'primero' => 'Abierto: pide borrar sus datos.',
+                'ultimo' => "Abierto, caso {$segundo}: el nombre no coincide. {$uno}",
                 'desde' => '2026-12-21 23:59:59',
             ]],
             Soporte::pdoAdmin()->query($this->consultasDeLaGuia()[1])->fetchAll(),
         );
-        $this->anotar("Cerrado, caso {$segundo}: el responsable decidió que sí, vuelve al trato normal. {$uno}");
+        $this->anotar("Cerrado, caso {$segundo}: la prueba convenció y se borraron sus datos. {$uno}");
         $this->assertSame([], $this->casosAbiertos());
 
         // Dos del mismo radicado: cerrar uno no cierra el otro. El más viejo va primero.
         $casos = [];
-        foreach (["En trámite: pide borrar. {$dos}", "En trámite: pide corregir. {$dos}", "Con el responsable: pide borrar. {$dos}"] as $detalle) {
+        foreach (["Abierto: pide borrar. {$dos}", "Abierto: pide corregir. {$dos}", "Abierto: pide borrar. {$dos}"] as $detalle) {
             $casos[] = $this->anotar($detalle);
         }
         $this->anotar("Cerrado, caso {$casos[1]}: se corrigió el teléfono. {$dos}");
-        $this->assertSame([$casos[0] => 'En trámite', $casos[2] => 'Con el responsable'], $this->casosAbiertos());
-        // Si se cerró por error, la última marca lo abre otra vez.
-        $this->anotar("Con el responsable, caso {$casos[1]}: no era ese. {$dos}");
+        $this->assertSame([$casos[0] => 'Abierto', $casos[2] => 'Abierto'], $this->casosAbiertos());
+        // Si se cerró por error, la última anotación lo abre otra vez.
+        $this->anotar("Abierto, caso {$casos[1]}: no era ese. {$dos}");
         $this->assertSame($casos, array_keys($this->casosAbiertos()));
     }
 
@@ -356,7 +356,7 @@ final class BuscarTelefonoTest extends TestCase
     {
         $crear = Soporte::pdoAdmin()->prepare(
             'INSERT INTO eventos_titular (id, tipo, fecha_utc, canal, atendido_por, detalle) '
-            . "VALUES (?, 'reclamo', '2026-12-19 12:00:00', 'correo', 'Juan', 'Espera su mensaje: pide borrar sus datos.')",
+            . "VALUES (?, 'reclamo', '2026-12-19 12:00:00', 'correo', 'Juan', 'Abierto: pide borrar sus datos.')",
         );
         $abiertos = [4, 14, 41, 141, 410];
         foreach ($abiertos as $numero) {
@@ -371,7 +371,7 @@ final class BuscarTelefonoTest extends TestCase
 
     public function testUnCasoMalAnotadoSigueALaVista(): void
     {
-        $caso = $this->anotar('Espera su mensaje: pide borrar sus datos.');
+        $caso = $this->anotar('Abierto: pide borrar sus datos.');
         foreach (["Cerrado caso {$caso}: listo.", "Cerrado, caso: {$caso}", 'Cerrado: listo.', 'Cerrado, caso 999999: listo.'] as $detalle) {
             $this->anotar($detalle);
             $this->assertSame([$caso], array_keys($this->casosAbiertos()), $detalle);
@@ -380,7 +380,7 @@ final class BuscarTelefonoTest extends TestCase
         $this->assertSame([], $this->casosAbiertos());
         // Abrirlo otra vez con un error: sale como un caso aparte.
         $abiertos = [];
-        foreach (["En trámite, caso {$caso} escribió otra vez", "En trámite, caso {$caso} : escribió otra vez", 'En trámite, caso <número>: escribió otra vez'] as $detalle) {
+        foreach (["Abierto, caso {$caso} escribió otra vez", "Abierto, caso {$caso} : escribió otra vez", 'Abierto, caso <número>: escribió otra vez'] as $detalle) {
             $abiertos[] = $this->anotar($detalle);
             $this->assertSame($abiertos, array_keys($this->casosAbiertos()), $detalle);
         }
@@ -478,7 +478,7 @@ final class BuscarTelefonoTest extends TestCase
     }
 
     /**
-     * @return array<int, string> la última marca de cada caso, en el orden en que sale
+     * @return array<int, string> cómo empieza la última anotación de cada caso, en el orden en que sale
      */
     private function casosAbiertos(): array
     {
