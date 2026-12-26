@@ -91,8 +91,8 @@ mensajes y los casos al menos una vez por semana.
    php servidor-formulario/titular.php evento reclamo --canal whatsapp --atendio "Nombre de quien atiende" --detalle "Abierto: pide borrar sus datos. <radicado> <radicado>"
    ```
 
-   **El primer número que responde es el del caso.** Lo que pase después se anota con ese
-   mismo comando, ese número y los radicados:
+   **El número que responde al abrirlo es el del caso.** Lo que pase después se anota con
+   ese mismo comando, ese número y los radicados:
    `--detalle "Abierto, caso <número>: llegó otro radicado. <radicado>"`.
    Una petición nueva es un caso nuevo.
 3. **Manda esta respuesta,** siempre la misma, con la fecha que da la consulta de cada día
@@ -195,8 +195,8 @@ esto no pidas nombre ni abras un caso, y hazlo también si piden sacar otro núm
 muestra ni se borra nada, y se puede deshacer. De esto responde solo que a ese número no
 le llegarán más promociones, aparezca o no en `buscar`.
 
-Deja la constancia con cada radicado de ese mismo teléfono (paso 2). `publicidad` sigue en
-`1`, porque es la prueba de lo que aceptó ese día:
+Deja la constancia con cada radicado de ese mismo teléfono (paso 2). `publicidad` no se
+cambia, porque es la prueba de lo que escogió ese día:
 
 ```bash
 php servidor-formulario/titular.php evento baja-publicidad --radicado <radicado> --canal whatsapp --atendio "Nombre de quien atiende"
@@ -245,8 +245,8 @@ Al suprimir:
   respuesta, con el motivo.
 - Después de responderle, borra también su conversación y su contacto de WhatsApp, y el
   correo de aviso de esa solicitud: tienen los mismos datos y el comando no los toca. Si
-  queda otra solicitud con ese teléfono, anota antes en ella las dudas de ese chat; si
-  queda un caso abierto, borra el chat al cerrarlo.
+  queda otra solicitud con ese teléfono, anota antes en ella las dudas de ese chat, con
+  `evento reclamo --radicado <otro>`; si queda un caso abierto, borra el chat al cerrarlo.
 
 Los canales son `whatsapp`, `telefono`, `correo`, `formulario` y `presencial`.
 
