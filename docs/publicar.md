@@ -427,12 +427,12 @@ siguen como estaban. **Para ponerlo de nuevo:**
    cd ~
    ultimo=$(ls -d retirado-* 2>/dev/null | tail -n 1)
    for ajuste in .user.ini php.ini; do
-     if [ -f "$ultimo/$ajuste" ] && [ ! -e "public_html/$ajuste" ]; then cp -p "$ultimo/$ajuste" public_html/; fi
+     if [ -n "$ultimo" ] && [ -f "$ultimo/$ajuste" ] && [ ! -e "public_html/$ajuste" ]; then cp -p "$ultimo/$ajuste" public_html/; fi
    done
    ```
 
 3. **(formulario)** Aplica otra vez la versión de PHP (paso 5.5). Si lo retiraste antes de
-   terminar el paso 6, llena `config.php`. Después corre
+   terminar el paso 6, hazlo ahora. Después corre
    `php servidor-formulario/migrar.php` (paso 7): si no falta nada, dice
    `Sin migraciones pendientes.`
 4. Repite las comprobaciones. Cuando pasen, borra las carpetas `retirado-…` y
