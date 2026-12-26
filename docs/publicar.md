@@ -391,6 +391,8 @@ de los documentos no coinciden, el servidor rechaza todos los envíos con
 
 ## Volver atrás
 
+Si el sitio está [retirado](#retirar-el-sitio), empieza por «Para ponerlo de nuevo».
+
 **A la versión anterior.** Mira con `ls ~/paquetes` cómo se llama el paquete
 anterior, corre con ese nombre el bloque de «Subir una versión nueva» (paso 3) y,
 con formulario, aplica otra vez la versión de PHP (paso 5.5). Termina con el paso 5 de
@@ -434,11 +436,11 @@ siguen como estaban. **Para ponerlo de nuevo:**
    done
    ```
 
-2. Extrae el paquete, según el caso:
-   - **Si en `paquetes/` hay uno que sirve** (el que estaba publicado, si la falla no era
-     suya, o uno anterior), comprueba la cuenta (sección «Primero») y corre con él el paso 3 de
+2. Extrae el paquete, según cuál vayas a usar:
+   - **Uno que ya está en `paquetes/` y sirve** (el que estaba publicado, si la falla no era
+     suya, o uno anterior): comprueba la cuenta (sección «Primero») y corre con él el paso 3 de
      «Subir una versión nueva».
-   - **Si no hay ninguno,** sigue los pasos 1 a 3 de esa sección con uno corregido.
+   - **Uno nuevo,** con una corrección o con otros cambios: sigue los pasos 1 a 3 de esa sección.
 3. **(formulario)** Aplica otra vez la versión de PHP (paso 5.5). Si lo retiraste antes de
    terminar el paso 6, hazlo ahora. Después corre
    `php servidor-formulario/migrar.php` (paso 7): si no falta nada, dice
