@@ -327,6 +327,7 @@ final class BuscarTelefonoTest extends TestCase
             [[
                 'caso' => $segundo,
                 'entro' => '2026-12-18 22:30:00',
+                'vence' => '2026-12-29',
                 'tipo' => 'consulta',
                 'canal' => 'correo',
                 'atendido_por' => 'Miguel',
@@ -401,22 +402,51 @@ final class BuscarTelefonoTest extends TestCase
         $this->assertSame([], $this->casosAbiertos());
     }
 
-    public function testLaGuiaDiceQueMarcasFrenanYDaElEjemploCompleto(): void
+    public function testLosEjemplosDeLaGuiaAbrenSiguenYCierranUnCaso(): void
     {
         $guia = (string) file_get_contents(__DIR__ . '/../../docs/operacion.md');
-        preg_match_all('/^ *\| `([^`]+)` \| [^|\n]+ \| ([^|\n]+) \|\r?$/mu', $guia, $tabla);
-        $this->assertSame(
-            ['En trámite' => 'sí', 'Espera su mensaje' => 'no', 'Con el responsable' => 'sí', 'Cerrado' => 'no; si pasó por el responsable, sí, salvo que diga «vuelve al trato normal»'],
-            array_combine($tabla[1], $tabla[2]),
-        );
-        // Los dos ejemplos, corridos como están: el primero abre un caso y el segundo lo cierra.
-        $this->assertSame(1, preg_match('/titular\.php (evento reclamo [^\n]*--detalle )("En trámite: [^\n]*")/u', $guia, $abrir));
-        $this->assertSame(1, preg_match('/`--detalle ("Cerrado, caso <número>: [^`\n]*")`/', $guia, $cerrar));
-        $correr = static fn (string $detalle): array => Soporte::ejecutarTitular(str_getcsv($abrir[1] . $detalle, ' ', '"', ''));
+        $this->assertSame(1, preg_match('/titular\.php (evento reclamo [^\n]*--atendio )("[^"]*" --detalle "Abierto: [^\n]*")/u', $guia, $abrir));
+        $this->assertSame(1, preg_match('/`--detalle ("Abierto, caso <número>: [^`\n]*")`/u', $guia, $seguir));
+        $this->assertSame(1, preg_match('/`--atendio ("[^"]*" --detalle "Cerrado, caso <número>: [^`\n]*")`/u', $guia, $cerrar));
+        $correr = static fn (string $resto): array => Soporte::ejecutarTitular(str_getcsv($abrir[1] . $resto, ' ', '"', ''));
         $caso = self::numero($correr($abrir[2])['salida']);
-        $this->assertSame([$caso => 'En trámite'], $this->casosAbiertos());
+        $this->assertSame([$caso => 'Abierto'], $this->casosAbiertos());
+        $this->assertSame(0, $correr('Juan --detalle ' . str_replace('<número>', (string) $caso, $seguir[1]))['codigo']);
+        $this->assertSame([$caso => 'Abierto'], $this->casosAbiertos());
         $this->assertSame(0, $correr(str_replace('<número>', (string) $caso, $cerrar[1]))['codigo']);
         $this->assertSame([], $this->casosAbiertos());
+    }
+
+    /** Contra el plazo de ley contado día por día. Sin festivos, que solo lo alargan. */
+    public function testLaFechaEnQueVenceNuncaPasaDelPlazoDeLey(): void
+    {
+        $crear = Soporte::pdoAdmin()->prepare(
+            'INSERT INTO eventos_titular (tipo, fecha_utc, canal, atendido_por, detalle) VALUES (?, ?, ?, ?, ?)',
+        );
+        $leyes = [];
+        foreach (['consulta' => 10, 'reclamo' => 15] as $tipo => $habiles) {
+            // Dos semanas seguidas, a las 11 de la noche de Colombia: en UTC ya es el otro día.
+            for ($dia = 0; $dia < 14; $dia++) {
+                $llega = new \DateTimeImmutable('2027-03-01 23:00:00 +' . $dia . ' days', new \DateTimeZone('America/Bogota'));
+                $crear->execute([$tipo, $llega->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'), 'correo', 'Juan', 'Abierto: pide.']);
+                $ley = $llega;
+                for ($cuenta = $llega->format('N') < 6 ? 1 : 0; $cuenta < $habiles;) {
+                    $ley = $ley->modify('+1 day');
+                    $cuenta += $ley->format('N') < 6 ? 1 : 0;
+                }
+                $leyes[] = [$llega->format('Y-m-d'), $ley->format('Y-m-d')];
+            }
+        }
+        $casos = Soporte::pdoAdmin()->query($this->consultasDeLaGuia()[1])->fetchAll();
+        $this->assertCount(28, $casos);
+        $margen = [];
+        foreach ($casos as $i => $caso) {
+            [$llega, $ley] = $leyes[$i];
+            $this->assertLessThanOrEqual($ley, $caso['vence'], "{$caso['tipo']} del {$llega}");
+            $margen[$caso['tipo']][] = (int) (new \DateTimeImmutable($caso['vence']))->diff(new \DateTimeImmutable($ley))->days;
+        }
+        // Y no sobra: algún día de la semana cae justo.
+        $this->assertSame(['consulta' => 0, 'reclamo' => 0], array_map(min(...), $margen));
     }
 
     /** Anota como la guía y devuelve el número que respondió el comando. */
