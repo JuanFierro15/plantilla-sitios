@@ -12,8 +12,8 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { borrarCopia, enlazarNodeModules } from '../scripts/probar-cliente.mjs';
 import { negocio, SITIO_DE_MUESTRA } from '../src/lib/negocio.ts';
+import { borrarSitioTemporal, copiarSitio, fijarMuestra } from './ayudas/sitio-temporal.ts';
 
 // Cada prueba compila una copia del repositorio con SITIO_DE_MUESTRA puesta a
 // mano: así se prueban los dos valores en la plantilla, en el sitio de un
@@ -22,8 +22,6 @@ const RAIZ = process.cwd();
 const BASE = path.join(RAIZ, 'test-results', 'sitio-de-muestra');
 const NOINDEX = '<meta name="robots" content="noindex, nofollow">';
 const AVISO = 'Sitio de muestra de Pharos Dev, negocio ficticio';
-const NO_SE_COPIA =
-  /^(?:node_modules|test-results|playwright-report|dist(?:-.+)?|\.(?:git|astro|codegraph|cliente-simulado))$/;
 const VARIABLES = [
   'SITIO_DEMO',
   'SITIO_PRUEBAS',
@@ -33,38 +31,17 @@ const VARIABLES = [
   'FORMULARIO_ORIGEN_PRUEBAS',
 ];
 
-const bases: string[] = [];
+const copias: string[] = [];
 test.afterEach(() => {
-  for (const base of bases.splice(0)) {
-    // borrarCopia quita los enlaces a node_modules antes de borrar.
-    borrarCopia(base);
-    rmSync(base, { recursive: true, force: true });
-  }
+  for (const copia of copias.splice(0)) borrarSitioTemporal(copia);
 });
 
 function copiaCon(muestra: boolean): string {
   mkdirSync(BASE, { recursive: true });
-  const base = mkdtempSync(path.join(BASE, 'caso-'));
-  bases.push(base);
-  // borrarCopia solo limpia una carpeta con este nombre.
-  const copia = path.join(base, '.cliente-simulado');
-  // Sin git: el cliente simulado del CI corre en una carpeta que git ignora.
-  mkdirSync(copia);
-  for (const nombre of readdirSync(RAIZ)) {
-    if (!NO_SE_COPIA.test(nombre)) {
-      cpSync(path.join(RAIZ, nombre), path.join(copia, nombre), { recursive: true });
-    }
-  }
-  enlazarNodeModules(path.join(RAIZ, 'node_modules'), path.join(copia, 'node_modules'));
-
-  const ruta = path.join(copia, 'src', 'lib', 'negocio.ts');
-  const linea = /^export const SITIO_DE_MUESTRA: boolean = (?:true|false);$/gm;
-  const original = readFileSync(ruta, 'utf8').replaceAll('\r\n', '\n');
-  expect(original.match(linea), 'una sola línea de SITIO_DE_MUESTRA').toHaveLength(1);
-  writeFileSync(
-    ruta,
-    original.replace(linea, `export const SITIO_DE_MUESTRA: boolean = ${muestra};`),
-  );
+  const copia = mkdtempSync(path.join(BASE, 'caso-'));
+  copias.push(copia);
+  copiarSitio(copia);
+  fijarMuestra(copia, muestra);
   return copia;
 }
 
@@ -258,4 +235,58 @@ test('M5. La plantilla trae SITIO_DE_MUESTRA en false, para que un cliente nuevo
   const nombre: string = negocio.nombre;
   test.skip(nombre !== 'Nombre del negocio', 'Este repositorio ya es de un cliente o una muestra.');
   expect(SITIO_DE_MUESTRA).toBe(false);
+});
+
+test('M6. La copia no se lleva las claves del equipo, y al borrarla quedan las dependencias', () => {
+  // Los archivos inventados van en una copia, que hace de repositorio: así no se
+  // toca el config.php de quien corre la prueba. Las claves de la raíz, como las
+  // de un archivo de entorno, no pasan porque la lista de lo que se copia es cerrada.
+  const equipo = copiaCon(false);
+  cpSync(path.join(RAIZ, 'tests', 'ayudas'), path.join(equipo, 'tests', 'ayudas'), {
+    recursive: true,
+  });
+  const delEquipo = ['config.php', 'vigentes.json', 'vendor/autoload.php'];
+  mkdirSync(path.join(equipo, 'servidor', 'privado', 'vendor'));
+  for (const archivo of delEquipo) {
+    writeFileSync(path.join(equipo, 'servidor', 'privado', archivo), 'clave inventada');
+  }
+  writeFileSync(path.join(equipo, 'clave-inventada.txt'), 'clave inventada');
+
+  const codigo = `
+    import { existsSync, readdirSync } from 'node:fs';
+    import { borrarSitioTemporal, copiarSitio } from './tests/ayudas/sitio-temporal.ts';
+    copiarSitio('copia');
+    const raiz = readdirSync('copia').sort();
+    const privado = readdirSync('copia/servidor/privado');
+    const enlazado = existsSync('copia/node_modules/astro/package.json');
+    borrarSitioTemporal('copia');
+    console.log(JSON.stringify({ raiz, privado, enlazado, borrada: !existsSync('copia') }));
+  `;
+  const resultado = correr(equipo, ['--input-type=module-typescript', '-e', codigo]);
+  expect(resultado.estado, resultado.salida).toBe(0);
+  const visto = JSON.parse(resultado.salida.trim().split('\n')[0]) as {
+    raiz: string[];
+    privado: string[];
+    enlazado: boolean;
+    borrada: boolean;
+  };
+  expect(visto.raiz).toEqual([
+    'astro.config.mjs',
+    'node_modules',
+    'package.json',
+    'pruebas',
+    'public',
+    'scripts',
+    'servidor',
+    'src',
+    'tsconfig.json',
+  ]);
+  expect(visto.privado).toContain('config.ejemplo.php');
+  for (const nombre of ['config.php', 'vigentes.json', 'vendor']) {
+    expect(visto.privado).not.toContain(nombre);
+  }
+  expect(visto.enlazado).toBe(true);
+  expect(visto.borrada).toBe(true);
+  expect(existsSync(path.join(equipo, 'node_modules', 'astro', 'package.json'))).toBe(true);
+  expect(existsSync(path.join(RAIZ, 'node_modules', 'astro', 'package.json'))).toBe(true);
 });
