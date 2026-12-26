@@ -32,9 +32,16 @@ const id = identificador(negocio.nombre);
 
 export const MOTORES = { mysql: 'mysql:8.0', mariadb: 'mariadb:10.6' };
 const SIN_FORMULARIO = 'sin-formulario';
+/** La variante que prueba un hosting con el registro binario encendido. */
+export const conRegistroBinario = (variante) => variante === 'mysql';
 
 /** El entorno de todo lo que se corre. Cada ensayo le agrega lo suyo. */
-export const env = { ...process.env, PAQUETE_PUERTO: PUERTO };
+export const env = {
+  ...process.env,
+  PAQUETE_PUERTO: PUERTO,
+  // test:cuenta usa este entorno: no debe heredar el valor del equipo.
+  BASE_DATOS_REGISTRO: '--skip-log-bin',
+};
 for (const clave of Object.keys(env)) {
   if (/^(?:SITIO_|LEGAL_ORIGEN_|FORMULARIO_ORIGEN_)/i.test(clave)) delete env[clave];
 }
@@ -226,7 +233,7 @@ export const extraer = (paquete) => ['umask 0077', `tar -xpzf ${paquete}`];
 const EXTRAER = extraer('paquete.tar.gz');
 
 // Los pasos de quien publica, con el usuario de la cuenta.
-async function publicarConFormulario() {
+async function publicarConFormulario(variante) {
   await docker(
     'cp',
     path.join(raiz, 'tests', 'paquete', 'config.paquete.php'),
@@ -236,19 +243,24 @@ async function publicarConFormulario() {
     ...EXTRAER,
     `sed 's/__PUERTO__/${PUERTO}/' config-de-prueba.php > ${CARPETA_PRIVADA}/config.php`,
     `chmod 600 ${CARPETA_PRIVADA}/config.php`,
-    `php ${CARPETA_PRIVADA}/migrar.php`,
+    // Con el registro binario migrar falla a medias: lo corre la primera prueba,
+    // que necesita ver la falla.
+    ...(conRegistroBinario(variante) ? [] : [`php ${CARPETA_PRIVADA}/migrar.php`]),
   ]);
 }
 
 async function probar(variante, paquete) {
   const conFormulario = variante !== SIN_FORMULARIO;
   console.log(`\n== Paquete: ${variante} ==`);
-  if (conFormulario) env.BASE_DATOS_IMAGEN = MOTORES[variante];
+  if (conFormulario) {
+    env.BASE_DATOS_IMAGEN = MOTORES[variante];
+    env.BASE_DATOS_REGISTRO = conRegistroBinario(variante) ? '--log-bin' : '--skip-log-bin';
+  }
   bajar();
   try {
     await docker('up', '--build', '--wait', ...(conFormulario ? [] : ['--no-deps', 'php']));
     await docker('cp', paquete, `php:${CASA}/paquete.tar.gz`);
-    if (conFormulario) await publicarConFormulario();
+    if (conFormulario) await publicarConFormulario(variante);
     else await enLaCuenta(EXTRAER);
     await probarCon(
       'playwright.paquete.config.ts',

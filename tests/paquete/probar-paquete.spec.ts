@@ -150,6 +150,7 @@ function correr(
 ): { estado: number | null; salida: string; eventos: Evento[] } {
   const env: Record<string, string | undefined> = { ...process.env, SIM_LOG: LOG };
   delete env.PAQUETE_PUERTO;
+  delete env.BASE_DATOS_REGISTRO;
   const { status, stdout, stderr } = spawnSync(
     process.execPath,
     [
@@ -336,7 +337,11 @@ test('PP6. El paquete se arma con textos aprobados, sin las variables del equipo
   expect(paquete.terminos).toMatch(/^borrador: false$/m);
   expect(paquete.terminos).toMatch(/^vigencia: 2025-01-01$/m);
   expect(paquete.delEquipo).toEqual(['config.php', 'vendor/phpunit/viejo.php']);
-  expect(up.env).toEqual({ BASE_DATOS_IMAGEN: 'mysql:8.0', PAQUETE_PUERTO: '9443' });
+  expect(up.env).toEqual({
+    BASE_DATOS_IMAGEN: 'mysql:8.0',
+    PAQUETE_PUERTO: '9443',
+    BASE_DATOS_REGISTRO: '--log-bin',
+  });
   // Un paso que falla detiene los que siguen.
   expect(exec.argumentos.at(-1)).toMatch(/^set -e\numask 0077\ntar -xpzf paquete\.tar\.gz\n/);
   expect(exec.argumentos.at(-1)).toContain("sed 's/__PUERTO__/9443/'");
@@ -427,3 +432,52 @@ for (const [senal, codigo, momento] of [
     expect(existsSync(COPIA)).toBe(false);
   });
 }
+
+for (const delEquipo of [undefined, '--log-bin', '--skip-log-bin']) {
+  test(`PP10. Solo mysql arranca con el registro binario y deja migrar para la prueba, con ${delEquipo ?? 'nada'} en el equipo`, () => {
+    const { estado, salida, eventos } = correr(
+      [],
+      delEquipo ? { BASE_DATOS_REGISTRO: delEquipo } : {},
+    );
+    expect(estado, salida).toBe(0);
+    const de = (nombre: string) => eventos.filter((evento) => evento.nombre === nombre);
+    expect(
+      de('up')
+        .slice(0, 2)
+        .map(({ env }) => [env.BASE_DATOS_IMAGEN, env.BASE_DATOS_REGISTRO]),
+    ).toEqual([
+      ['mysql:8.0', '--log-bin'],
+      ['mariadb:10.6', '--skip-log-bin'],
+    ]);
+    const [mysql, mariadb] = de('exec').map(({ argumentos }) => argumentos.at(-1) ?? '');
+    // Extrae y deja config.php como la otra: solo le falta migrar.
+    expect(mysql).toMatch(/chmod 600 servidor-formulario\/config\.php$/);
+    expect(mariadb).toBe(`${mysql}\nphp servidor-formulario/migrar.php`);
+  });
+}
+
+test('PP10. El entorno que usa test:cuenta deja el registro binario apagado, diga lo que diga el equipo', () => {
+  const script = pathToFileURL(path.join(REPO, 'scripts', 'probar-paquete.mjs')).href;
+  const { status, stdout, stderr } = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `const { env } = await import(${JSON.stringify(script)});\nconsole.log(env.BASE_DATOS_REGISTRO);`,
+    ],
+    {
+      cwd: REPO,
+      env: { ...process.env, BASE_DATOS_REGISTRO: '--log-bin' },
+      encoding: 'utf8',
+      timeout: 60_000,
+    },
+  );
+  expect(status, stderr).toBe(0);
+  expect(stdout).toBe('--skip-log-bin\n');
+});
+
+test('PP10. El compose del paquete toma el registro binario del entorno, y sin él lo apaga', () => {
+  expect(
+    readFileSync(path.join(RAIZ, 'servidor', 'docker', 'compose.paquete.yaml'), 'utf8'),
+  ).toMatch(/^ {4}command: \["\$\{BASE_DATOS_REGISTRO:---skip-log-bin\}"\]\r?$/m);
+});
