@@ -264,11 +264,15 @@ export function comprobarOtroUsuario(): void {
  * aunque la petición traiga otros.
  */
 async function comprobarEncabezados(): Promise<void> {
-  const esperados = [
-    ...readFileSync(path.resolve('public', '_headers'), 'utf8').matchAll(
-      /^\s+([A-Za-z-]+):\s*(.+?)\s*$/gm,
-    ),
-  ].map(([, nombre, valor]) => ({ nombre, valor }));
+  // Solo el primer bloque: un sitio puede agregar otros debajo. Su forma la
+  // comprueba tests/plantilla.spec.ts.
+  const primerBloque = readFileSync(path.resolve('public', '_headers'), 'utf8')
+    .split(/\r?\n/)
+    .slice(1, 7)
+    .join('\n');
+  const esperados = [...primerBloque.matchAll(/^\s+([A-Za-z-]+):\s*(.+?)\s*$/gm)].map(
+    ([, nombre, valor]) => ({ nombre, valor }),
+  );
   expect(esperados).toHaveLength(6);
   const nombres = esperados.map(({ nombre }) => nombre.toLowerCase());
   const correctos = esperados.map(({ nombre, valor }) => [nombre.toLowerCase(), valor]).sort();
@@ -289,7 +293,9 @@ async function comprobarEncabezados(): Promise<void> {
     ['/api/solicitud.php', existsSync(path.join(SITIO, 'src', 'components', 'formulario')) ? 405 : 404],
   ] as const) {
     for (const cabeceras of peticiones) {
-      const respuesta = await pedirCruda(encodeURI(ruta), { cabeceras });
+      const respuesta = await pedirCruda(ruta.split('/').map(encodeURIComponent).join('/'), {
+        cabeceras,
+      });
       expect(respuesta.estado, ruta).toBe(estado);
       const recibidos: string[][] = [];
       for (let i = 0; i < respuesta.crudas.length; i += 2) {
