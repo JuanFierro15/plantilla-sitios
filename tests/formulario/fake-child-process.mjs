@@ -150,8 +150,8 @@ childProcess.spawn = function spawnSimulado(comando, args = [], opciones = {}) {
     setTimeout(() => {
       clearInterval(intervalo);
       process.emit(config.signalName ?? 'SIGINT');
-      // Si no lo cortaron, termina bien.
-      if (config.signalOnArg && !cortado) terminar(hijo, opciones, 0, null);
+      // Si no lo cortaron, termina como diga `status`.
+      if (config.signalOnArg && !cortado) terminar(hijo, opciones, statusDe(kind), null);
     }, 20);
     return hijo;
   }

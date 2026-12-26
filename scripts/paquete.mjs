@@ -138,8 +138,9 @@ function correr(
       detached: aparte,
       windowsHide: true,
     });
-    actual.stdout?.pipe(process.stdout);
-    actual.stderr?.pipe(process.stderr);
+    // Sin pipe(): si la terminal se cierra, dejaría de leer y nunca llegaría 'close'.
+    actual.stdout?.on('data', (texto) => process.stdout.write(texto));
+    actual.stderr?.on('data', (texto) => process.stderr.write(texto));
     actual.on('error', (error) =>
       rechazar(new Error(`No se pudo correr ${comando}: ${error.message}`)),
     );
@@ -401,6 +402,8 @@ async function empaquetar() {
   return { nombre: await instalarYComprimir(id, conFormulario), conFormulario };
 }
 
+// Con la terminal cerrada, escribir falla: sin esto, Node termina antes de limpiar.
+for (const salida of [process.stdout, process.stderr]) salida.on('error', () => {});
 // Sin esto, Ctrl+C o cerrar la terminal terminan el proceso antes de borrar el contenedor.
 for (const nombre of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(nombre, () => {

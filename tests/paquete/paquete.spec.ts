@@ -42,6 +42,18 @@ const CON_FORMULARIO = existsSync(path.join(RAIZ, 'src', 'components', 'formular
 const SIN_COMPONENTE = 'Este sitio no tiene formulario.';
 const LLAMADA = 'api/solicitud.php';
 
+const SIMULADO = ['--import', RELOJ, '--import', FAKE];
+// Lo mismo, con la salida cerrada desde el comienzo, como al cerrar la terminal.
+const SIN_TERMINAL = [
+  '-e',
+  `const hijo = require('node:child_process').spawn(
+    process.execPath, [...${JSON.stringify(SIMULADO)}, ...process.argv.slice(1)]);
+  hijo.stdout.destroy();
+  hijo.stderr.destroy();
+  hijo.on('exit', (codigo) => process.exit(codigo ?? 9));`,
+  '--',
+];
+
 interface Resultado {
   estado: number | null;
   salida: string;
@@ -202,6 +214,7 @@ function cambiarVigentes(cambio: (vigentes: Vigentes) => void): void {
 function empaquetarSimulado(
   estados: number[] = [0],
   simulacion: Record<string, unknown> = {},
+  opcionesNode = SIMULADO,
 ): Resultado & { docker: string[][]; cortados: number; enOtroGrupo: string[]; salidas: unknown[] } {
   const log = path.join(CASO, 'eventos.jsonl');
   const resultado = correr(
@@ -213,7 +226,7 @@ function empaquetarSimulado(
       // En Bogotá todavía es 19 de diciembre, 22:05.
       FAKE_FECHAS: JSON.stringify(['2026-12-20T03:05:00Z']),
     },
-    ['--import', RELOJ, '--import', FAKE],
+    opcionesNode,
   );
   const eventos = readFileSync(log, 'utf8')
     .trim()
@@ -837,7 +850,7 @@ for (const [senal, paso, ordenes, cortados, estados] of [
   ['SIGTERM', 'start', ['build', 'create', 'cp', 'start', 'rm'], 1, [0, 0, 0, 1]],
   ['SIGHUP', 'start', ['build', 'create', 'cp', 'start', 'rm'], 1, [0, 0, 0, 1]],
   // Cortarlo dejaría el contenedor: Docker lo termina de crear igual.
-  ['SIGINT', 'create', ['build', 'create', 'rm'], 0, [0, 1]],
+  ['SIGINT', 'create', ['build', 'create', 'rm'], 0, [0, 0, 1]],
 ] as Array<[string, string, string[], number, number[]]>) {
   test(`PQ12. Con ${senal} durante docker ${paso}, borra el contenedor y no queda el paquete`, () => {
     crearCaso(false);
@@ -859,20 +872,43 @@ for (const [senal, paso, ordenes, cortados, estados] of [
   });
 }
 
-test('PQ12. Con SIGINT durante la limpieza de Docker, no queda el paquete', () => {
+for (const limpieza of [0, 1]) {
+  test(`PQ12. Con SIGINT durante la limpieza de Docker, que termina con ${limpieza}, no queda el paquete`, () => {
+    crearCaso(false);
+    const resultado = empaquetarSimulado([0, 0, 0, 0, 0, limpieza], {
+      signalOnArg: 'rm',
+      signalName: 'SIGINT',
+    });
+    esperarRechazo(CASO, resultado, 'Lo interrumpió SIGINT.');
+    expect(resultado.docker.map(([orden]) => orden)).toEqual([
+      'build',
+      'create',
+      'cp',
+      'start',
+      'cp',
+      'rm',
+    ]);
+    expect(resultado.cortados).toBe(0);
+    expect(resultado.salida.includes('Aviso:'), resultado.salida).toBe(limpieza === 1);
+  });
+}
+
+test('PQ12. Si se cierra la terminal durante create, borra igual el contenedor y no queda el paquete', () => {
   crearCaso(false);
-  const resultado = empaquetarSimulado([0], { signalOnArg: 'rm', signalName: 'SIGINT' });
-  esperarRechazo(CASO, resultado, 'Lo interrumpió SIGINT.');
-  expect(resultado.docker.map(([orden]) => orden)).toEqual([
-    'build',
-    'create',
-    'cp',
-    'start',
-    'cp',
-    'rm',
-  ]);
-  expect(resultado.cortados).toBe(0);
-  expect(resultado.salida).not.toContain('Aviso:');
+  const { estado, docker } = empaquetarSimulado(
+    [0],
+    {
+      signalOnArg: 'create',
+      signalName: 'SIGHUP',
+      escribeEn: 'create',
+      stdout: 'identificador del contenedor\n',
+      stderr: 'aviso de Docker\n',
+    },
+    SIN_TERMINAL,
+  );
+  expect(estado).toBe(1);
+  expect(docker.map(([orden]) => orden)).toEqual(['build', 'create', 'rm']);
+  expect(existsSync(path.join(CASO, 'paquete'))).toBe(false);
 });
 
 test('PQ12. Si docker create falla, lo que escribe Docker sale completo, con el motivo en la salida de error', () => {
