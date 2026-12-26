@@ -69,7 +69,7 @@ otro sitio, lo reemplazaría.
    ya tiene otro sitio, y esta guía no sirve ahí. En esa cuenta, la carpeta
    privada podría quedar dentro de la web. Mira también los demás dominios y
    subdominios: **si la carpeta de alguno está dentro de `public_html`, para,**
-   porque al actualizar se quitaría.
+   porque al actualizar o retirar este sitio se quitaría.
 2. Por SSH o en **Terminal**, con el dominio en la primera línea:
 
    ```bash
@@ -409,25 +409,32 @@ Quita de la web todo lo publicado y lo deja guardado en otra carpeta:
 
 ```bash
 cd ~
-retirado=$(mktemp -d "retirado-$(date +%Y%m%d)-XXXX")
+retirado=$(mktemp -d "retirado-$(date +%Y%m%d-%H%M%S)-XXXX")
 find public_html -mindepth 1 -maxdepth 1 ! -name cgi-bin ! -name .well-known -exec mv -t "$retirado" {} +
+rmdir --ignore-fail-on-non-empty "$retirado"
 ls -A public_html
 ```
 
 En la lista solo pueden quedar `cgi-bin` y `.well-known`. `config.php` y la base
 siguen como estaban. **Para ponerlo de nuevo:**
 
-1. Corre el bloque de «Subir una versión nueva» (paso 3) con el paquete que
-   estaba publicado o con uno corregido, **no con el que falló**.
-2. Devuelve los ajustes de PHP que cPanel guarda en `public_html`, si los había:
+1. Sigue los pasos 1 a 3 de «Subir una versión nueva», con el paquete que estaba
+   publicado o con uno corregido, **no con el que falló**.
+2. Devuelve los ajustes de PHP que cPanel guarda en `public_html`, si los había al
+   retirarlo:
 
    ```bash
    cd ~
+   ultimo=$(ls -d retirado-* 2>/dev/null | tail -n 1)
    for ajuste in .user.ini php.ini; do
-     ultimo=$(ls -t retirado-*/"$ajuste" 2>/dev/null | head -n 1)
-     if [ -n "$ultimo" ] && [ ! -e "public_html/$ajuste" ]; then cp -p "$ultimo" public_html/; fi
+     if [ -f "$ultimo/$ajuste" ] && [ ! -e "public_html/$ajuste" ]; then cp -p "$ultimo/$ajuste" public_html/; fi
    done
    ```
 
-3. **(formulario)** Aplica otra vez la versión de PHP (paso 5.5).
-4. Repite las comprobaciones.
+3. **(formulario)** Aplica otra vez la versión de PHP (paso 5.5). Si lo retiraste antes de
+   terminar el paso 6, llena `config.php`. Después corre
+   `php servidor-formulario/migrar.php` (paso 7): si no falta nada, dice
+   `Sin migraciones pendientes.`
+4. Repite las comprobaciones. Cuando pasen, borra las carpetas `retirado-…` y
+   `anterior-…`. Si habías puesto a mano algún archivo en `public_html`, está ahí:
+   cópialo de vuelta antes.

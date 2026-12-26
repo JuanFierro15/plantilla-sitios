@@ -29,6 +29,10 @@ final class GuiaPublicarTest extends TestCase
 
     private const ACTUALIZAR = '/```bash\n((?:(?!```).)*?mktemp -d "anterior-.*?)```/s';
 
+    private const RETIRAR = '/```bash\n((?:(?!```).)*?mktemp -d "retirado-.*?)```/s';
+
+    private const DEVOLVER = '/```bash\n((?:(?!```).)*?for ajuste .*?)```/s';
+
     private string $cuenta;
 
     protected function setUp(): void
@@ -260,10 +264,7 @@ final class GuiaPublicarTest extends TestCase
                 'public_html/.well-known/x' => '',
             ]);
 
-            $this->assertSame(
-                ['.well-known', 'cgi-bin'],
-                $this->correr('/```bash\n((?:(?!```).)*?mktemp -d "retirado-.*?)```/s'),
-            );
+            $this->assertSame(['.well-known', 'cgi-bin'], $this->correr(self::RETIRAR));
         }
 
         $retirados = array_map('file_get_contents', glob($this->cuenta . '/retirado-*/api/solicitud.php') ?: []);
@@ -271,32 +272,69 @@ final class GuiaPublicarTest extends TestCase
         $this->assertSame(['dos', 'uno'], $retirados);
     }
 
-    public function testAlPonerloDeNuevoVuelvenLosUltimosAjustesDePhp(): void
+    public function testAlPonerloDeNuevoVuelvenSoloLosAjustesDelUltimoRetiro(): void
     {
-        $devolver = '/```bash\n(\s*cd ~\n\s*for ajuste .*?)```/s';
         $this->escribir(['public_html/index.html' => 'nuevo']);
-        $this->assertSame([], $this->correr($devolver));
+        $this->assertSame([], $this->correr(self::DEVOLVER));
         $this->assertSame(['public_html/index.html' => 'nuevo'], $this->publicados());
 
-        // El retiro más nuevo no tenía php.ini, y su carpeta no es la última por nombre.
+        // El último retiro es el de la hora más nueva en el nombre, aunque no sea el
+        // archivo más nuevo. Ya no tenía php.ini, y el de antes no vuelve.
         $this->escribir([
-            'retirado-20270105-zzzz/.user.ini' => 'viejo',
-            'retirado-20270105-zzzz/php.ini' => 'viejo',
-            'retirado-20270105-aaaa/.user.ini' => 'último',
+            'retirado-20270105-090000-zzzz/.user.ini' => 'viejo',
+            'retirado-20270105-090000-zzzz/php.ini' => 'viejo',
+            'retirado-20270105-100000-aaaa/.user.ini' => 'último',
         ]);
-        touch($this->cuenta . '/retirado-20270105-zzzz/.user.ini', time() - 60);
-        $this->assertSame([], $this->correr($devolver));
-        $esperados = [
-            'public_html/.user.ini' => 'último',
-            'public_html/index.html' => 'nuevo',
-            'public_html/php.ini' => 'viejo',
-        ];
-        $this->assertSame($esperados, $this->publicados());
+        touch($this->cuenta . '/retirado-20270105-100000-aaaa/.user.ini', time() - 60);
+        touch($this->cuenta . '/retirado-20270105-100000-aaaa', time() - 60);
+        $this->assertSame([], $this->correr(self::DEVOLVER));
+        $this->assertSame(
+            ['public_html/.user.ini' => 'último', 'public_html/index.html' => 'nuevo'],
+            $this->publicados(),
+        );
 
         // Uno que ya está en public_html no se cambia.
-        $this->escribir(['public_html/php.ini' => 'de ahora']);
-        $this->correr($devolver);
-        $this->assertSame('de ahora', file_get_contents($this->cuenta . '/public_html/php.ini'));
+        $this->escribir(['public_html/.user.ini' => 'de ahora']);
+        $this->assertSame([], $this->correr(self::DEVOLVER));
+        $this->assertSame('de ahora', file_get_contents($this->cuenta . '/public_html/.user.ini'));
+    }
+
+    public function testRetirarYPonerloDeNuevoDosVecesElMismoDia(): void
+    {
+        $sitio = ['public_html/index.html' => 'sitio', 'servidor-formulario/migrar.php' => 'sitio'];
+        $this->empaquetar('sitio.tar.gz', $sitio);
+        $this->escribir($sitio + [
+            'public_html/.user.ini' => 'ajuste',
+            'public_html/php.ini' => 'ajuste',
+            'servidor-formulario/config.php' => 'clave',
+            // El mismo comando, con la hora que diga el archivo ahora.
+            'date' => "#!/bin/sh\nexec /bin/date -d \"$(cat \"\$HOME/ahora\")\" \"\$@\"\n",
+        ]);
+        chmod($this->cuenta . '/date', 0755);
+
+        foreach (['09:59:59' => ['.user.ini', 'php.ini'], '10:00:00' => ['.user.ini']] as $hora => $ajustes) {
+            $this->escribir(['ahora' => "2027-01-05 {$hora}"]);
+            // Repetir el comando por error no deja una carpeta vacía como el último retiro.
+            $this->correr(self::RETIRAR);
+            $this->correr(self::RETIRAR);
+            $this->assertSame(['servidor-formulario/config.php', 'servidor-formulario/migrar.php'], array_keys($this->publicados()));
+
+            $this->correr(self::ACTUALIZAR, 'sitio.tar.gz');
+            $this->correr(self::DEVOLVER);
+
+            $esperados = $sitio + ['servidor-formulario/config.php' => 'clave'];
+            foreach ($ajustes as $ajuste) {
+                $esperados["public_html/{$ajuste}"] = 'ajuste';
+            }
+            ksort($esperados);
+            $this->assertSame($esperados, $this->publicados(), $hora);
+            // Entre los dos retiros se deja de usar php.ini.
+            @unlink($this->cuenta . '/public_html/php.ini');
+        }
+        $retirados = array_map('basename', glob($this->cuenta . '/retirado-*') ?: []);
+        $this->assertCount(2, $retirados);
+        $this->assertMatchesRegularExpression('/^retirado-20270105-095959-\w{4}$/', $retirados[0]);
+        $this->assertMatchesRegularExpression('/^retirado-20270105-100000-\w{4}$/', $retirados[1]);
     }
 
     /**
