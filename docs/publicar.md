@@ -379,8 +379,8 @@ Al terminar, borra el proyecto de la demo en Cloudflare Pages.
    `php servidor-formulario/migrar.php`.
 5. Si habías puesto a mano algún archivo en `public_html`, cópialo de vuelta: está en `web`,
    dentro de alguna de las carpetas `anterior-…`, no siempre la última. Después repite las
-   comprobaciones, incluidos el envío de prueba y su supresión. Cuando pasen, borra todas
-   las `anterior-…`.
+   comprobaciones (paso 8), incluidos el envío de prueba y su supresión. Cuando pasen, borra
+   todas las `anterior-…`.
 
 Lo público y lo privado van siempre juntos, del mismo paquete: si las versiones
 de los documentos no coinciden, el servidor rechaza todos los envíos con
@@ -390,8 +390,8 @@ de los documentos no coinciden, el servidor rechaza todos los envíos con
 
 **A la versión anterior.** Mira con `ls ~/paquetes` cómo se llama el paquete
 anterior, corre con ese nombre el bloque de «Subir una versión nueva» (paso 3) y,
-con formulario, aplica otra vez la versión de PHP (paso 5.5). Termina con el paso 5 de esa
-sección.
+con formulario, aplica otra vez la versión de PHP (paso 5.5). Termina con el paso 5 de
+«Subir una versión nueva».
 
 Devuelve la página, la API y `vigentes.json` a la vez, y quita lo que solo tenía
 la versión nueva. Si alguien alcanzó a aceptar un documento de esa versión, no
@@ -421,10 +421,10 @@ En la lista solo pueden quedar `cgi-bin` y `.well-known`. `config.php` y la base
 siguen como estaban. **Para ponerlo de nuevo:**
 
 1. Extrae el paquete, según el caso:
-   - **Si en `paquetes/` hay uno que sirve,** el que estaba publicado si la falla no era suya
-     o uno anterior: comprueba la cuenta (sección «Primero») y corre con él el paso 3 de
+   - **Si en `paquetes/` hay uno que sirve** (el que estaba publicado, si la falla no era
+     suya, o uno anterior), comprueba la cuenta (sección «Primero») y corre con él el paso 3 de
      «Subir una versión nueva».
-   - **Si no hay ninguno:** sigue los pasos 1 a 3 de esa sección con uno corregido.
+   - **Si no hay ninguno,** sigue los pasos 1 a 3 de esa sección con uno corregido.
 2. Devuelve los ajustes de PHP que cPanel guarda en `public_html`, si los había al
    retirarlo:
 
@@ -441,4 +441,5 @@ siguen como estaban. **Para ponerlo de nuevo:**
    `php servidor-formulario/migrar.php` (paso 7): si no falta nada, dice
    `Sin migraciones pendientes.`
 4. Termina con el paso 5 de «Subir una versión nueva». Lo que habías puesto a mano también
-   puede estar en una carpeta `retirado-…`: cuando pasen las comprobaciones, bórralas todas.
+   puede estar en una carpeta `retirado-…`: cuando pasen las comprobaciones,
+   borra también todas las `retirado-…`.

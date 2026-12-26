@@ -248,9 +248,9 @@ final class GuiaPublicarTest extends TestCase
 
         // Por eso la guía manda buscarlo en todas, también al volver atrás y al reponer.
         $guia = (string) preg_replace('/\s+/', ' ', (string) file_get_contents(__DIR__ . '/../../docs/publicar.md'));
-        $this->assertMatchesRegularExpression('/## Subir una versión nueva .* 5\. [^#]*alguna de las carpetas `anterior-…`, no siempre la última\..* ## Volver atrás /u', $guia);
-        $this->assertMatchesRegularExpression('/## Volver atrás [^#]*Termina con el paso 5 de esa sección\. [^#]*## Retirar el sitio /u', $guia);
-        $this->assertMatchesRegularExpression('/## Retirar el sitio .* 4\. Termina con el paso 5 de «Subir una versión nueva»\./u', $guia);
+        $this->assertMatchesRegularExpression('/## Subir una versión nueva .* 5\. [^#]*cópialo de vuelta: [^#]*alguna de las carpetas `anterior-…`, no siempre la última\. [^#]*Cuando pasen, borra todas las `anterior-…`\. [^#]*## Volver atrás /u', $guia);
+        $this->assertMatchesRegularExpression('/## Volver atrás [^#]*Termina con el paso 5 de «Subir una versión nueva»\. [^#]*## Retirar el sitio /u', $guia);
+        $this->assertMatchesRegularExpression('/## Retirar el sitio .* 1\. [^#]*comprueba la cuenta [^#]* 4\. Termina con el paso 5 de «Subir una versión nueva»\. [^#]*`retirado-…`/u', $guia);
     }
 
     public function testActualizarUnSitioSinFormulario(): void
