@@ -135,10 +135,10 @@ El teléfono es el mismo solo si:
   dígitos.
 
 **El responsable de los datos** es quien decide sobre ellos en el negocio; si nadie más lo
-hace, el dueño. Si eres tú, decídelo con el abogado. Decide por escrito, con el abogado,
-qué prueba pedir (en un reclamo, en los 5 días siguientes) y qué responder. Mientras no
-quede decidido, no se muestra, cambia ni borra nada. Si el plazo va a vencer, avísale a la
-persona antes, con el motivo, como dice la tabla del comienzo.
+hace, el dueño. Decide por escrito qué prueba pedir (en un reclamo, en los 5 días
+siguientes) y qué responder. Si tiene dudas, le pregunta al abogado antes de que venza el
+plazo. Mientras no quede decidido, no se muestra, cambia ni borra nada. Si el plazo va a
+vencer, avísale a la persona antes, con el motivo, como dice la tabla del comienzo.
 
 El responsable puede escribir o llamar al teléfono guardado si le sirve y está seguro de
 cuál es el número, sin contar qué datos tenemos. Al terminar anota `Cerrado` y qué
