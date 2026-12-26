@@ -353,6 +353,15 @@ test('11. _headers y .htaccess declaran los mismos seis encabezados de seguridad
     ],
     nombres,
   );
+  // Cloudflare Pages no pone lo de _headers en lo que responden una función o una redirección.
+  const deCloudflare = [
+    ...readdirSync(DIST).filter((archivo) => ['_worker.js', '_redirects'].includes(archivo)),
+    ...['functions'].filter((carpeta) => existsSync(carpeta)),
+  ];
+  expect(
+    deCloudflare,
+    'esas respuestas salen sin los encabezados de seguridad: ponlos también ahí y cambia esta prueba',
+  ).toEqual([]);
   // El de una subcarpeta podría anular los encabezados solo ahí.
   const htaccess = readdirSync(DIST, { recursive: true, encoding: 'utf8' }).filter(
     (archivo) => path.basename(archivo) === '.htaccess',
