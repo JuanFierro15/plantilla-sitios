@@ -159,7 +159,7 @@ final class ProcesadorSolicitudTest extends TestCase
         $this->assertSame('cotizacion', $enviada->tipo);
         $this->assertSame('agora', $enviada->servicio);
         $this->assertSame('Ana Pérez', $enviada->nombre);
-        $this->assertSame('3107740572', $enviada->telefono);
+        $this->assertSame('3000000000', $enviada->telefono);
         $this->assertSame('Quiero una página para mi tienda.', $enviada->mensaje);
     }
 
@@ -193,7 +193,7 @@ final class ProcesadorSolicitudTest extends TestCase
         unlink($rutaLog);
         $this->assertNotSame('', trim($log));
         $this->assertStringNotContainsString('Ana', $log);
-        $this->assertStringNotContainsString('3107740572', $log);
+        $this->assertStringNotContainsString('3000000000', $log);
         $this->assertStringNotContainsString('Quiero una página', $log);
         $this->assertStringNotContainsString('192.0.2.50', $log);
     }

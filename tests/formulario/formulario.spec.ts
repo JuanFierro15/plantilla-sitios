@@ -109,7 +109,7 @@ interface DatosFormulario {
 async function llenar(page: Page, datos: DatosFormulario = {}): Promise<void> {
   const form = page.locator('#contacto form');
   await form.locator('[name="nombre"]').fill(datos.nombre ?? 'Ana María Pérez');
-  await form.locator('[name="telefono"]').fill(datos.telefono ?? '310 774 0572');
+  await form.locator('[name="telefono"]').fill(datos.telefono ?? '300 000 0000');
   await form.locator('[name="servicio"]').selectOption(datos.servicio ?? 'servicio-principal');
   await form.locator('[name="mensaje"]').fill(
     datos.mensaje ?? 'Quiero una página para mi negocio.',
@@ -292,7 +292,7 @@ test('F3. Abrir los enlaces en otra pestaña carga el documento y conserva lo es
   await abrir(page);
   const datos: DatosFormulario = {
     nombre: 'Texto que sigue en la página',
-    telefono: '+57 (310) 774-0572',
+    telefono: '+57 (300) 000-0000',
     servicio: 'otro-servicio',
     mensaje: 'Mensaje que no se debe perder al abrir otra pestaña.',
     publicidad: true,
@@ -434,10 +434,10 @@ test('F6. El teléfono valida los límites exactos, el signo + y los separadores
   for (const valor of [
     '1234567',
     '123456789012345',
-    '+57 (310) 774-0572',
-    '310 774 0572',
-    '310-774-0572',
-    '310.774.0572',
+    '+57 (300) 000-0000',
+    '300 000 0000',
+    '300-000-0000',
+    '300.000.0000',
   ]) {
     await abrir(page);
     await llenar(page, { telefono: valor });
@@ -602,7 +602,7 @@ test('F9. El envío manda el JSON exacto con publicidad en false y pagina sin qu
   await abrir(page, '/?utm=origen#contacto');
   const datos: DatosFormulario = {
     nombre: '  Ana María  ',
-    telefono: '+57 (310) 774-0572',
+    telefono: '+57 (300) 000-0000',
     servicio: 'otro-servicio',
     mensaje: '  Hola, quiero información.  ',
     publicidad: false,
@@ -631,7 +631,7 @@ test('F9. El envío manda el JSON exacto con publicidad en false y pagina sin qu
   ]);
   expect(cuerpo).toEqual({
     nombre: '  Ana María  ',
-    telefono: '+57 (310) 774-0572',
+    telefono: '+57 (300) 000-0000',
     servicio: 'otro-servicio',
     mensaje: '  Hola, quiero información.  ',
     casillas: { terminos: true, datos: true, publicidad: false },
@@ -864,7 +864,7 @@ test('F17. Un 422 con campos muestra cada mensaje del servidor junto a su campo 
   await abrir(page);
   const datos: DatosFormulario = {
     nombre: 'Persona con error de servidor',
-    telefono: '+57 (310) 774-0572',
+    telefono: '+57 (300) 000-0000',
     servicio: 'otro-servicio',
     mensaje: 'Un mensaje que se conserva.',
     publicidad: true,
@@ -913,7 +913,7 @@ test('F18. Un 422 con documentos o textos muestra el mensaje de recargar documen
   );
   const datos: DatosFormulario = {
     nombre: 'Persona con documentos viejos',
-    telefono: '310 774 0572',
+    telefono: '300 000 0000',
     servicio: 'servicio-principal',
     mensaje: 'Mensaje conservado.',
   };
@@ -958,7 +958,7 @@ test('F19. Un 422 rechazado y otros campos no mapeados muestran el mensaje de er
   );
   const datos: DatosFormulario = {
     nombre: 'Persona con rechazo',
-    telefono: '310 774 0572',
+    telefono: '300 000 0000',
     servicio: 'otro-servicio',
     mensaje: 'Mensaje conservado en el rechazo.',
   };
@@ -986,7 +986,7 @@ test('F20. Los estados 400, 403, 413, 415 y 500 muestran el mensaje general en l
   );
   const datos: DatosFormulario = {
     nombre: 'Persona con error del servidor',
-    telefono: '+57 (310) 774-0572',
+    telefono: '+57 (300) 000-0000',
     servicio: 'otro-servicio',
     mensaje: 'Mensaje conservado tras el error.',
     publicidad: true,
@@ -1019,7 +1019,7 @@ test('F21. Un 429 muestra el mensaje de límite y conserva lo escrito', async ({
   await abrir(page);
   const datos: DatosFormulario = {
     nombre: 'Persona con límite',
-    telefono: '+57 (310) 774-0572',
+    telefono: '+57 (300) 000-0000',
     servicio: 'asesoria',
     mensaje: 'Mensaje conservado tras el límite.',
   };
@@ -1045,7 +1045,7 @@ test('F22. Sin conexión o con respuesta que no es JSON muestra el mensaje de co
   });
   const datos: DatosFormulario = {
     nombre: 'Persona sin conexión',
-    telefono: '310 774 0572',
+    telefono: '300 000 0000',
     servicio: 'asesoria',
     mensaje: 'Mensaje conservado sin conexión.',
   };
@@ -1097,7 +1097,7 @@ test('F24. El modo demostración no hace petición, muestra su mensaje y valida 
   await abrir(page);
   const datos: DatosFormulario = {
     nombre: 'Persona en demo',
-    telefono: '310 774 0572',
+    telefono: '300 000 0000',
     servicio: 'otro-servicio',
     mensaje: 'Mensaje de demostración.',
     publicidad: true,
@@ -1357,7 +1357,7 @@ test('F30. Sin respuesta en 15 s, AbortController corta el envío y muestra el m
   await page.clock.pauseAt(new Date('2030-01-01T00:00:00Z'));
   const datos: DatosFormulario = {
     nombre: 'Ana María Pérez',
-    telefono: '310 774 0572',
+    telefono: '300 000 0000',
     servicio: 'servicio-principal',
     mensaje: 'Quiero una página para mi negocio.',
   };
@@ -1389,7 +1389,7 @@ test('F31. Un 201 con cuerpo nulo, incompleto o con tipos inválidos da error ge
   );
   const datos: DatosFormulario = {
     nombre: 'Persona con respuesta rara',
-    telefono: '310 774 0572',
+    telefono: '300 000 0000',
     servicio: 'servicio-principal',
     mensaje: 'Mensaje para una respuesta rara.',
   };
@@ -1437,7 +1437,7 @@ test('F32. Un 422 con un solo campo, valores no texto o combinaciones aplica sol
   );
   const datos: DatosFormulario = {
     nombre: 'Persona con 422 variable',
-    telefono: '310 774 0572',
+    telefono: '300 000 0000',
     servicio: 'otro-servicio',
     mensaje: 'Mensaje conservado en el 422.',
   };
@@ -1533,7 +1533,7 @@ test('F33. Un error del servidor con cuerpo HTML se responde según el código y
   );
   const datos: DatosFormulario = {
     nombre: 'Persona con error HTML',
-    telefono: '310 774 0572',
+    telefono: '300 000 0000',
     servicio: 'servicio-principal',
     mensaje: 'Mensaje conservado tras un error HTML.',
   };

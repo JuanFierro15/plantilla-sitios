@@ -73,7 +73,7 @@ final class Soporte
 
         return [
             'nombre' => 'Ana Pérez',
-            'telefono' => '310 774 0572',
+            'telefono' => '300 000 0000',
             'servicio' => 'agora',
             'mensaje' => 'Quiero una página para mi tienda.',
             'casillas' => [
@@ -415,7 +415,7 @@ final class NotificadorQueFalla implements Notificador
     public function notificar(SolicitudGuardada $solicitud): void
     {
         throw new RuntimeException(
-            'fallo de aviso para Ana Pérez al 3107740572: Quiero una página para mi tienda.',
+            'fallo de aviso para Ana Pérez al 3000000000: Quiero una página para mi tienda.',
         );
     }
 }

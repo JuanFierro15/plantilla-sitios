@@ -128,7 +128,7 @@ final class TitularTest extends TestCase
         $this->insertarSolicitud(
             'PH-20261219-0001',
             '2026-12-19 12:00:00',
-            '3107740572',
+            '3000000000',
             nombre: 'Ana Pérez',
             mensaje: 'Mensaje secreto de Ana.',
         );
@@ -185,7 +185,7 @@ final class TitularTest extends TestCase
 
     public function testSuprimirPorProcesoEscribeMensajeYSaleConCero(): void
     {
-        $this->insertarSolicitud('PH-20261219-0001', '2026-12-19 12:00:00', '3107740572');
+        $this->insertarSolicitud('PH-20261219-0001', '2026-12-19 12:00:00', '3000000000');
         $resultado = Soporte::ejecutarTitular([
             'suprimir',
             'PH-20261219-0001',
@@ -217,7 +217,7 @@ final class TitularTest extends TestCase
 
     public function testRepetirSuprimirYEventoSobreSuprimidaSalenConCuatroSinInsertar(): void
     {
-        $this->insertarSolicitud('PH-20261219-0001', '2026-12-19 12:00:00', '3107740572');
+        $this->insertarSolicitud('PH-20261219-0001', '2026-12-19 12:00:00', '3000000000');
         $primera = Soporte::ejecutarTitular([
             'suprimir',
             'PH-20261219-0001',
@@ -312,7 +312,7 @@ final class TitularTest extends TestCase
 
     public function testEventoCadaTipoConYSinDetalleYNoCambiaSolicitudNiConsentimiento(): void
     {
-        $this->insertarSolicitud('PH-20261219-0001', '2026-12-19 12:00:00', '3107740572');
+        $this->insertarSolicitud('PH-20261219-0001', '2026-12-19 12:00:00', '3000000000');
         $this->insertarConsentimiento('PH-20261219-0001');
         $solicitudAntes = $this->solicitud('PH-20261219-0001');
         $consentimientoAntes = $this->consentimiento('PH-20261219-0001');
@@ -426,7 +426,7 @@ final class TitularTest extends TestCase
 
     public function testArgumentosInvalidosSalenConDosYUsoSinTocarLaBase(): void
     {
-        $this->insertarSolicitud('PH-20261219-0001', '2026-12-19 12:00:00', '3107740572');
+        $this->insertarSolicitud('PH-20261219-0001', '2026-12-19 12:00:00', '3000000000');
         $solicitudAntes = $this->solicitud('PH-20261219-0001');
         $casos = [
             [],
@@ -478,7 +478,7 @@ final class TitularTest extends TestCase
             ],
             ['evento', 'revocacion', '--radicado', 'PH-20261219-0001', '--canal', 'whatsapp'],
             ['buscar'],
-            ['buscar', '3107740572', 'sobra'],
+            ['buscar', '3000000000', 'sobra'],
         ];
         foreach ($casos as $argumentos) {
             $resultado = Soporte::ejecutarTitular($argumentos);
@@ -513,14 +513,14 @@ final class TitularTest extends TestCase
         $this->insertarSolicitud(
             'PH-20261219-0001',
             '2026-12-19 12:00:00',
-            '3107740572',
+            '3000000000',
             tipo: 'cotizacion',
             servicio: 'agora',
         );
         $this->insertarSolicitud(
             'PH-20261219-0002',
             '2026-12-20 04:30:00',
-            '3107740572',
+            '3000000000',
             tipo: 'pqr',
             servicio: 'pqr',
         );
@@ -532,7 +532,7 @@ final class TitularTest extends TestCase
             servicio: 'faro',
         );
 
-        $encontradas = Soporte::ejecutarTitular(['buscar', '310 774 0572']);
+        $encontradas = Soporte::ejecutarTitular(['buscar', '300 000 0000']);
         $this->assertSame(0, $encontradas['codigo'], $encontradas['error']);
         $this->assertSame('', $encontradas['error']);
         $this->assertSame(
@@ -540,11 +540,11 @@ final class TitularTest extends TestCase
             . "PH-20261219-0001  2026-12-19 07:00  cotizacion  agora  nueva\n",
             $encontradas['salida'],
         );
-        $conSeparadores = Soporte::ejecutarTitular(['buscar', '(310)-774.0572']);
+        $conSeparadores = Soporte::ejecutarTitular(['buscar', '(300)-000.0000']);
         $this->assertSame(0, $conSeparadores['codigo']);
         $this->assertSame($encontradas['salida'], $conSeparadores['salida']);
 
-        $sinResultados = Soporte::ejecutarTitular(['buscar', '3000000000']);
+        $sinResultados = Soporte::ejecutarTitular(['buscar', '3009999999']);
         $this->assertSame(0, $sinResultados['codigo']);
         $this->assertSame("Sin solicitudes para ese teléfono.\n", $sinResultados['salida']);
         $this->assertSame('', $sinResultados['error']);
@@ -563,7 +563,7 @@ final class TitularTest extends TestCase
             'Juan',
         ]);
         $this->assertSame(0, $suprimir['codigo'], $suprimir['error']);
-        $despues = Soporte::ejecutarTitular(['buscar', '3107740572']);
+        $despues = Soporte::ejecutarTitular(['buscar', '3000000000']);
         $this->assertSame(0, $despues['codigo']);
         $this->assertSame(
             "PH-20261219-0001  2026-12-19 07:00  cotizacion  agora  nueva\n",
@@ -579,7 +579,7 @@ final class TitularTest extends TestCase
 
     public function testFueraDeLaTerminalNoHaceNada(): void
     {
-        $this->insertarSolicitud('PH-20261219-0001', '2026-12-19 12:00:00', '3107740572');
+        $this->insertarSolicitud('PH-20261219-0001', '2026-12-19 12:00:00', '3000000000');
         $antes = $this->solicitud('PH-20261219-0001');
         $reloj = new RelojFijo(RelojFijo::utc('2026-12-19 13:00:00'));
         $comando = new ComandoTitular(new Titular(Soporte::pdoSitio(), $reloj), 'PH');
@@ -601,7 +601,7 @@ final class TitularTest extends TestCase
         $this->insertarSolicitud(
             'PH-20261219-0001',
             '2026-12-19 12:00:00',
-            '3107740572',
+            '3000000000',
             nombre: 'Ana Pérez',
             mensaje: 'Mensaje secreto de Ana.',
         );
@@ -628,7 +628,7 @@ final class TitularTest extends TestCase
         $this->assertSame(1, $resultado['codigo']);
         $this->assertSame('', $resultado['salida']);
         $this->assertSame("titular: error interno.\n", $resultado['error']);
-        foreach (['Ana', '3107740572', 'Mensaje secreto'] as $dato) {
+        foreach (['Ana', '3000000000', 'Mensaje secreto'] as $dato) {
             $this->assertStringNotContainsString($dato, $resultado['error']);
         }
         $this->assertSame($antes, $this->solicitud('PH-20261219-0001'));
@@ -812,7 +812,7 @@ final class TitularTest extends TestCase
 
     public function testBuscarTelefonoConBasuraAntesODespuesSaleConDos(): void
     {
-        foreach (['3107740572x', 'abc3107740572'] as $telefono) {
+        foreach (['3000000000x', 'abc3000000000'] as $telefono) {
             $resultado = Soporte::ejecutarTitular(['buscar', $telefono]);
             $this->assertSame(2, $resultado['codigo'], $telefono);
             $this->assertSame('', $resultado['salida'], $telefono);
@@ -877,13 +877,13 @@ final class TitularTest extends TestCase
                 'cotizacion',
                 'agora',
                 'Ana Pérez',
-                '3107740572',
+                '3000000000',
                 'Mensaje de prueba',
                 'nueva',
                 null,
             ]);
 
-            $resultado = Soporte::ejecutarTitular(['buscar', '3107740572']);
+            $resultado = Soporte::ejecutarTitular(['buscar', '3000000000']);
             $this->assertSame(1, $resultado['codigo']);
             $this->assertSame('', $resultado['salida']);
             $this->assertSame("titular: error interno.\n", $resultado['error']);
@@ -894,7 +894,7 @@ final class TitularTest extends TestCase
             );
             $error = null;
             try {
-                $titular->buscar('3107740572');
+                $titular->buscar('3000000000');
             } catch (Throwable $excepcion) {
                 $error = $excepcion;
             }
@@ -911,7 +911,7 @@ final class TitularTest extends TestCase
         $this->insertarSolicitud(
             'PH-20261219-0001',
             '2026-12-19 12:00:00',
-            '3107740572',
+            '3000000000',
             nombre: 'Ana Pérez',
             mensaje: 'Mensaje secreto de Ana.',
         );

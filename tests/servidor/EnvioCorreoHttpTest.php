@@ -41,8 +41,8 @@ final class EnvioCorreoHttpTest extends TestCase
             'Tipo: Cotización',
             'Servicio: Ágora',
             'Nombre: Ana Pérez',
-            'Teléfono: 3107740572',
-            'WhatsApp: https://wa.me/573107740572',
+            'Teléfono: 3000000000',
+            'WhatsApp: https://wa.me/573000000000',
             'Mensaje:',
             'Quiero una página para mi tienda.',
         ];
@@ -76,7 +76,7 @@ final class EnvioCorreoHttpTest extends TestCase
         );
         $payload = Soporte::payload();
         $payload['nombre'] = 'NombreSecreto';
-        $payload['telefono'] = '3107740572';
+        $payload['telefono'] = '3000000000';
         $payload['mensaje'] = 'MensajeSecretoLargo';
         $servidor = [
             'REQUEST_METHOD' => 'POST',
@@ -115,7 +115,7 @@ final class EnvioCorreoHttpTest extends TestCase
         $log = (string) file_get_contents($rutaLog);
         unlink($rutaLog);
         $this->assertNotSame('', trim($log));
-        foreach (['NombreSecreto', '3107740572', 'MensajeSecretoLargo', '198.51.100.77', 'Agente Secreto'] as $dato) {
+        foreach (['NombreSecreto', '3000000000', 'MensajeSecretoLargo', '198.51.100.77', 'Agente Secreto'] as $dato) {
             $this->assertStringNotContainsString($dato, $log);
         }
     }
