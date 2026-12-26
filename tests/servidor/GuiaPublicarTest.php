@@ -232,15 +232,21 @@ final class GuiaPublicarTest extends TestCase
 
     /**
      * Recorre todas las combinaciones de hasta tres pasos y termina como manda la guía.
-     * Extraer es el mismo comando para actualizar, volver atrás y poner de nuevo.
+     * El paquete nuevo se extrae con «Subir una versión nueva», y el viejo, con «Volver
+     * atrás». Con el sitio retirado, los ajustes vuelven solo si esa sección lo manda.
      */
     public function testLoPuestoAManoNoSePierdeEnNingunRecorrido(): void
     {
         $guia = (string) preg_replace('/\s+/', ' ', (string) file_get_contents(__DIR__ . '/../../docs/publicar.md'));
-        $cierre = 'cópialo de vuelta. Puede estar en `web`, dentro de cualquier carpeta `anterior-…`, o en cualquier `retirado-…`; si está en varias, usa la copia más nueva\.'
+        $cierre = 'cópialo de vuelta\. Puede estar en `web`, dentro de cualquier carpeta `anterior-…`, o en cualquier `retirado-…`; si está en varias, usa la copia más nueva\.'
             . '[^#]* Cuando pasen, borra todas las `anterior-…` y todas las `retirado-…`\.';
         $remite = 'Termina con el paso 5 de «Subir una versión nueva»\.';
-        $this->assertMatchesRegularExpression("/## Subir una versión nueva .* 5\. [^#]*{$cierre} [^#]*## Volver atrás [^#]*{$remite} [^#]*## Retirar el sitio .* 1\. Devuelve los ajustes [^#]* 2\. Extrae [^#]*comprueba la cuenta [^#]* 4\. {$remite}/u", $guia);
+        $retirado = 'Si el sitio está \[retirado\]\(#retirar-el-sitio\), empieza por «Para ponerlo de nuevo»\.';
+        $devuelve = [
+            'nuevo' => preg_match("/## Subir una versión nueva {$retirado} 1\. /u", $guia) === 1,
+            'viejo' => preg_match("/## Volver atrás {$retirado} \*\*A la versión anterior\./u", $guia) === 1,
+        ];
+        $this->assertMatchesRegularExpression("/## Subir una versión nueva .* 5\. [^#]*{$cierre} [^#]*## Volver atrás (?:{$retirado} )?[^#]*{$remite} [^#]*## Retirar el sitio .* 1\. Devuelve los ajustes [^#]* 2\. Extrae [^#]*comprueba la cuenta [^#]* 4\. {$remite}/u", $guia);
 
         $this->empaquetar('viejo.tar.gz', ['public_html/index.html' => 'viejo']);
         $this->empaquetar('nuevo.tar.gz', ['public_html/index.html' => 'nuevo']);
@@ -283,7 +289,7 @@ final class GuiaPublicarTest extends TestCase
                     $this->escribir(['public_html/google123.html' => $mano]);
                     touch($this->cuenta . '/public_html/google123.html', time() + 60 * ($i + 1));
                 } else {
-                    if ($anterior === 'retirar') {
+                    if ($anterior === 'retirar' && $devuelve[$paso]) {
                         $this->correr(self::DEVOLVER);
                     }
                     $this->correr(self::ACTUALIZAR, "{$paso}.tar.gz");
