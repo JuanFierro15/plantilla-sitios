@@ -329,7 +329,7 @@ final class TitularTest extends TestCase
                 'Juan',
             ]);
             $this->assertSame(0, $sinDetalle['codigo'], "{$tipo}: {$sinDetalle['error']}");
-            $this->assertSame("Evento {$tipo} registrado con el número " . Soporte::ultimoEvento() . ".\n", $sinDetalle['salida']);
+            $this->assertSame("Evento {$tipo} registrado.\n", $sinDetalle['salida']);
             $this->assertSame('', $sinDetalle['error']);
 
             $conDetalle = Soporte::ejecutarTitular([
@@ -345,7 +345,7 @@ final class TitularTest extends TestCase
                 "Detalle de {$tipo}",
             ]);
             $this->assertSame(0, $conDetalle['codigo'], "{$tipo}: {$conDetalle['error']}");
-            $this->assertSame("Evento {$tipo} registrado con el número " . Soporte::ultimoEvento() . ".\n", $conDetalle['salida']);
+            $this->assertSame("Evento {$tipo} registrado.\n", $conDetalle['salida']);
             $this->assertSame($solicitudAntes, $this->solicitud('PH-20261219-0001'));
             $this->assertSame($consentimientoAntes, $this->consentimiento('PH-20261219-0001'));
         }

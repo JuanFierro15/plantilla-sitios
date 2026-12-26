@@ -93,7 +93,10 @@ final class Titular
             $numero = $this->pdo->lastInsertId();
             $this->pdo->commit();
 
-            return new ResultadoTitular(0, "Evento {$tipo} registrado con el número {$numero}.");
+            // Solo un caso tiene número: la constancia de un radicado no abre ninguno.
+            $caso = $radicado === null ? " con el número {$numero}" : '';
+
+            return new ResultadoTitular(0, "Evento {$tipo} registrado{$caso}.");
         } catch (Throwable $excepcion) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();

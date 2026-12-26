@@ -81,17 +81,17 @@ Haz esto en orden, el mismo día que llega:
 
 1. **Busca.** Mira el teléfono guardado en la solicitud que pide (consulta del paso 3) y
    búscalo como en el paso 1. Si no da un radicado, busca el número que dé o, si no, el
-   número desde el que escribe. Usa solo las que tengan ese mismo teléfono: las demás
-   pueden ser de otras personas.
+   número desde el que escribe. Usa solo las que en esa consulta tengan ese mismo
+   teléfono: las demás pueden ser de otras personas.
 2. **Mira los eventos** de cada radicado (paso 4): cada caso frena según su última marca.
 3. **Anota el caso antes de preguntar nada.** Si otro caso lo frena o la solicitud está
    suprimida, es `Con el responsable`, llegue como llegue. Si no, mira la tabla:
 
    | Marca | Cuándo | ¿Frena otro caso? |
    | --- | --- | --- |
-   | `En trámite` | escribe desde el teléfono guardado y pide por sus datos | sí |
-   | `Espera su mensaje` | llegó de cualquier otra forma y solo hace la petición | no |
-   | `Con el responsable` | todo lo demás | sí |
+   | `En trámite` | escribe desde el teléfono guardado y solo pide por sus propios datos | sí |
+   | `Espera su mensaje` | llegó de cualquier otra forma y solo pide por sus propios datos | no |
+   | `Con el responsable` | todo lo demás: pide por otra persona, el titular murió, no la hizo, no puede escribir desde ahí… | sí |
    | `Cerrado` | ya se hizo lo que pidió, o el responsable decidió | no; si pasó por el responsable, sí, salvo que diga «vuelve al trato normal» |
 
    ```bash
@@ -100,14 +100,17 @@ Haz esto en orden, el mismo día que llega:
 
    Cambia la marca, el canal y lo que pide; si solo quiere saber qué datos tenemos, o la
    prueba, es `consulta`. Van todos los radicados, también los suprimidos, sin `--radicado`
-   y sin datos personales. Si no hay ninguno, anótalo igual. Si llega otro después, anótalo
-   y mira sus eventos: si está frenado o suprimido, el caso pasa al responsable.
+   y sin datos personales. Si no hay ninguno, anótalo igual. Si llega otro después, repite
+   con él los puntos 1 y 2 y anótalo: si tiene otro teléfono, o algo lo frena o está
+   suprimido, el caso pasa al responsable.
 
    **El número que responde aquí es el del caso.** Todo lo que pase después se anota con
    ese mismo comando, la marca nueva, ese número y los radicados:
    `--detalle "Cerrado, caso <número>: se borraron sus datos. <radicado> <radicado>"`.
    Mira después la consulta de cada día: debe mostrarlo o, si lo cerraste, faltar solo ese.
    Una petición nueva es un caso nuevo.
+
+   Si es `Con el responsable`, cuéntaselo ya, sin esperar a que conteste el nombre.
 4. **Si escribe por WhatsApp y pide por sus datos, pídele nombre y apellido,** siempre: así
    la pregunta no dice si ese número está guardado. Compáralo solo si quedó `En trámite`, y
    cuenta solo lo que conteste a esa pregunta. Coincide si son iguales un nombre y un
@@ -117,7 +120,7 @@ Haz esto en orden, el mismo día que llega:
 5. **Mira otra vez los eventos.** Si se cumplen las cuatro condiciones, haz lo que pide
    (paso 3), respóndele en ese chat y anota `Cerrado`.
 6. **Si no se cumplen,** mándale la respuesta de abajo, siempre la misma, exista o no la
-   solicitud. Si no quedó en `Espera su mensaje`, pásalo al responsable:
+   solicitud. Si estaba `En trámite`, pásalo al responsable:
 
    > Recibimos tu petición y te respondemos a más tardar el [fecha en que vence el
    > plazo]. Para cuidar los datos, solo damos información o hacemos cambios si la
@@ -128,8 +131,8 @@ Haz esto en orden, el mismo día que llega:
 
 Si un caso que `Espera su mensaje` escribe desde el teléfono guardado, empieza de nuevo en
 el punto 1 con el mismo número: **el plazo cuenta desde que entró.** Si contesta otra cosa,
-como que no puede, que pide por otra persona o que el titular murió, pásalo al responsable
-ese mismo día. También si en 3 días hábiles no escribe, o no te contesta el nombre.
+pásalo al responsable ese mismo día. También si en 3 días hábiles no escribe, o no te
+contesta el nombre.
 
 **Pasarlo al responsable** es anotar `Con el responsable` y contárselo **en ese momento**,
 con los radicados, qué pide, por dónde escribió, qué pasó y **qué día vence el plazo, que
@@ -265,13 +268,14 @@ ORDER BY id;
 ```
 
 **Cada día hábil, mira los casos sin cerrar.** El plazo cuenta desde `entro`.
-Busca los que ya pasaron 3 días hábiles sin respuesta y los que están por vencer:
+Busca los que ya pasaron 3 días hábiles sin respuesta (`desde`) y los que están por vencer:
 
 ```sql
 SELECT c.id AS caso,
        DATE_SUB(c.fecha_utc, INTERVAL 5 HOUR) AS entro,
        c.tipo, c.canal, u.atendido_por,
-       c.detalle AS primero, u.detalle AS ultimo
+       c.detalle AS primero, u.detalle AS ultimo,
+       DATE_SUB(u.fecha_utc, INTERVAL 5 HOUR) AS desde
 FROM eventos_titular c
 JOIN eventos_titular u ON u.id = (
   SELECT MAX(e.id) FROM eventos_titular e

@@ -292,12 +292,14 @@ final class BuscarTelefonoTest extends TestCase
             'detalle',
             'id',
         );
+        // La constancia no abre un caso: responde sin número.
+        $this->assertSame("Evento consulta registrado.\n", $constancia['salida'], $constancia['error']);
         $this->assertSame(
             [
                 $caso => "En trámite: pide borrar sus datos. {$uno} {$dos}",
                 $otro => "Con el responsable: el nombre no coincide. {$uno}",
                 $cierre => "Cerrado, caso {$caso}: se borraron sus datos. {$uno} {$dos}",
-                self::numero($constancia['salida']) => 'Se le enviaron sus datos',
+                Soporte::ultimoEvento() => 'Se le enviaron sus datos',
             ],
             $ver($uno),
         );
@@ -319,7 +321,8 @@ final class BuscarTelefonoTest extends TestCase
         // Uno que pasa por tres marcas sigue siendo uno, con la fecha, el tipo y el canal del comienzo.
         Soporte::pdoAdmin()->exec("UPDATE eventos_titular SET fecha_utc = '2026-12-19 03:30:00', tipo = 'consulta' WHERE id = {$segundo}");
         $this->anotar("En trámite, caso {$segundo}: escribió desde su teléfono. {$uno}");
-        $this->anotar("Con el responsable, caso {$segundo}: el nombre no coincide. {$uno}", 'whatsapp', 'Miguel');
+        $ultima = $this->anotar("Con el responsable, caso {$segundo}: el nombre no coincide. {$uno}", 'whatsapp', 'Miguel');
+        Soporte::pdoAdmin()->exec("UPDATE eventos_titular SET fecha_utc = '2026-12-22 04:59:59' WHERE id = {$ultima}");
         $this->assertSame(
             [[
                 'caso' => $segundo,
@@ -329,6 +332,7 @@ final class BuscarTelefonoTest extends TestCase
                 'atendido_por' => 'Miguel',
                 'primero' => 'Espera su mensaje: pide borrar sus datos.',
                 'ultimo' => "Con el responsable, caso {$segundo}: el nombre no coincide. {$uno}",
+                'desde' => '2026-12-21 23:59:59',
             ]],
             Soporte::pdoAdmin()->query($this->consultasDeLaGuia()[1])->fetchAll(),
         );

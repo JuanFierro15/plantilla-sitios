@@ -391,7 +391,7 @@ final class PrefijoRadicadoTest extends TestCase
             'Juan',
         ]);
         $this->assertSame(0, $eventoAceptado['codigo'], $eventoAceptado['error']);
-        $this->assertSame("Evento baja-publicidad registrado con el número " . Soporte::ultimoEvento() . ".\n", $eventoAceptado['salida']);
+        $this->assertSame("Evento baja-publicidad registrado.\n", $eventoAceptado['salida']);
         $this->assertSame('', $eventoAceptado['error']);
         $this->assertSame(2, Soporte::contar('eventos_titular'));
         $this->assertSame('nueva', $this->fila('PH-20261221-0001')['estado']);
