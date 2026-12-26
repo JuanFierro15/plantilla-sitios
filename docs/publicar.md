@@ -347,6 +347,8 @@ Al terminar, borra el proyecto de la demo en Cloudflare Pages.
 
 ## Subir una versión nueva
 
+Si el sitio está [retirado](#retirar-el-sitio), empieza por «Para ponerlo de nuevo».
+
 1. Comprueba la cuenta (sección «Primero»), arma el paquete (paso 5.1) y súbelo a `paquetes/`, sin borrar el anterior.
 2. Si el paquete trae migraciones nuevas, exporta antes la base desde
    phpMyAdmin (**Export**). Esa copia tiene datos personales: guárdala cifrada,
@@ -421,12 +423,7 @@ ls -A public_html
 En la lista solo pueden quedar `cgi-bin` y `.well-known`. `config.php` y la base
 siguen como estaban. **Para ponerlo de nuevo:**
 
-1. Extrae el paquete, según el caso:
-   - **Si en `paquetes/` hay uno que sirve** (el que estaba publicado, si la falla no era
-     suya, o uno anterior), comprueba la cuenta (sección «Primero») y corre con él el paso 3 de
-     «Subir una versión nueva».
-   - **Si no hay ninguno,** sigue los pasos 1 a 3 de esa sección con uno corregido.
-2. Devuelve los ajustes de PHP que cPanel guarda en `public_html`, si los había al
+1. Devuelve los ajustes de PHP que cPanel guarda en `public_html`, si los había al
    retirarlo:
 
    ```bash
@@ -437,6 +434,11 @@ siguen como estaban. **Para ponerlo de nuevo:**
    done
    ```
 
+2. Extrae el paquete, según el caso:
+   - **Si en `paquetes/` hay uno que sirve** (el que estaba publicado, si la falla no era
+     suya, o uno anterior), comprueba la cuenta (sección «Primero») y corre con él el paso 3 de
+     «Subir una versión nueva».
+   - **Si no hay ninguno,** sigue los pasos 1 a 3 de esa sección con uno corregido.
 3. **(formulario)** Aplica otra vez la versión de PHP (paso 5.5). Si lo retiraste antes de
    terminar el paso 6, hazlo ahora. Después corre
    `php servidor-formulario/migrar.php` (paso 7): si no falta nada, dice

@@ -237,10 +237,10 @@ final class GuiaPublicarTest extends TestCase
     public function testLoPuestoAManoNoSePierdeEnNingunRecorrido(): void
     {
         $guia = (string) preg_replace('/\s+/', ' ', (string) file_get_contents(__DIR__ . '/../../docs/publicar.md'));
-        $cierre = 'cópialo de vuelta. Puede estar en `web`, dentro de cualquier carpeta `anterior-…`, o en cualquier `retirado-…`;'
+        $cierre = 'cópialo de vuelta. Puede estar en `web`, dentro de cualquier carpeta `anterior-…`, o en cualquier `retirado-…`; si está en varias, usa la copia más nueva\.'
             . '[^#]* Cuando pasen, borra todas las `anterior-…` y todas las `retirado-…`\.';
         $remite = 'Termina con el paso 5 de «Subir una versión nueva»\.';
-        $this->assertMatchesRegularExpression("/## Subir una versión nueva .* 5\. [^#]*{$cierre} [^#]*## Volver atrás [^#]*{$remite} [^#]*## Retirar el sitio .* 1\. [^#]*comprueba la cuenta [^#]* 4\. {$remite}/u", $guia);
+        $this->assertMatchesRegularExpression("/## Subir una versión nueva .* 5\. [^#]*{$cierre} [^#]*## Volver atrás [^#]*{$remite} [^#]*## Retirar el sitio .* 1\. Devuelve los ajustes [^#]* 2\. Extrae [^#]*comprueba la cuenta [^#]* 4\. {$remite}/u", $guia);
 
         $this->empaquetar('viejo.tar.gz', ['public_html/index.html' => 'viejo']);
         $this->empaquetar('nuevo.tar.gz', ['public_html/index.html' => 'nuevo']);
@@ -248,9 +248,9 @@ final class GuiaPublicarTest extends TestCase
         for ($i = 0, $anteriores = [[]]; $i < 3; $i++) {
             $siguientes = [];
             foreach ($anteriores as $recorrido) {
-                foreach (['retirar', 'viejo', 'nuevo', 'terminar'] as $paso) {
-                    // Solo se termina con el sitio puesto.
-                    if ($paso !== 'terminar' || in_array(end($recorrido), ['viejo', 'nuevo'], true)) {
+                foreach (['retirar', 'viejo', 'nuevo', 'terminar', 'a medias'] as $paso) {
+                    // Solo se termina, o se empieza a terminar, con el sitio puesto.
+                    if (in_array($paso, ['retirar', 'viejo', 'nuevo'], true) || in_array(end($recorrido), ['viejo', 'nuevo'], true)) {
                         $siguientes[] = [...$recorrido, $paso];
                     }
                 }
@@ -258,31 +258,43 @@ final class GuiaPublicarTest extends TestCase
             $anteriores = $siguientes;
             array_push($recorridos, ...$siguientes);
         }
-        $this->assertContains(['retirar', 'nuevo'], $recorridos);
-        $this->assertCount(1 + 3 + 11 + 39, $recorridos);
+        $this->assertCount(1 + 3 + 13 + 51, $recorridos);
 
         foreach ($recorridos as $recorrido) {
             exec('cd ' . escapeshellarg($this->cuenta) . ' && rm -rf public_html anterior-* retirado-*');
             $this->escribir([
                 'public_html/index.html' => 'viejo',
                 'public_html/.user.ini' => 'ajuste',
+                'public_html/php.ini' => 'ajuste',
                 'public_html/google123.html' => 'a mano',
             ]);
-            foreach ([...$recorrido, 'viejo', 'terminar'] as $paso) {
-                match ($paso) {
-                    'retirar' => $this->correr(self::RETIRAR),
-                    'terminar' => $this->terminar(),
-                    default => $this->correr(self::ACTUALIZAR, "{$paso}.tar.gz"),
-                };
-                if (in_array($paso, ['viejo', 'nuevo'], true)) {
-                    // El paso 2 de «Para ponerlo de nuevo»: si no se había retirado, no cambia nada.
-                    $this->correr(self::DEVOLVER);
+            $mano = 'a mano';
+            $anterior = '';
+            foreach ([...$recorrido, 'viejo', 'terminar'] as $i => $paso) {
+                if ($paso === 'retirar') {
+                    $this->correr(self::RETIRAR);
+                } elseif ($paso === 'terminar') {
+                    $this->copiarDeVuelta();
+                    exec('cd ' . escapeshellarg($this->cuenta) . ' && rm -rf anterior-* retirado-*');
+                } elseif ($paso === 'a medias') {
+                    // Lo copia y lo edita, pero no llega a borrar las carpetas.
+                    $this->copiarDeVuelta();
+                    $mano = "a mano, editado en el paso {$i}";
+                    $this->escribir(['public_html/google123.html' => $mano]);
+                    touch($this->cuenta . '/public_html/google123.html', time() + 60 * ($i + 1));
+                } else {
+                    if ($anterior === 'retirar') {
+                        $this->correr(self::DEVOLVER);
+                    }
+                    $this->correr(self::ACTUALIZAR, "{$paso}.tar.gz");
                 }
+                $anterior = $paso;
             }
             $this->assertSame([
                 'public_html/.user.ini' => 'ajuste',
-                'public_html/google123.html' => 'a mano',
+                'public_html/google123.html' => $mano,
                 'public_html/index.html' => 'viejo',
+                'public_html/php.ini' => 'ajuste',
             ], $this->publicados(), implode(', ', $recorrido));
         }
     }
@@ -376,8 +388,8 @@ final class GuiaPublicarTest extends TestCase
             $this->correr(self::RETIRAR);
             $this->assertSame(['servidor-formulario/config.php', 'servidor-formulario/migrar.php'], array_keys($this->publicados()));
 
-            $this->correr(self::ACTUALIZAR, 'sitio.tar.gz');
             $this->correr(self::DEVOLVER);
+            $this->correr(self::ACTUALIZAR, 'sitio.tar.gz');
 
             $esperados = $sitio + ['servidor-formulario/config.php' => 'clave'];
             foreach ($ajustes as $ajuste) {
@@ -394,18 +406,16 @@ final class GuiaPublicarTest extends TestCase
         $this->assertMatchesRegularExpression('/^retirado-20270105-100000-\w{4}$/', $retirados[1]);
     }
 
-    /** El paso 5 de «Subir una versión nueva»: copiar de vuelta lo puesto a mano y borrar las carpetas. */
-    private function terminar(): void
+    /** Como en el paso 5 de «Subir una versión nueva»: de todas las carpetas, la copia más nueva. */
+    private function copiarDeVuelta(): void
     {
-        $mano = $this->cuenta . '/public_html/google123.html';
         $copias = [
             ...(glob($this->cuenta . '/anterior-*/web/google123.html') ?: []),
             ...(glob($this->cuenta . '/retirado-*/google123.html') ?: []),
         ];
-        if (!is_file($mano) && $copias !== []) {
-            copy($copias[0], $mano);
-        }
-        exec('cd ' . escapeshellarg($this->cuenta) . ' && rm -rf anterior-* retirado-*');
+        usort($copias, static fn (string $a, string $b): int => filemtime($b) <=> filemtime($a));
+        $this->assertNotSame([], $copias);
+        exec('cp -p ' . escapeshellarg($copias[0]) . ' ' . escapeshellarg($this->cuenta . '/public_html/google123.html'));
     }
 
     /**
