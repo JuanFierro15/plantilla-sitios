@@ -23,8 +23,8 @@ Options -Indexes
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
   # cPanel puede dejar en estas carpetas el registro de errores de PHP, su
   # configuración, la memoria de un proceso que falló (core.1234) y la cuota de
-  # FTP. Nadie debe poder pedirlos.
-  RewriteRule (^|/)(error_log|php\.ini|\.user\.ini|core\.[0-9]+|\.ftpquota)$ - [F]
+  # FTP. Nadie debe poder pedirlos, tampoco como error_log/algo.
+  RewriteRule (^|/)(error_log|php\.ini|\.user\.ini|core\.[0-9]+|\.ftpquota)(/|$) - [F,NC]
 </IfModule>
 
 ErrorDocument 404 /404.html

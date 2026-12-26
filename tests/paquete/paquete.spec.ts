@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -41,9 +42,22 @@ const CON_FORMULARIO = existsSync(path.join(RAIZ, 'src', 'components', 'formular
 const SIN_COMPONENTE = 'Este sitio no tiene formulario.';
 const LLAMADA = 'api/solicitud.php';
 
+const SIMULADO = ['--import', RELOJ, '--import', FAKE];
+// Lo mismo, con la salida cerrada desde el comienzo, como al cerrar la terminal.
+const SIN_TERMINAL = [
+  '-e',
+  `const hijo = require('node:child_process').spawn(
+    process.execPath, [...${JSON.stringify(SIMULADO)}, ...process.argv.slice(1)]);
+  hijo.stdout.destroy();
+  hijo.stderr.destroy();
+  hijo.on('exit', (codigo) => process.exit(codigo ?? 9));`,
+  '--',
+];
+
 interface Resultado {
   estado: number | null;
   salida: string;
+  errores: string;
 }
 
 test.describe.configure({ timeout: 150_000 });
@@ -96,7 +110,11 @@ function correr(
       timeout: 120_000,
     },
   );
-  return { estado: resultado.status, salida: `${resultado.stdout}\n${resultado.stderr}` };
+  return {
+    estado: resultado.status,
+    salida: `${resultado.stdout}\n${resultado.stderr}`,
+    errores: resultado.stderr,
+  };
 }
 
 function empaquetar(
@@ -196,7 +214,8 @@ function cambiarVigentes(cambio: (vigentes: Vigentes) => void): void {
 function empaquetarSimulado(
   estados: number[] = [0],
   simulacion: Record<string, unknown> = {},
-): Resultado & { docker: string[][]; cortados: number } {
+  opcionesNode = SIMULADO,
+): Resultado & { docker: string[][]; cortados: number; enOtroGrupo: string[]; salidas: unknown[] } {
   const log = path.join(CASO, 'eventos.jsonl');
   const resultado = correr(
     CASO,
@@ -207,16 +226,26 @@ function empaquetarSimulado(
       // En Bogotá todavía es 19 de diciembre, 22:05.
       FAKE_FECHAS: JSON.stringify(['2026-12-20T03:05:00Z']),
     },
-    ['--import', RELOJ, '--import', FAKE],
+    opcionesNode,
   );
   const eventos = readFileSync(log, 'utf8')
     .trim()
     .split('\n')
-    .map((linea) => JSON.parse(linea) as { tipo: string; comando?: string; args: string[] });
+    .map((linea) => JSON.parse(linea) as {
+      tipo: string;
+      comando?: string;
+      args: string[];
+      detached?: boolean;
+      stdio?: string | string[];
+    });
   return {
     ...resultado,
     docker: eventos.filter((evento) => evento.comando === 'docker').map((evento) => evento.args),
     cortados: eventos.filter((evento) => evento.tipo === 'kill').length,
+    enOtroGrupo: eventos.filter((evento) => evento.detached).map((evento) => evento.args[0]),
+    salidas: eventos
+      .filter((evento) => evento.tipo === 'spawn')
+      .map((evento) => [path.basename(evento.args[0]), evento.stdio]),
   };
 }
 
@@ -429,6 +458,21 @@ test('PQ4. Un enlace en lugar de un archivo de servidor/privado/ detiene el paqu
   esperarRechazo(CASO, empaquetar(CASO), 'config.ejemplo.php no es un archivo normal.');
 });
 
+test('PQ4. Un enlace que se llama como una clase o una migración más detiene el paquete', () => {
+  test.skip(!CON_FORMULARIO, SIN_COMPONENTE);
+  crearCaso(true);
+  escribir('servidor/privado/config.php', 'clave');
+  for (const archivo of ['servidor/privado/src/Clave.php', 'servidor/migraciones/003_clave.sql']) {
+    const ruta = path.join(CASO, archivo);
+    symlinkSync(path.join(CASO, 'servidor', 'privado', 'config.php'), ruta, 'junction');
+    dejarPaqueteViejo(CASO);
+    esperarRechazo(CASO, empaquetar(CASO), `${path.basename(archivo)} no es un archivo normal.`);
+    rmSync(ruta, { recursive: true });
+  }
+  dejarPaqueteViejo(CASO);
+  esperarSoloFaltaDocker(CASO, empaquetar(CASO));
+});
+
 test('PQ4. Un enlace dentro de dist/ detiene el paquete', () => {
   crearCaso(CON_FORMULARIO);
   symlinkSync(path.join(CASO, 'servidor'), path.join(CASO, 'dist', 'enlace'), 'junction');
@@ -572,6 +616,31 @@ for (const [falta, motivo] of [
   });
 }
 
+test('PQ8. Un nombre con otras mayúsculas detiene el paquete: Windows lo acepta y el hosting no', () => {
+  test.skip(!CON_FORMULARIO, SIN_COMPONENTE);
+  crearCaso(true);
+  for (const [archivo, cambiado, motivo] of [
+    ['servidor/privado/arranque.php', 'Arranque.php', 'falta servidor/privado/arranque.php.'],
+    ['servidor/publico/solicitud.php', 'Solicitud.php', 'falta servidor/publico/solicitud.php.'],
+    [
+      'servidor/privado/src/PuntoEntrada.php',
+      'Puntoentrada.php',
+      'falta servidor/privado/src/PuntoEntrada.php.',
+    ],
+    ['servidor/privado/src', 'Src', 'falta servidor/privado/src/PuntoEntrada.php.'],
+    ['dist/legal/terminos/index.html', 'Index.html', 'Falta la página de terminos en dist/.'],
+  ]) {
+    const ruta = path.join(CASO, archivo);
+    const otra = path.join(path.dirname(ruta), cambiado);
+    renameSync(ruta, otra);
+    dejarPaqueteViejo(CASO);
+    esperarRechazo(CASO, empaquetar(CASO), motivo);
+    renameSync(otra, ruta);
+  }
+  dejarPaqueteViejo(CASO);
+  esperarSoloFaltaDocker(CASO, empaquetar(CASO));
+});
+
 test('PQ8. Una carpeta de migraciones sin la primera, o con todas en una subcarpeta, cuenta como que falta', () => {
   test.skip(!CON_FORMULARIO, SIN_COMPONENTE);
   crearCaso(true);
@@ -673,8 +742,16 @@ test('PQ11. Con formulario, el paquete trae la API y la carpeta privada, sin con
     path.join(CASO, 'src', 'lib', 'negocio.ts'),
     "export const negocio = { nombre: 'Ñandú & Compañía' } as const;\n",
   );
-  const { estado, salida, docker } = empaquetarSimulado();
+  const { estado, salida, docker, salidas } = empaquetarSimulado();
   expect(estado, salida).toBe(0);
+  // Solo `create` usa tuberías: los demás escriben en la terminal, para que se vea su avance.
+  expect(salidas).toEqual([
+    ...['build-final.mjs', 'build', 'create', 'cp', 'cp', 'cp', 'start', 'cp', 'cp'].map((paso) => [
+      paso,
+      paso === 'create' ? ['inherit', 'pipe', 'pipe'] : 'inherit',
+    ]),
+    ['rm', 'ignore'],
+  ]);
   expect(salida).toContain(
     'Paquete listo: paquete/nandu-compania-2026-12-19-2205.tar.gz (con formulario: trae public_html/ y servidor-formulario/).',
   );
@@ -705,8 +782,14 @@ test('PQ11. Con formulario, el paquete trae la API y la carpeta privada, sin con
   const orden = docker[1].at(-1);
   // Sin pipefail, un find que falla a medias dejaría un .tar.gz incompleto.
   expect(orden).toMatch(/^set -eo pipefail\n/);
-  expect(orden).toContain('cd /paquete/servidor-formulario\ncomposer install --no-dev ');
-  expect(orden).toContain('\nrm composer.json composer.lock\n');
+  expect(orden).toContain(
+    [
+      'cd /paquete/servidor-formulario',
+      'composer install --no-dev --no-interaction --no-progress --no-scripts --no-plugins --optimize-autoloader --strict-psr-autoloader',
+      'rm composer.json composer.lock',
+      '',
+    ].join('\n'),
+  );
   expect(orden).toContain(
     [
       '',
@@ -765,8 +848,9 @@ for (const [paso, motivo] of [
 for (const [senal, paso, ordenes, cortados, estados] of [
   ['SIGINT', 'start', ['build', 'create', 'cp', 'start', 'rm'], 1, [0, 0, 0, 1]],
   ['SIGTERM', 'start', ['build', 'create', 'cp', 'start', 'rm'], 1, [0, 0, 0, 1]],
+  ['SIGHUP', 'start', ['build', 'create', 'cp', 'start', 'rm'], 1, [0, 0, 0, 1]],
   // Cortarlo dejaría el contenedor: Docker lo termina de crear igual.
-  ['SIGINT', 'create', ['build', 'create', 'rm'], 0, [0, 1]],
+  ['SIGINT', 'create', ['build', 'create', 'rm'], 0, [0, 0, 1]],
 ] as Array<[string, string, string[], number, number[]]>) {
   test(`PQ12. Con ${senal} durante docker ${paso}, borra el contenedor y no queda el paquete`, () => {
     crearCaso(false);
@@ -780,11 +864,66 @@ for (const [senal, paso, ordenes, cortados, estados] of [
       resultado.docker[1][2],
     ]);
     expect(resultado.cortados).toBe(cortados);
+    // Ctrl+C en la terminal cierra todo su grupo: `docker create` y la limpieza van en otro.
+    expect(resultado.enOtroGrupo).toEqual(['create', 'rm']);
     expect(resultado.salida).toContain(
       `Aviso: quedó un contenedor sin borrar. Bórralo con: docker rm --force ${resultado.docker[1][2]}`,
     );
   });
 }
+
+for (const limpieza of [0, 1]) {
+  test(`PQ12. Con SIGINT durante la limpieza de Docker, que termina con ${limpieza}, no queda el paquete`, () => {
+    crearCaso(false);
+    const resultado = empaquetarSimulado([0, 0, 0, 0, 0, limpieza], {
+      signalOnArg: 'rm',
+      signalName: 'SIGINT',
+    });
+    esperarRechazo(CASO, resultado, 'Lo interrumpió SIGINT.');
+    expect(resultado.docker.map(([orden]) => orden)).toEqual([
+      'build',
+      'create',
+      'cp',
+      'start',
+      'cp',
+      'rm',
+    ]);
+    expect(resultado.cortados).toBe(0);
+    expect(resultado.salida.includes('Aviso:'), resultado.salida).toBe(limpieza === 1);
+  });
+}
+
+test('PQ12. Si se cierra la terminal durante create, borra igual el contenedor y no queda el paquete', () => {
+  crearCaso(false);
+  const { estado, docker } = empaquetarSimulado(
+    [0],
+    {
+      signalOnArg: 'create',
+      signalName: 'SIGHUP',
+      escribeEn: 'create',
+      stdout: 'identificador del contenedor\n',
+      stderr: 'aviso de Docker\n',
+    },
+    SIN_TERMINAL,
+  );
+  expect(estado).toBe(1);
+  expect(docker.map(([orden]) => orden)).toEqual(['build', 'create', 'rm']);
+  expect(existsSync(path.join(CASO, 'paquete'))).toBe(false);
+});
+
+test('PQ12. Si docker create falla, lo que escribe Docker sale completo, con el motivo en la salida de error', () => {
+  crearCaso(false);
+  // Más de lo que cabe en una tubería (64 KiB) y menos de lo que Linux admite en una variable (128 KiB).
+  const motivo = `Error response from daemon: ${'x'.repeat(100_000)} fin del motivo\n`;
+  const resultado = empaquetarSimulado([0, 1, 0], {
+    escribeEn: 'create',
+    stdout: 'lo que va a la salida normal\n',
+    stderr: motivo,
+  });
+  esperarRechazo(CASO, resultado, 'Falló: docker create --name');
+  expect(resultado.salida).toContain('lo que va a la salida normal\n');
+  expect(resultado.errores).toBe(`${motivo}No se armó el paquete. Falló: docker create --name\n`);
+});
 
 test('PQ12. Si el paquete sale bien y solo falla la limpieza de Docker, queda listo y avisa', () => {
   crearCaso(false);
