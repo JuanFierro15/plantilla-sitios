@@ -20,6 +20,9 @@ final class HtaccessTest extends TestCase
 
     private string $raiz = '';
 
+    /** @var list<string> con las mayúsculas de public/_headers */
+    private array $nombres = [];
+
     /** @var array<string, string> los del primer bloque de public/_headers: si un cliente los cambia, cambian aquí */
     private array $encabezados = [];
 
@@ -28,6 +31,7 @@ final class HtaccessTest extends TestCase
         // La forma de ese bloque la comprueba tests/plantilla.spec.ts.
         foreach (array_slice(file('/repo/public/_headers', FILE_IGNORE_NEW_LINES) ?: [], 1, 6) as $linea) {
             [$nombre, $valor] = explode(':', $linea, 2);
+            $this->nombres[] = trim($nombre);
             $this->encabezados[strtolower(trim($nombre))] = trim($valor);
         }
         $this->assertCount(6, $this->encabezados);
@@ -129,7 +133,7 @@ final class HtaccessTest extends TestCase
     }
 
     /**
-     * Cada uno llega una sola vez y con su valor.
+     * Cada uno llega una sola vez y con su valor, aunque la petición traiga otro (pedir).
      *
      * @param array<string, list<string>> $cabeceras
      */
@@ -148,6 +152,11 @@ final class HtaccessTest extends TestCase
     {
         $ch = curl_init("http://localhost/{$this->nombre}/{$ruta}");
         $recibidas = [];
+        // Un `Header echo` copiaría a la respuesta los que traiga la petición. Su
+        // expresión regular distingue mayúsculas.
+        foreach ($this->nombres as $nombre) {
+            $cabeceras[] = "{$nombre}: ajeno-{$nombre}";
+        }
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => 20,

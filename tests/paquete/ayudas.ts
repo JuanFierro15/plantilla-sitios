@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import type { IncomingHttpHeaders } from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
@@ -30,6 +30,8 @@ interface Respuesta {
   estado: number;
   cuerpo: string;
   cabeceras: IncomingHttpHeaders;
+  /** Nombre, valor, nombre, valor…: aquí se ven los repetidos. */
+  crudas: string[];
 }
 
 // Cada cliente cambia este archivo: el servicio y los textos se leen de él.
@@ -133,7 +135,11 @@ export function subidas(niveles = 1): string[] {
  */
 export function pedirCruda(
   ruta: string,
-  { dominio = 'localhost', puerto = PUERTO } = {},
+  {
+    dominio = 'localhost',
+    puerto = PUERTO,
+    cabeceras = {},
+  }: { dominio?: string; puerto?: string; cabeceras?: Record<string, string> } = {},
 ): Promise<Respuesta> {
   return new Promise((resolver, rechazar) => {
     const opciones = {
@@ -141,7 +147,7 @@ export function pedirCruda(
       port: puerto,
       path: ruta,
       servername: dominio,
-      headers: { host: `${dominio}:${puerto}` },
+      headers: { ...cabeceras, host: `${dominio}:${puerto}` },
       rejectUnauthorized: false,
       agent: false,
     } as const;
@@ -154,6 +160,7 @@ export function pedirCruda(
             estado: res.statusCode ?? 0,
             cuerpo: Buffer.concat(partes).toString('utf8'),
             cabeceras: res.headers,
+            crudas: res.rawHeaders,
           }),
         );
       })
@@ -172,18 +179,23 @@ export function archivos(carpeta: string): Array<{ modo: string; ruta: string }>
     .map((linea) => ({ modo: linea.slice(0, 3), ruta: linea.slice(4) }));
 }
 
-/**
- * En la raíz web están lo compilado y `ademas`, y nada más. Los archivos quedan
- * en 644 y las subcarpetas en 755: en algunos hostings los lee otro usuario.
- */
-export function comprobarRaizWeb(ademas: string[]): void {
+/** Lo compilado que se publica, relativo a la raíz web. */
+function publicados(): string[] {
   const dist = path.join(SITIO, 'dist');
-  const esperados = readdirSync(dist, { recursive: true, withFileTypes: true })
+  return readdirSync(dist, { recursive: true, withFileTypes: true })
     .filter((entrada) => entrada.isFile())
     .map((entrada) =>
       path.relative(dist, path.join(entrada.parentPath, entrada.name)).split(path.sep).join('/'),
     )
     .filter((ruta) => ruta !== '_headers');
+}
+
+/**
+ * En la raíz web están lo compilado y `ademas`, y nada más. Los archivos quedan
+ * en 644 y las subcarpetas en 755: en algunos hostings los lee otro usuario.
+ */
+export function comprobarRaizWeb(ademas: string[]): void {
+  const esperados = publicados();
   const subidos = archivos(RAIZ_WEB);
   expect(subidos.map((archivo) => archivo.ruta).sort()).toEqual([...esperados, ...ademas].sort());
   expect(esperados).toContain('.htaccess');
@@ -246,23 +258,62 @@ export function comprobarOtroUsuario(): void {
   expect(cuenta(`find ${RAIZ_WEB} ! -readable`, CASA, 'www-data')).toBe('');
 }
 
+/**
+ * Pide cada archivo publicado, y además una página que no existe, una redirección,
+ * una carpeta y la API: los seis encabezados llegan una sola vez y con su valor,
+ * aunque la petición traiga otros.
+ */
+async function comprobarEncabezados(): Promise<void> {
+  // Solo el primer bloque: un sitio puede agregar otros debajo. Su forma la
+  // comprueba tests/plantilla.spec.ts.
+  const primerBloque = readFileSync(path.resolve('public', '_headers'), 'utf8')
+    .split(/\r?\n/)
+    .slice(1, 7)
+    .join('\n');
+  const esperados = [...primerBloque.matchAll(/^\s+([A-Za-z-]+):\s*(.+?)\s*$/gm)].map(
+    ([, nombre, valor]) => ({ nombre, valor }),
+  );
+  expect(esperados).toHaveLength(6);
+  const nombres = esperados.map(({ nombre }) => nombre.toLowerCase());
+  const correctos = esperados.map(({ nombre, valor }) => [nombre.toLowerCase(), valor]).sort();
+  // Un `Header echo` distingue mayúsculas: como están en _headers, y como los
+  // manda un navegador con HTTP/2.
+  const peticiones = [esperados.map(({ nombre }) => nombre), nombres].map((lista) =>
+    Object.fromEntries(lista.map((nombre) => [nombre, `ajeno-${nombre}`])),
+  );
+
+  const archivos = publicados();
+  expect(archivos).toEqual(expect.arrayContaining(['index.html', '404.html', '.htaccess']));
+  for (const [ruta, estado] of [
+    ...archivos.map((archivo) => [`/${archivo}`, archivo === '.htaccess' ? 403 : 200] as const),
+    ['/', 200],
+    ['/no-existe/', 404],
+    ['/legal/terminos', 301],
+    ['/legal/', 403],
+    ['/api/solicitud.php', existsSync(path.join(SITIO, 'src', 'components', 'formulario')) ? 405 : 404],
+  ] as const) {
+    for (const cabeceras of peticiones) {
+      const respuesta = await pedirCruda(ruta.split('/').map(encodeURIComponent).join('/'), {
+        cabeceras,
+      });
+      expect(respuesta.estado, ruta).toBe(estado);
+      const recibidos: string[][] = [];
+      for (let i = 0; i < respuesta.crudas.length; i += 2) {
+        const nombre = respuesta.crudas[i].toLowerCase();
+        if (nombres.includes(nombre)) recibidos.push([nombre, respuesta.crudas[i + 1]]);
+      }
+      expect(recibidos.sort(), ruta).toEqual(correctos);
+    }
+  }
+}
+
 /** El .htaccess publicado pone la página 404, los encabezados y no deja listar carpetas. */
 export async function comprobarHtaccess(): Promise<void> {
-  const encabezados = [
-    ...readFileSync(path.resolve('public', '_headers'), 'utf8').matchAll(
-      /^\s+([A-Za-z-]+):\s*(.+?)\s*$/gm,
-    ),
-  ];
-  expect(encabezados).toHaveLength(6);
+  await comprobarEncabezados();
   const noExiste = await pedirCruda('/no-existe/');
   const portada = await pedirCruda('/');
   expect([portada.estado, noExiste.estado]).toEqual([200, 404]);
   expect(noExiste.cuerpo).toBe(readFileSync(path.join(SITIO, 'dist', '404.html'), 'utf8'));
-  for (const { cabeceras } of [portada, noExiste]) {
-    for (const [, nombre, valor] of encabezados) {
-      expect(cabeceras[nombre.toLowerCase()], nombre).toBe(valor);
-    }
-  }
 
   // Los enlaces del pie van sin la barra final.
   const sinBarra = await pedirCruda('/legal/terminos');

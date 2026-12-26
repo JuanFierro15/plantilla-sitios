@@ -49,7 +49,7 @@ En Cloudflare Pages las variables de entorno se definen aparte para *Production*
 
 No definas `SITIO_PRUEBAS` en Cloudflare Pages: es solo para la suite de pruebas y nunca debe estar en producción.
 
-La demo se publica sin indexación en buscadores gracias al modo demo. El `noindex` solo cubre las páginas HTML (no los PDF ni las imágenes de `public/`). Los encabezados de seguridad los toma Cloudflare Pages desde `public/_headers`, que se copia a `dist/_headers`.
+La demo se publica sin indexación en buscadores gracias al modo demo. El `noindex` solo cubre las páginas HTML (no los PDF ni las imágenes de `public/`). Los encabezados de seguridad los toma Cloudflare Pages desde `public/_headers`, que se copia a `dist/_headers`. No los pone en lo que responden `_worker.js`, la carpeta `functions/` ni las redirecciones de `_redirects`: por eso la prueba 11 se detiene si aparece uno de ellos.
 
 ## Sitios de muestra
 
