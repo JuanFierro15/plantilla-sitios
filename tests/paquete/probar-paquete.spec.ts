@@ -24,10 +24,11 @@ const COMPONENTE = path.join(REPO, 'src', 'components', 'formulario');
 const CODIGO_SIMULADOR = `
 import childProcess from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
+import { EventEmitter } from 'node:events';
 import { syncBuiltinESMExports } from 'node:module';
 
 const { spawn, spawnSync } = childProcess;
-const { SIM_LOG, SIM_FALLA, SIM_SENAL, SIM_SENAL_EN, SIM_SENAL_AL_MORIR, SIM_SIN_DOCKER } =
+const { SIM_LOG, SIM_FALLA, SIM_SENAL, SIM_SENAL_EN, SIM_SENAL_AL_MORIR, SIM_SIN_DOCKER, SIM_KILL } =
   process.env;
 
 function nombreDe(comando, argumentos) {
@@ -52,9 +53,25 @@ const COLGADO = \`
   setInterval(() => {}, 1000);
 \`;
 
+// Un hijo cuyo grupo ya no existe: el pid pasa del máximo de Linux. Se cierra
+// como fuera de Windows, y con SIM_KILL=EPERM el sistema no deja.
+function hijoSinGrupo() {
+  const hijo = Object.assign(new EventEmitter(), { pid: 2 ** 30 });
+  const { kill } = process;
+  process.kill = (pid, senal) => {
+    anotar('kill', [String(pid), senal]);
+    if (SIM_KILL === 'EPERM') throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' });
+    return kill.call(process, pid, senal);
+  };
+  Object.defineProperty(process, 'platform', { value: 'linux' });
+  setImmediate(() => process.emit(SIM_SENAL));
+  return hijo;
+}
+
 childProcess.spawn = (comando, argumentos, opciones) => {
   const nombre = nombreDe(comando, argumentos);
   if (nombre !== 'paquete') anotar(nombre, argumentos, opciones.env);
+  if (nombre === SIM_SENAL_EN && SIM_KILL) return hijoSinGrupo();
   let hijo;
   if (nombre === SIM_SENAL_EN) {
     hijo = spawn(process.execPath, ['-e', COLGADO], opciones);
@@ -410,6 +427,7 @@ for (const [senal, esperado] of [
 for (const [senal, codigo, momento] of [
   ['SIGINT', 130, 'playwright'],
   ['SIGTERM', 143, 'paquete'],
+  ['SIGHUP', 129, 'paquete'],
 ] as Array<[string, number, string]>) {
   test(`PP8. Con ${senal} mientras corre ${momento}, cierra el proceso y sus hijos, baja todo y borra la copia`, async () => {
     const { estado, salida, eventos } = correr(['mysql'], {
@@ -432,6 +450,23 @@ for (const [senal, codigo, momento] of [
     expect(existsSync(COPIA)).toBe(false);
   });
 }
+
+test('PP8. Fuera de Windows, si el proceso que corría ya terminó, limpia igual; si el sistema no deja cerrarlo, lo dice y también limpia', () => {
+  const aviso = 'No se pudo cerrar lo que estaba corriendo: kill EPERM';
+  for (const falla of ['ESRCH', 'EPERM']) {
+    rmSync(LOG, { force: true });
+    const { estado, salida, eventos } = correr(['mysql'], {
+      SIM_SENAL: 'SIGINT',
+      SIM_SENAL_EN: 'paquete',
+      SIM_KILL: falla,
+    });
+    expect(estado, salida).toBe(130);
+    expect(eventos[0].argumentos).toEqual(['-1073741824', 'SIGKILL']);
+    expect(nombres(eventos)).toEqual(['kill', 'rm', 'down']);
+    expect(salida.includes(aviso), salida).toBe(falla === 'EPERM');
+    expect(existsSync(COPIA)).toBe(false);
+  }
+});
 
 for (const delEquipo of [undefined, '--log-bin', '--skip-log-bin']) {
   test(`PP10. Solo mysql arranca con el registro binario y deja migrar para la prueba, con ${delEquipo ?? 'nada'} en el equipo`, () => {

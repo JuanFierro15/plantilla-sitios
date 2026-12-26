@@ -2,6 +2,7 @@ import childProcess from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
 import fs from 'node:fs';
 import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
 
 const { appendFileSync } = fs;
 const logPath = process.env.FAKE_CHILD_LOG;
@@ -79,6 +80,27 @@ function statusDe(kind) {
   return 0;
 }
 
+/** Termina el hijo. Con `escribeEn`, ese paso escribe antes `stdout` y `stderr`. */
+function terminar(hijo, opciones, status, signal) {
+  hijo.emit('exit', status, signal);
+  const cerrar = () => hijo.emit('close', status, signal);
+  if (config.escribeEn !== hijo.spawnargs[1]) return cerrar();
+  // Como en un proceso real, lo último puede llegar después de 'exit'.
+  setTimeout(() => {
+    let abiertas = 0;
+    for (const canal of ['stdout', 'stderr']) {
+      if (hijo[canal]) {
+        abiertas += 1;
+        hijo[canal].on('close', () => --abiertas || cerrar()).end(config[canal]);
+      } else if (!opciones.detached) {
+        // En una consola de Windows, lo que hereda un proceso aparte no se ve.
+        process[canal].write(config[canal]);
+      }
+    }
+    if (!abiertas) cerrar();
+  }, 20);
+}
+
 childProcess.spawnSync = function spawnSyncSimulado(comando, args = [], opciones = {}) {
   const lista = Array.isArray(args) ? args.map(String) : [];
   const kind = clasificar(comando, lista);
@@ -101,6 +123,9 @@ childProcess.spawn = function spawnSimulado(comando, args = [], opciones = {}) {
     args: lista,
     kind,
     env: envResumen(opciones.env),
+    ...(opciones.detached ? { detached: true } : {}),
+    // Sin la opción, Node usa tuberías.
+    stdio: opciones.stdio ?? 'pipe',
   });
   if (config.throwOn === kind) {
     throw new Error(`spawn simulado falló en ${kind}`);
@@ -109,10 +134,12 @@ childProcess.spawn = function spawnSimulado(comando, args = [], opciones = {}) {
   let cortado = false;
   hijo.pid = 4242;
   hijo.spawnargs = [String(comando), ...lista];
+  if (opciones.stdio?.[1] === 'pipe') hijo.stdout = new PassThrough();
+  if (opciones.stdio?.[2] === 'pipe') hijo.stderr = new PassThrough();
   hijo.kill = () => {
     cortado = true;
     registrar({ tipo: 'kill', kind });
-    if (config.signalOnArg) hijo.emit('exit', null, 'SIGKILL');
+    if (config.signalOnArg) terminar(hijo, opciones, null, 'SIGKILL');
   };
   if (config.errorOn === kind) {
     setImmediate(() => hijo.emit('error', new Error(`fallo simulado en ${kind}`)));
@@ -124,12 +151,12 @@ childProcess.spawn = function spawnSimulado(comando, args = [], opciones = {}) {
       clearInterval(intervalo);
       process.emit(config.signalName ?? 'SIGINT');
       // Si no lo cortaron, termina bien.
-      if (config.signalOnArg && !cortado) hijo.emit('exit', 0, null);
+      if (config.signalOnArg && !cortado) terminar(hijo, opciones, 0, null);
     }, 20);
     return hijo;
   }
   const status = config.exitNullOn === kind ? null : statusDe(kind);
-  setImmediate(() => hijo.emit('exit', status, null));
+  setImmediate(() => terminar(hijo, opciones, status, null));
   return hijo;
 };
 
