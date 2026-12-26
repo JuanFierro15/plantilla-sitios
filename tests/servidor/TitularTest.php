@@ -329,7 +329,7 @@ final class TitularTest extends TestCase
                 'Juan',
             ]);
             $this->assertSame(0, $sinDetalle['codigo'], "{$tipo}: {$sinDetalle['error']}");
-            $this->assertSame("Evento {$tipo} registrado.\n", $sinDetalle['salida']);
+            $this->assertSame("Evento {$tipo} registrado con el número " . Soporte::ultimoEvento() . ".\n", $sinDetalle['salida']);
             $this->assertSame('', $sinDetalle['error']);
 
             $conDetalle = Soporte::ejecutarTitular([
@@ -345,7 +345,7 @@ final class TitularTest extends TestCase
                 "Detalle de {$tipo}",
             ]);
             $this->assertSame(0, $conDetalle['codigo'], "{$tipo}: {$conDetalle['error']}");
-            $this->assertSame("Evento {$tipo} registrado.\n", $conDetalle['salida']);
+            $this->assertSame("Evento {$tipo} registrado con el número " . Soporte::ultimoEvento() . ".\n", $conDetalle['salida']);
             $this->assertSame($solicitudAntes, $this->solicitud('PH-20261219-0001'));
             $this->assertSame($consentimientoAntes, $this->consentimiento('PH-20261219-0001'));
         }
@@ -388,7 +388,7 @@ final class TitularTest extends TestCase
                 'Sin radicado',
             ]);
             $this->assertSame(0, $resultado['codigo'], "{$tipo}: {$resultado['error']}");
-            $this->assertSame("Evento {$tipo} registrado.\n", $resultado['salida']);
+            $this->assertSame("Evento {$tipo} registrado con el número " . Soporte::ultimoEvento() . ".\n", $resultado['salida']);
             $eventos = $this->eventos();
             $ultimo = $eventos[count($eventos) - 1];
             $this->assertSame($tipo, $ultimo['tipo']);
@@ -408,7 +408,7 @@ final class TitularTest extends TestCase
         $resultado = $titular->registrarEvento('consulta', null, 'correo', 'Juan', 'Sin radicado');
 
         $this->assertSame(0, $resultado->codigo);
-        $this->assertSame('Evento consulta registrado.', $resultado->mensaje);
+        $this->assertSame('Evento consulta registrado con el número ' . Soporte::ultimoEvento() . '.', $resultado->mensaje);
         $this->assertSame(
             [
                 [
@@ -685,7 +685,7 @@ final class TitularTest extends TestCase
             str_repeat('é', 1000),
         ]);
         $this->assertSame(0, $justo['codigo'], $justo['error']);
-        $this->assertSame("Evento consulta registrado.\n", $justo['salida']);
+        $this->assertSame("Evento consulta registrado con el número " . Soporte::ultimoEvento() . ".\n", $justo['salida']);
         $this->assertSame('', $justo['error']);
         $eventos = $this->eventos();
         $this->assertCount(1, $eventos);
@@ -855,7 +855,7 @@ final class TitularTest extends TestCase
             'Juan Pérez',
         ]);
         $this->assertSame(0, $valido['codigo'], $valido['error']);
-        $this->assertSame("Evento consulta registrado.\n", $valido['salida']);
+        $this->assertSame("Evento consulta registrado con el número " . Soporte::ultimoEvento() . ".\n", $valido['salida']);
         $eventos = $this->eventos();
         $this->assertCount(1, $eventos);
         $this->assertSame('Juan Pérez', $eventos[0]['atendido_por']);

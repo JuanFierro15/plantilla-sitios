@@ -90,9 +90,10 @@ final class Titular
                 }
             }
             $this->insertarEvento($tipo, $radicado, $ahora, $canal, $atendio, $detalle);
+            $numero = $this->pdo->lastInsertId();
             $this->pdo->commit();
 
-            return new ResultadoTitular(0, "Evento {$tipo} registrado.");
+            return new ResultadoTitular(0, "Evento {$tipo} registrado con el número {$numero}.");
         } catch (Throwable $excepcion) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();

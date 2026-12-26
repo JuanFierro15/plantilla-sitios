@@ -63,7 +63,8 @@ radicado.
 
 ### 2. Confirmar que es el titular
 
-Si solo quiere dejar de recibir publicidad, no hace falta confirmar nada: ve al paso 3.
+**Si pide no recibir más publicidad, hazlo hoy mismo** (paso 3), sin confirmar nada y
+aunque pida algo más. Lo demás sigue aquí.
 
 **Sin confirmar, no muestres, corrijas, borres ni entregues nada.** Lo atiendes tú solo
 si se cumplen las cuatro condiciones:
@@ -76,40 +77,47 @@ si se cumplen las cuatro condiciones:
 **Con todo lo demás, decide el responsable de los datos.** No busques el motivo, no des
 otra oportunidad y no digas qué falló.
 
-Haz esto en orden, el mismo día que llega. Cada día hábil, mira además los casos abiertos
-(al final del paso 4).
+Haz esto en orden, el mismo día que llega:
 
 1. **Busca.** Mira el teléfono guardado en la solicitud que pide (consulta del paso 3) y
    búscalo como en el paso 1. Si no da un radicado, busca el número que dé o, si no, el
    número desde el que escribe. Usa solo las que tengan ese mismo teléfono: las demás
    pueden ser de otras personas.
-2. **Anota el caso antes de preguntar nada,** con todos esos radicados, sin `--radicado` y
-   sin datos personales. Si no hay ninguno, anótalo igual, y otra vez con ellos si llegan
-   después. Cambia el canal y lo que pide; si solo quiere saber qué datos tenemos, o la
-   prueba, es `consulta` en vez de `reclamo`:
-
-   ```bash
-   php servidor-formulario/titular.php evento reclamo --canal whatsapp --atendio "Nombre de quien atiende" --detalle "<marca>: pide borrar sus datos. <radicado> <radicado>"
-   ```
+2. **Mira los eventos** de cada radicado (paso 4): cada caso frena según su última marca.
+3. **Anota el caso antes de preguntar nada.** Si otro caso lo frena o la solicitud está
+   suprimida, es `Con el responsable`, llegue como llegue. Si no, mira la tabla:
 
    | Marca | Cuándo | ¿Frena otro caso? |
    | --- | --- | --- |
-   | `En trámite` | escribe desde el teléfono guardado y pide por sus datos | sí, hasta un `Cerrado` |
+   | `En trámite` | escribe desde el teléfono guardado y pide por sus datos | sí |
    | `Espera su mensaje` | llegó de cualquier otra forma y solo hace la petición | no |
-   | `Con el responsable` | todo lo demás | sí, hasta un `Cerrado` que diga «vuelve al trato normal» |
-   | `Cerrado` | ya se hizo lo que pidió, o el responsable decidió. Di la fecha y hora del caso que cierra | no |
+   | `Con el responsable` | todo lo demás | sí |
+   | `Cerrado` | ya se hizo lo que pidió, o el responsable decidió | no; si pasó por el responsable, sí, salvo que diga «vuelve al trato normal» |
 
-3. **Mira los eventos** de cada radicado (paso 4), siempre después de anotar. Si otro caso
-   lo frena, no preguntes nada: es del responsable.
-4. **Si quedó `En trámite`, pídele nombre y apellido.** Cuenta solo lo que conteste a esa
-   pregunta. Coincide si son iguales un nombre y un apellido, sin mirar tildes; si no se
-   guardó apellido, todo lo guardado. Se compara con la solicitud que quiere ver, cambiar o
-   borrar, no con la que acaba de enviar; si no dio un radicado, haz lo que pide solo en
-   las que tengan ese nombre, sin mencionar las otras.
+   ```bash
+   php servidor-formulario/titular.php evento reclamo --canal whatsapp --atendio "Nombre de quien atiende" --detalle "En trámite: pide borrar sus datos. <radicado> <radicado>"
+   ```
+
+   Cambia la marca, el canal y lo que pide; si solo quiere saber qué datos tenemos, o la
+   prueba, es `consulta`. Van todos los radicados, también los suprimidos, sin `--radicado`
+   y sin datos personales. Si no hay ninguno, anótalo igual. Si llega otro después, anótalo
+   y mira sus eventos: si está frenado o suprimido, el caso pasa al responsable.
+
+   **El número que responde aquí es el del caso.** Todo lo que pase después se anota con
+   ese mismo comando, la marca nueva, ese número y los radicados:
+   `--detalle "Cerrado, caso <número>: se borraron sus datos. <radicado> <radicado>"`.
+   Mira después la consulta de cada día: debe mostrarlo o, si lo cerraste, faltar solo ese.
+   Una petición nueva es un caso nuevo.
+4. **Si escribe por WhatsApp y pide por sus datos, pídele nombre y apellido,** siempre: así
+   la pregunta no dice si ese número está guardado. Compáralo solo si quedó `En trámite`, y
+   cuenta solo lo que conteste a esa pregunta. Coincide si son iguales un nombre y un
+   apellido, sin mirar tildes; si no se guardó apellido, todo lo guardado. Se compara con
+   la solicitud que quiere ver, cambiar o borrar, no con la que acaba de enviar; si no dio
+   un radicado, haz lo que pide solo en las que tengan ese nombre, sin mencionar las otras.
 5. **Mira otra vez los eventos.** Si se cumplen las cuatro condiciones, haz lo que pide
    (paso 3), respóndele en ese chat y anota `Cerrado`.
 6. **Si no se cumplen,** mándale la respuesta de abajo, siempre la misma, exista o no la
-   solicitud. Pásalo al responsable, salvo que quede en `Espera su mensaje`:
+   solicitud. Si no quedó en `Espera su mensaje`, pásalo al responsable:
 
    > Recibimos tu petición y te respondemos a más tardar el [fecha en que vence el
    > plazo]. Para cuidar los datos, solo damos información o hacemos cambios si la
@@ -119,7 +127,7 @@ Haz esto en orden, el mismo día que llega. Cada día hábil, mira además los c
    > datos. Cómo los tratamos: https://[dominio]/legal/datos-personales/
 
 Si un caso que `Espera su mensaje` escribe desde el teléfono guardado, empieza de nuevo en
-el punto 1; **el plazo sigue contando desde la primera petición.** Si contesta otra cosa,
+el punto 1 con el mismo número: **el plazo cuenta desde que entró.** Si contesta otra cosa,
 como que no puede, que pide por otra persona o que el titular murió, pásalo al responsable
 ese mismo día. También si en 3 días hábiles no escribe, o no te contesta el nombre.
 
@@ -142,8 +150,7 @@ vencer, avísale a la persona antes, con el motivo, como dice la tabla del comie
 
 El responsable puede escribir o llamar al teléfono guardado si le sirve y está seguro de
 cuál es el número, sin contar qué datos tenemos. Al terminar anota `Cerrado` y qué
-decidió. Agrega «vuelve al trato normal» solo si no queda otro caso sin decidir de esos
-radicados. Sin esa frase, sus próximas peticiones también las decide él.
+decidió, con «vuelve al trato normal» si sus próximas peticiones ya no las decide él.
 
 ### 3. Hacer lo que pide
 
@@ -164,10 +171,6 @@ constancia:
 php servidor-formulario/titular.php evento consulta --radicado <radicado> --canal whatsapp --atendio "Nombre de quien atiende" --detalle "Se le enviaron sus datos"
 ```
 
-Si esa solicitud ya está suprimida, no envíes nada, tampoco la prueba de la
-autorización: ya no hay nombre ni teléfono con qué confirmar a quien la pide. El
-caso es del responsable de los datos (paso 2).
-
 **Corregir.** Cambia solo el campo que pidió (`nombre` o `telefono`) y deja la
 constancia, sin escribir en ella el dato personal. El teléfono va sin espacios,
 guiones, puntos ni paréntesis, como lo guarda el formulario: con ellos, `buscar`
@@ -185,10 +188,10 @@ ese dato, o está suprimida y no hay nada que corregir. Si cambió:
 php servidor-formulario/titular.php evento reclamo --radicado <radicado> --canal whatsapp --atendio "Nombre de quien atiende" --detalle "Se corrigió el teléfono"
 ```
 
-**No recibir más publicidad.** Saca el número de la lista de difusión el mismo día. No
-pidas nombre, no abras un caso y hazlo también si piden sacar otro número: no se muestra
-ni se borra nada, y se puede deshacer. Responde solo que a ese número no le llegarán más
-promociones, aparezca o no en `buscar`.
+**No recibir más publicidad.** Saca el número de la lista de difusión el mismo día. Para
+esto no pidas nombre ni abras un caso, y hazlo también si piden sacar otro número: no se
+muestra ni se borra nada, y se puede deshacer. De esto responde solo que a ese número no
+le llegarán más promociones, aparezca o no en `buscar`.
 
 Deja la constancia con cada radicado de ese mismo teléfono (paso 2). `publicidad` sigue en
 `1`, porque es la prueba de lo que aceptó ese día:
@@ -197,8 +200,7 @@ Deja la constancia con cada radicado de ese mismo teléfono (paso 2). `publicida
 php servidor-formulario/titular.php evento baja-publicidad --radicado <radicado> --canal whatsapp --atendio "Nombre de quien atiende"
 ```
 
-Si no tiene solicitudes, ese comando no sirve, porque exige un radicado. Anótalo así, sin
-escribir el número:
+Si no tiene solicitudes, anótalo así, sin escribir el número:
 
 ```bash
 php servidor-formulario/titular.php evento reclamo --canal whatsapp --atendio "Nombre de quien atiende" --detalle "Cerrado: baja de publicidad de un número sin solicitudes"
@@ -208,7 +210,7 @@ php servidor-formulario/titular.php evento reclamo --canal whatsapp --atendio "N
 también pide borrar, sigue con la supresión.
 
 ```bash
-php servidor-formulario/titular.php evento revocacion --radicado <radicado> --canal correo --atendio "Nombre de quien atiende"
+php servidor-formulario/titular.php evento revocacion --radicado <radicado> --canal whatsapp --atendio "Nombre de quien atiende"
 ```
 
 **Borrar.** Quita el nombre, el teléfono y el mensaje, y deja la constancia en
@@ -242,12 +244,7 @@ Al suprimir:
 - Borra también su conversación y su contacto de WhatsApp, y el correo de aviso
   de esa solicitud: tienen los mismos datos y el comando no los toca.
 
-**Al terminar, anota `Cerrado`** con los mismos radicados y con la fecha y hora del caso
-(paso 2). Sin eso queda abierto y frena el siguiente.
-
 Los canales son `whatsapp`, `telefono`, `correo`, `formulario` y `presencial`.
-Una consulta o un reclamo de alguien sin solicitudes se registra igual, sin
-`--radicado`.
 
 | Respuesta del comando | Qué hacer |
 | --- | --- |
@@ -259,7 +256,7 @@ Una consulta o un reclamo de alguien sin solicitudes se registra igual, sin
 ### 4. Ver todo lo que se ha hecho
 
 ```sql
-SELECT radicado, tipo,
+SELECT id, radicado, tipo,
        DATE_SUB(fecha_utc, INTERVAL 5 HOUR) AS fecha_colombia,
        canal, atendido_por, detalle
 FROM eventos_titular
@@ -267,24 +264,30 @@ WHERE radicado = '<radicado>' OR detalle LIKE '%<radicado>%'
 ORDER BY id;
 ```
 
-La segunda parte del `WHERE` trae lo que se registró sin `--radicado`, si lo
-escribiste en el detalle.
-
-**Cada día hábil, mira los casos** y busca los que sigan sin `Cerrado`, los que ya pasaron
-3 días hábiles sin respuesta y los que están por vencer:
+**Cada día hábil, mira los casos sin cerrar.** El plazo cuenta desde `entro`.
+Busca los que ya pasaron 3 días hábiles sin respuesta y los que están por vencer:
 
 ```sql
-SELECT DATE_SUB(fecha_utc, INTERVAL 5 HOUR) AS fecha_colombia, tipo, atendido_por, detalle
-FROM eventos_titular
-WHERE radicado IS NULL
-ORDER BY id DESC;
+SELECT c.id AS caso,
+       DATE_SUB(c.fecha_utc, INTERVAL 5 HOUR) AS entro,
+       c.tipo, c.canal, u.atendido_por,
+       c.detalle AS primero, u.detalle AS ultimo
+FROM eventos_titular c
+JOIN eventos_titular u ON u.id = (
+  SELECT MAX(e.id) FROM eventos_titular e
+  WHERE e.id = c.id
+     OR SUBSTRING_INDEX(e.detalle, ':', 1) LIKE CONCAT('%, caso ', c.id)
+)
+WHERE c.radicado IS NULL
+  AND SUBSTRING_INDEX(IFNULL(c.detalle, ''), ':', 1) NOT REGEXP ', caso [0-9]+$'
+  AND IFNULL(u.detalle, '') NOT LIKE 'Cerrado%'
+ORDER BY c.id;
 ```
 
 ## Sacar la prueba de una autorización
 
-Entrégala solo a quien ya confirmaste en el paso 2, también si te dio el radicado. La
-consulta sirve aunque la solicitud esté suprimida, pero en ese caso decide el responsable
-de los datos (paso 2). Por radicado:
+Entrégala solo a quien ya confirmaste en el paso 2, también si te dio el radicado. Por
+radicado:
 
 ```sql
 SELECT c.radicado,
