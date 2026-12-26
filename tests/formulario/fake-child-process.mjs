@@ -84,7 +84,7 @@ function statusDe(kind) {
 function terminar(hijo, opciones, status, signal) {
   hijo.emit('exit', status, signal);
   const cerrar = () => hijo.emit('close', status, signal);
-  if (config.escribeEn !== hijo.spawnargs[1]) return cerrar();
+  if (!config.escribeEn || config.escribeEn !== hijo.spawnargs[1]) return cerrar();
   // Como en un proceso real, lo último puede llegar después de 'exit'.
   setTimeout(() => {
     let abiertas = 0;

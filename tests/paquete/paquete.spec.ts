@@ -165,16 +165,26 @@ function crearCaso(conFormulario: boolean): string {
   return CASO;
 }
 
-function escribir(archivo: string, contenido = 'contenido'): void {
+/** Da lo primero que tuvo que crear: el archivo o la carpeta más alta. */
+function escribir(archivo: string, contenido = 'contenido'): string {
   const ruta = path.join(CASO, archivo);
-  mkdirSync(path.dirname(ruta), { recursive: true });
+  const creada = mkdirSync(path.dirname(ruta), { recursive: true });
   writeFileSync(ruta, contenido);
+  return creada ?? ruta;
 }
 
 function borrar(archivo: string): void {
   const ruta = path.join(CASO, archivo);
   expect(existsSync(ruta), `${archivo} existe antes de borrarlo`).toBe(true);
   rmSync(ruta, { recursive: true });
+}
+
+/** Quita algo mientras corre `prueba` y después lo repone. */
+function sin(archivo: string, prueba: () => void): void {
+  const aparte = path.join(CASO, 'aparte');
+  renameSync(path.join(CASO, archivo), aparte);
+  prueba();
+  renameSync(aparte, path.join(CASO, archivo));
 }
 
 function listar(carpeta: string): string[] {
@@ -365,10 +375,11 @@ test('PQ3. --muestra llega a build:final, que exige que coincida con SITIO_DE_MU
 /** Agrega cada archivo por separado y espera que el paquete se detenga y lo nombre. */
 function esperarQueLosNombre(casos: Array<[archivo: string, motivo: string]>): void {
   for (const [archivo, motivo] of casos) {
-    escribir(archivo);
+    const creado = escribir(archivo);
     dejarPaqueteViejo(CASO);
     esperarRechazo(CASO, empaquetar(CASO), motivo);
-    borrar(archivo);
+    // La carpeta también: Windows escribiría Correo/ dentro de correo/.
+    rmSync(creado, { recursive: true });
   }
   // Sin ninguno de ellos, el mismo sitio pasa.
   esperarSoloFaltaDocker(CASO, empaquetar(CASO));
@@ -412,8 +423,13 @@ test('PQ4. Un archivo del servidor fuera de la lista detiene el paquete', () => 
       'src/.borrador.php',
       'src/.oculta/Clase.php',
       'src/config.php',
+      'src/config.PHP',
+      'src/Clase.PHP',
+      'src/Titular-php',
       'src/PuntoEntrada.php.bak',
       'src/PuntoEntrada - copia.php',
+      'src/Correo/config.php',
+      'src/correo/Aviso.php',
     ].map((archivo): [string, string] => [
       `servidor/privado/${archivo}`,
       `${archivo} no se llama como una clase`,
@@ -422,8 +438,14 @@ test('PQ4. Un archivo del servidor fuera de la lista detiene el paquete', () => 
       '._001_tablas.sql',
       '003_notas.txt',
       'respaldo.sql',
+      '3_respaldo.sql',
       '03_respaldo.sql',
+      '0003_respaldo.sql',
+      '003-respaldo.sql',
+      '003_.sql',
+      '003_respaldo-sql',
       '003_respaldo.sql.bak',
+      '003_respaldo.sql.php',
       '003 respaldo.sql',
       'inicial/003_otra.sql',
     ].map((archivo): [string, string] => [
@@ -431,6 +453,10 @@ test('PQ4. Un archivo del servidor fuera de la lista detiene el paquete', () => 
       `migraciones/${archivo} no se llama como una migración`,
     ]),
   ]);
+  escribir('servidor/privado/src/Correo/Aviso.php');
+  escribir('servidor/migraciones/003_otra_tabla.sql');
+  dejarPaqueteViejo(CASO);
+  esperarSoloFaltaDocker(CASO, empaquetar(CASO));
 });
 
 test('PQ4. Una carpeta api/ de dist/ detiene el paquete, con cualquier mayúscula', () => {
@@ -443,19 +469,66 @@ test('PQ4. Una carpeta api/ de dist/ detiene el paquete, con cualquier mayúscul
     borrar(`dist/${carpeta}`);
   }
   escribir('dist/apicultura/nota.txt');
+  escribir('dist/otra/api/nota.txt');
   esperarSoloFaltaDocker(CASO, empaquetar(CASO));
 });
 
-test('PQ4. Un enlace en lugar de un archivo de servidor/privado/ detiene el paquete', () => {
+/** Los que comprueba el paquete cuando el sitio usa el formulario. */
+const NECESARIOS = [
+  'servidor/publico/solicitud.php',
+  'servidor/privado/arranque.php',
+  'servidor/privado/config.ejemplo.php',
+  'servidor/privado/migrar.php',
+  'servidor/privado/titular.php',
+  'servidor/privado/vigentes.json',
+  'servidor/privado/composer.json',
+  'servidor/privado/composer.lock',
+  'servidor/privado/src/PuntoEntrada.php',
+];
+
+test('PQ4. Un enlace o una carpeta con el nombre de un archivo del servidor detiene el paquete', () => {
   test.skip(!CON_FORMULARIO, SIN_COMPONENTE);
   crearCaso(true);
-  borrar('servidor/privado/config.ejemplo.php');
-  symlinkSync(
-    path.join(CASO, 'servidor'),
-    path.join(CASO, 'servidor', 'privado', 'config.ejemplo.php'),
-    'junction',
-  );
-  esperarRechazo(CASO, empaquetar(CASO), 'config.ejemplo.php no es un archivo normal.');
+  escribir('servidor/privado/config.php', 'clave');
+  const rechaza = (archivo: string): void => {
+    dejarPaqueteViejo(CASO);
+    esperarRechazo(CASO, empaquetar(CASO), `${archivo} no es un archivo normal.`);
+    rmSync(path.join(CASO, archivo), { recursive: true });
+  };
+  for (const archivo of NECESARIOS) {
+    const ruta = path.join(CASO, archivo);
+    sin(archivo, () => {
+      // 'junction' no pide permisos en Windows; en Linux es un enlace normal.
+      for (const destino of ['config.php', 'src']) {
+        symlinkSync(path.join(CASO, 'servidor', 'privado', destino), ruta, 'junction');
+        rechaza(archivo);
+      }
+      mkdirSync(ruta);
+      rechaza(archivo);
+    });
+  }
+  // Los enlaces se borraron sin tocar lo que señalaban.
+  expect(existsSync(path.join(CASO, 'servidor', 'privado', 'src', 'PuntoEntrada.php'))).toBe(true);
+  dejarPaqueteViejo(CASO);
+  esperarSoloFaltaDocker(CASO, empaquetar(CASO));
+});
+
+test('PQ4. Una carpeta con el nombre de la página o del texto de un documento legal detiene el paquete', () => {
+  crearCaso(CON_FORMULARIO);
+  // El primero y el último de vigentes.json.
+  for (const documento of ['cookies', 'terminos']) {
+    for (const nombre of ['index.html', 'v1.md']) {
+      const archivo = `dist/legal/${documento}/${nombre}`;
+      sin(archivo, () => {
+        escribir(`${archivo}/nota.txt`);
+        dejarPaqueteViejo(CASO);
+        esperarRechazo(CASO, empaquetar(CASO), `${archivo} no es un archivo normal.`);
+        borrar(archivo);
+      });
+    }
+  }
+  dejarPaqueteViejo(CASO);
+  esperarSoloFaltaDocker(CASO, empaquetar(CASO));
 });
 
 test('PQ4. Un enlace que se llama como una clase o una migración más detiene el paquete', () => {
@@ -596,13 +669,10 @@ test('PQ7. Un texto que nombra la API no publica el servidor de un sitio sin for
 });
 
 for (const [falta, motivo] of [
-  ['servidor/publico/solicitud.php', 'falta servidor/publico/solicitud.php'],
+  ...NECESARIOS.map((archivo) => [archivo, `falta ${archivo}.`]),
   ['servidor/publico', 'falta servidor/publico/solicitud.php'],
   ['servidor/privado', 'falta servidor/privado/arranque.php'],
   ['servidor/privado/src', 'falta servidor/privado/src/PuntoEntrada.php'],
-  ['servidor/privado/src/PuntoEntrada.php', 'falta servidor/privado/src/PuntoEntrada.php'],
-  ['servidor/privado/composer.json', 'falta servidor/privado/composer.json'],
-  ['servidor/privado/composer.lock', 'falta servidor/privado/composer.lock'],
   ['servidor/migraciones', 'falta servidor/migraciones/'],
 ]) {
   test(`PQ8. Si dist/ llama a la API y falta ${falta}, no hay paquete`, () => {
@@ -611,7 +681,7 @@ for (const [falta, motivo] of [
     const vigentes = readFileSync(path.join(CASO, 'servidor', 'privado', 'vigentes.json'), 'utf8');
     borrar(falta);
     // vigentes.mjs crea la carpeta privada aunque el sitio no tenga servidor.
-    escribir('servidor/privado/vigentes.json', vigentes);
+    if (falta === 'servidor/privado') escribir('servidor/privado/vigentes.json', vigentes);
     esperarRechazo(CASO, empaquetar(CASO), motivo);
   });
 }
@@ -628,6 +698,8 @@ test('PQ8. Un nombre con otras mayúsculas detiene el paquete: Windows lo acepta
       'falta servidor/privado/src/PuntoEntrada.php.',
     ],
     ['servidor/privado/src', 'Src', 'falta servidor/privado/src/PuntoEntrada.php.'],
+    ['servidor/privado/migrar.php', 'Migrar.php', 'falta servidor/privado/migrar.php.'],
+    ['servidor/privado/vigentes.json', 'Vigentes.json', 'falta servidor/privado/vigentes.json.'],
     ['dist/legal/terminos/index.html', 'Index.html', 'Falta la página de terminos en dist/.'],
   ]) {
     const ruta = path.join(CASO, archivo);
@@ -820,76 +892,93 @@ test('PQ11. Con formulario, el paquete trae la API y la carpeta privada, sin con
   ]);
 });
 
-for (const [paso, motivo] of [
-  [2, 'Falló: docker create --name'],
-  [4, 'Falló: docker start --attach'],
-  [5, 'Falló: docker cp'],
-] as Array<[number, string]>) {
-  test(`PQ12. Si Docker falla en el paso ${paso}, no queda el paquete ni el contenedor`, () => {
-    crearCaso(false);
-    const resultado = empaquetarSimulado([...Array<number>(paso - 1).fill(0), 1]);
-    esperarRechazo(CASO, resultado, motivo);
-    // El paso que falló y la limpieza: nada más corre después.
-    expect(resultado.docker).toHaveLength(paso + 1);
-    expect(resultado.docker.at(-1)).toEqual([
-      'rm',
-      '--force',
-      '--volumes',
-      resultado.docker[1][2],
-    ]);
-    // En esta simulación también falla la limpieza. Si ni siquiera se creó el
-    // contenedor, no hay nada que avisar.
-    const aviso = `Aviso: quedó un contenedor sin borrar. Bórralo con: docker rm --force ${resultado.docker[1][2]}`;
-    expect(resultado.salida.includes(aviso)).toBe(paso > 2);
-  });
-}
+const PASOS = ['build', 'create', 'cp', 'start', 'cp'];
+const PASOS_FORMULARIO = ['build', 'create', 'cp', 'cp', 'cp', 'start', 'cp', 'cp'];
+const aviso = (contenedor: string): string =>
+  `Aviso: quedó un contenedor sin borrar. Bórralo con: docker rm --force ${contenedor}`;
 
-// Lo último que termina, la limpieza, falla: así se ve también el aviso.
-for (const [senal, paso, ordenes, cortados, estados] of [
-  ['SIGINT', 'start', ['build', 'create', 'cp', 'start', 'rm'], 1, [0, 0, 0, 1]],
-  ['SIGTERM', 'start', ['build', 'create', 'cp', 'start', 'rm'], 1, [0, 0, 0, 1]],
-  ['SIGHUP', 'start', ['build', 'create', 'cp', 'start', 'rm'], 1, [0, 0, 0, 1]],
-  // Cortarlo dejaría el contenedor: Docker lo termina de crear igual.
-  ['SIGINT', 'create', ['build', 'create', 'rm'], 0, [0, 0, 1]],
-] as Array<[string, string, string[], number, number[]]>) {
-  test(`PQ12. Con ${senal} durante docker ${paso}, borra el contenedor y no queda el paquete`, () => {
-    crearCaso(false);
-    const resultado = empaquetarSimulado(estados, { signalOnArg: paso, signalName: senal });
-    esperarRechazo(CASO, resultado, `Lo interrumpió ${senal}.`);
-    expect(resultado.docker.map(([orden]) => orden)).toEqual(ordenes);
-    expect(resultado.docker.at(-1)).toEqual([
-      'rm',
-      '--force',
-      '--volumes',
-      resultado.docker[1][2],
-    ]);
-    expect(resultado.cortados).toBe(cortados);
-    // Ctrl+C en la terminal cierra todo su grupo: `docker create` y la limpieza van en otro.
-    expect(resultado.enOtroGrupo).toEqual(['create', 'rm']);
-    expect(resultado.salida).toContain(
-      `Aviso: quedó un contenedor sin borrar. Bórralo con: docker rm --force ${resultado.docker[1][2]}`,
-    );
-  });
-}
-
-for (const limpieza of [0, 1]) {
-  test(`PQ12. Con SIGINT durante la limpieza de Docker, que termina con ${limpieza}, no queda el paquete`, () => {
-    crearCaso(false);
-    const resultado = empaquetarSimulado([0, 0, 0, 0, 0, limpieza], {
-      signalOnArg: 'rm',
-      signalName: 'SIGINT',
+for (const { conFormulario, nombre } of VARIANTES) {
+  const pasos = conFormulario ? PASOS_FORMULARIO : PASOS;
+  for (const [indice, motivo] of [
+    /Falló: docker build --quiet/,
+    /Falló: docker create --name/,
+    /Falló: docker cp .*[\\/]caso[\\/]paquete$/m,
+    ...(conFormulario
+      ? [/Falló: docker cp .*composer\.json$/m, /Falló: docker cp .*composer\.lock$/m]
+      : []),
+    /Falló: docker start --attach/,
+    ...(conFormulario ? [/Falló: docker cp \S+:\/paquete\/servidor-formulario\/vendor$/m] : []),
+    /Falló: docker cp \S+:\/tmp\/paquete\.tar\.gz$/m,
+  ].entries()) {
+    const paso = indice + 1;
+    test(`PQ12. En un sitio ${nombre}, si Docker falla en el paso ${paso} (${pasos[indice]}), lo dice, no sigue y no queda el paquete ni el contenedor`, () => {
+      test.skip(conFormulario && !CON_FORMULARIO, SIN_COMPONENTE);
+      crearCaso(conFormulario);
+      for (const limpieza of [0, 1]) {
+        dejarPaqueteViejo(CASO);
+        const resultado = empaquetarSimulado([...Array<number>(indice).fill(0), 1, limpieza]);
+        esperarRechazo(CASO, resultado, motivo);
+        // Antes de crear el contenedor no hay nada que borrar.
+        expect(resultado.docker.map(([orden]) => orden)).toEqual([
+          ...pasos.slice(0, paso),
+          ...(paso > 1 ? ['rm'] : []),
+        ]);
+        const contenedor = resultado.docker[1]?.[2];
+        if (contenedor) {
+          expect(resultado.docker.at(-1)).toEqual(['rm', '--force', '--volumes', contenedor]);
+        }
+        const avisa = limpieza === 1 && paso > 2;
+        expect(resultado.salida.includes('Aviso:'), resultado.salida).toBe(avisa);
+        if (avisa) expect(resultado.salida).toContain(aviso(contenedor));
+        rmSync(path.join(CASO, 'eventos.jsonl'));
+      }
     });
-    esperarRechazo(CASO, resultado, 'Lo interrumpió SIGINT.');
-    expect(resultado.docker.map(([orden]) => orden)).toEqual([
-      'build',
-      'create',
-      'cp',
-      'start',
-      'cp',
-      'rm',
-    ]);
-    expect(resultado.cortados).toBe(0);
-    expect(resultado.salida.includes('Aviso:'), resultado.salida).toBe(limpieza === 1);
+  }
+}
+
+for (const [senal, paso, pasos, cortados] of [
+  ['SIGINT', 'build-final', [], 1],
+  ['SIGINT', 'build', ['build'], 1],
+  // Cortarlo dejaría el contenedor: Docker lo termina de crear igual.
+  ['SIGINT', 'create', ['build', 'create', 'rm'], 0],
+  ['SIGTERM', 'create', ['build', 'create', 'rm'], 0],
+  ['SIGINT', 'start', [...PASOS.slice(0, 4), 'rm'], 1],
+  ['SIGTERM', 'start', [...PASOS.slice(0, 4), 'rm'], 1],
+  ['SIGHUP', 'start', [...PASOS.slice(0, 4), 'rm'], 1],
+  // El .tar.gz ya está, pero quien interrumpe no espera un paquete.
+  ['SIGINT', 'rm', [...PASOS, 'rm'], 0],
+] as Array<[string, string, string[], number]>) {
+  test(`PQ12. Con ${senal} durante ${paso}, borra el contenedor y no queda el paquete`, () => {
+    crearCaso(false);
+    const signalOnArg =
+      paso === 'build-final' ? path.join(CASO, 'scripts', 'build-final.mjs') : paso;
+    // Lo que termina antes de la limpieza sale bien; la limpieza, según el caso.
+    const previos = pasos
+      .filter((orden) => orden !== 'rm' && (orden !== paso || cortados === 0))
+      .map(() => 0);
+    for (const limpieza of [0, 1]) {
+      dejarPaqueteViejo(CASO);
+      const resultado = empaquetarSimulado([...previos, limpieza], {
+        signalOnArg,
+        signalName: senal,
+      });
+      esperarRechazo(CASO, resultado, `Lo interrumpió ${senal}.`);
+      expect(resultado.docker.map(([orden]) => orden)).toEqual(pasos);
+      expect(resultado.cortados).toBe(cortados);
+      // Ctrl+C en la terminal cierra todo su grupo: `docker create` y la
+      // limpieza van en otro.
+      expect(resultado.enOtroGrupo).toEqual(
+        pasos.filter((orden) => orden === 'create' || orden === 'rm'),
+      );
+      const contenedor = resultado.docker[1]?.[2];
+      if (contenedor) {
+        expect(resultado.docker.at(-1)).toEqual(['rm', '--force', '--volumes', contenedor]);
+      }
+      const avisa = limpieza === 1 && contenedor !== undefined;
+      expect(resultado.salida.includes('Aviso:'), resultado.salida).toBe(avisa);
+      if (avisa) expect(resultado.salida).toContain(aviso(contenedor));
+      rmSync(path.join(CASO, 'eventos.jsonl'));
+    }
   });
 }
 
