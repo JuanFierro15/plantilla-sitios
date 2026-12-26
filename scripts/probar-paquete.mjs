@@ -153,7 +153,11 @@ export function crearEnsayo(sufijo, copias) {
 
   function interrumpir(codigo) {
     return () => {
-      cerrarActual();
+      try {
+        cerrarActual();
+      } catch (error) {
+        process.stderr.write(`No se pudo cerrar lo que estaba corriendo: ${error.message}\n`);
+      }
       borrarEmpaquetador();
       bajar();
       borrarSitioTemporal(copias);
@@ -165,6 +169,8 @@ export function crearEnsayo(sufijo, copias) {
   async function ejecutar(tarea) {
     process.on('SIGINT', interrumpir(130));
     process.on('SIGTERM', interrumpir(143));
+    // Al cerrar la terminal, los hijos van en su propio grupo y no se enteran.
+    process.on('SIGHUP', interrumpir(129));
     try {
       await tarea();
     } catch (error) {
