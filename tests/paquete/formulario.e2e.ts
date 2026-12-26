@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
+import { CASA, CUENTA, conRegistroBinario } from '../../scripts/probar-paquete.mjs';
 import {
   CARPETA_PRIVADA,
   PUERTO,
@@ -39,6 +40,40 @@ let radicado = '';
 
 // Desde la 4, cada prueba usa la solicitud que dejó la anterior.
 test.describe.configure({ mode: 'serial' });
+
+// Con el registro binario, el paquete se publica sin migrar: aquí se ve la falla
+// y su salida, y las pruebas que siguen usan la base que queda.
+if (conRegistroBinario(process.env.PAQUETE_MOTOR ?? '')) {
+  test('0. Con el registro binario, migrar falla en la 002 hasta que se permite crear disparadores', () => {
+    expect(
+      sql('SELECT @@log_bin, @@log_bin_trust_function_creators'),
+      'La base debe arrancar con log_bin encendido y log_bin_trust_function_creators apagado: sin eso esta prueba no prueba nada.',
+    ).toBe('1\t0');
+    const migrar = `php ${CARPETA_PRIVADA}/migrar.php`;
+    const migraciones = () => sql('SELECT nombre FROM migraciones ORDER BY nombre');
+
+    const primero = compose(
+      'exec',
+      '-T',
+      '--user',
+      CUENTA,
+      '--workdir',
+      CASA,
+      'php',
+      'bash',
+      '-c',
+      migrar,
+    );
+    expect(primero.estado, primero.salida).not.toBe(0);
+    expect(primero.error).toContain('002_disparadores_consentimientos.sql');
+    expect(primero.error).toContain('1419');
+    expect(migraciones()).toBe('001_tablas.sql');
+
+    sql('SET GLOBAL log_bin_trust_function_creators = 1');
+    expect(cuenta(migrar)).toBe('Migraciones aplicadas: 002_disparadores_consentimientos.sql');
+    expect(migraciones()).toBe('001_tablas.sql\n002_disparadores_consentimientos.sql');
+  });
+}
 
 test(`1. En ${RAIZ_WEB} queda lo compilado y la API, y nada más`, () => {
   comprobarRaizWeb(['api/solicitud.php']);

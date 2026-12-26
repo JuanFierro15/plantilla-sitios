@@ -8,6 +8,8 @@ services:
     extends:
       file: compose.yaml
       service: db
+    # Lo enciende la variante mysql, para probar un hosting que lo trae encendido.
+    command: ["${BASE_DATOS_REGISTRO:---skip-log-bin}"]
 
   correo:
     extends:
