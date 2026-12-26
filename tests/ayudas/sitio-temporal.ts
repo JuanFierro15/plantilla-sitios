@@ -63,14 +63,8 @@ export function fijarMuestra(carpeta: string, muestra: boolean): void {
   );
 }
 
-/**
- * Copia el sitio a `carpeta` con los documentos legales y SITIO_DE_MUESTRA en
- * el estado pedido. build:final siempre lee los documentos de su propio
- * repositorio: para probarlo con otros hace falta otra copia, no una puerta en
- * el freno.
- */
-export function crearSitioTemporal(carpeta: string, estado: EstadoLegal, muestra = false): void {
-  borrarSitioTemporal(carpeta);
+/** Copia a `carpeta` lo que hace falta del repositorio y le enlaza las dependencias. */
+export function copiarSitio(carpeta: string): void {
   mkdirSync(carpeta, { recursive: true });
   for (const nombre of [
     'src',
@@ -92,6 +86,17 @@ export function crearSitioTemporal(carpeta: string, estado: EstadoLegal, muestra
   // No se enlaza la carpeta entera: Astro guarda en node_modules/.astro una
   // caché de los documentos, y dos copias con textos distintos se la pisarían.
   enlazarNodeModules(path.join(RAIZ, 'node_modules'), path.join(carpeta, 'node_modules'));
+}
+
+/**
+ * Copia el sitio a `carpeta` con los documentos legales y SITIO_DE_MUESTRA en
+ * el estado pedido. build:final siempre lee los documentos de su propio
+ * repositorio: para probarlo con otros hace falta otra copia, no una puerta en
+ * el freno.
+ */
+export function crearSitioTemporal(carpeta: string, estado: EstadoLegal, muestra = false): void {
+  borrarSitioTemporal(carpeta);
+  copiarSitio(carpeta);
   fijarEstadoLegal(path.join(carpeta, LEGALES), estado);
   fijarMuestra(carpeta, muestra);
 }

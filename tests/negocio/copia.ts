@@ -2,26 +2,13 @@
 // src/lib/negocio.ts y src/lib/precios.json, como en el sitio de un cliente.
 import type { Page } from '@playwright/test';
 import { spawn } from 'node:child_process';
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { borrarCopia, enlazarNodeModules } from '../../scripts/probar-cliente.mjs';
 import type { Negocio } from '../../src/lib/datos-negocio.ts';
 import type { Precio } from '../../src/lib/precios.ts';
+import { borrarSitioTemporal, copiarSitio } from '../ayudas/sitio-temporal.ts';
 
-const RAIZ = process.cwd();
-const BASE = path.join(RAIZ, 'test-results', 'negocio');
-const NO_SE_COPIA =
-  /^(?:node_modules|test-results|playwright-report|dist(?:-.+)?|\.env.*|\.(?:git|astro|codegraph|cliente-simulado))$/;
+const BASE = path.join(process.cwd(), 'test-results', 'negocio');
 const VARIABLES = [
   'SITIO_DEMO',
   'SITIO_PRUEBAS',
@@ -46,16 +33,8 @@ export interface Copia {
 
 export function crearCopia(): Copia {
   mkdirSync(BASE, { recursive: true });
-  const base = mkdtempSync(path.join(BASE, 'caso-'));
-  // borrarCopia solo limpia una carpeta con este nombre.
-  const copia = path.join(base, '.cliente-simulado');
-  mkdirSync(copia);
-  for (const nombre of readdirSync(RAIZ)) {
-    if (!NO_SE_COPIA.test(nombre)) {
-      cpSync(path.join(RAIZ, nombre), path.join(copia, nombre), { recursive: true });
-    }
-  }
-  enlazarNodeModules(path.join(RAIZ, 'node_modules'), path.join(copia, 'node_modules'));
+  const copia = mkdtempSync(path.join(BASE, 'caso-'));
+  copiarSitio(copia);
   const dist = path.join(copia, 'dist');
 
   return {
@@ -95,9 +74,7 @@ export function crearCopia(): Copia {
       });
     },
     borrar() {
-      // borrarCopia quita los enlaces a node_modules antes de borrar.
-      borrarCopia(base);
-      rmSync(base, { recursive: true, force: true });
+      borrarSitioTemporal(copia);
     },
   };
 }
