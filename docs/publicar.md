@@ -67,7 +67,9 @@ otro sitio, lo reemplazaría.
 1. En **Domains**, mira la carpeta (**Document Root**) del dominio. Debe ser
    `public_html`. **Si es otra, para:** el dominio está agregado a una cuenta que
    ya tiene otro sitio, y esta guía no sirve ahí. En esa cuenta, la carpeta
-   privada podría quedar dentro de la web.
+   privada podría quedar dentro de la web. Mira también los demás dominios y
+   subdominios: **si la carpeta de alguno está dentro de `public_html`, para,**
+   porque al actualizar o retirar este sitio se quitaría.
 2. Por SSH o en **Terminal**, con el dominio en la primera línea:
 
    ```bash
@@ -100,7 +102,8 @@ de comprobarlos con tus ojos:
 - lo que hay en `public_html` es la página de ejemplo del hosting, que se borra
   en el paso 5.3;
 - `servidor-formulario` la dejó a medias una publicación de este mismo sitio que
-  no llegó al paso 6.
+  no terminó el paso 6: no tiene `config.php`, o su `origenes` todavía tiene el dominio del
+  ejemplo, `https://cliente.example`.
 
 En cualquier otro caso, el sitio necesita su propia cuenta de cPanel. Publicar
 varios sitios en una misma cuenta está pendiente en la issue #34.
@@ -194,7 +197,7 @@ los disparadores que protegen el registro de autorizaciones.
 
 ## 6. `config.php` (formulario)
 
-Si `servidor-formulario/config.php` ya existe y está lleno, salta este paso.
+Si `servidor-formulario/config.php` ya está lleno, salta este paso.
 
 ```bash
 cd ~/servidor-formulario
@@ -344,6 +347,8 @@ Al terminar, borra el proyecto de la demo en Cloudflare Pages.
 
 ## Subir una versión nueva
 
+Si el sitio está [retirado](#retirar-el-sitio), empieza por «Para ponerlo de nuevo».
+
 1. Comprueba la cuenta (sección «Primero»), arma el paquete (paso 5.1) y súbelo a `paquetes/`, sin borrar el anterior.
 2. Si el paquete trae migraciones nuevas, exporta antes la base desde
    phpMyAdmin (**Export**). Esa copia tiene datos personales: guárdala cifrada,
@@ -374,9 +379,11 @@ Al terminar, borra el proyecto de la demo en Cloudflare Pages.
    cualquier otro error, corre el bloque otra vez con el paquete anterior.
 4. **(formulario)** Aplica otra vez la versión de PHP (paso 5.5) y corre
    `php servidor-formulario/migrar.php`.
-5. Repite las comprobaciones, incluidos el envío de prueba y su supresión. Cuando
-   pasen, borra la carpeta `anterior-…`; si habías puesto a mano algún archivo en
-   `public_html`, está ahí.
+5. Si habías puesto a mano algún archivo en `public_html`, cópialo de vuelta. Puede estar en
+   `web`, dentro de cualquier carpeta `anterior-…`, o en cualquier `retirado-…`; si está en
+   varias, usa la copia más nueva. Después repite las comprobaciones (paso 8), incluidos el
+   envío de prueba y su supresión. Cuando pasen, borra todas las `anterior-…` y todas las
+   `retirado-…`.
 
 Lo público y lo privado van siempre juntos, del mismo paquete: si las versiones
 de los documentos no coinciden, el servidor rechaza todos los envíos con
@@ -386,13 +393,13 @@ de los documentos no coinciden, el servidor rechaza todos los envíos con
 
 **A la versión anterior.** Mira con `ls ~/paquetes` cómo se llama el paquete
 anterior, corre con ese nombre el bloque de «Subir una versión nueva» (paso 3) y,
-con formulario, aplica otra vez la versión de PHP (paso 5.5).
+con formulario, aplica otra vez la versión de PHP (paso 5.5). Termina con el paso 5 de
+«Subir una versión nueva».
 
 Devuelve la página, la API y `vigentes.json` a la vez, y quita lo que solo tenía
 la versión nueva. Si alguien alcanzó a aceptar un documento de esa versión, no
 borres su paquete: es donde queda el texto que aceptó. **No restaures la base** desde una
 copia: se perderían las solicitudes y autorizaciones que llegaron después.
-Después repite las comprobaciones del paso 8.
 
 Si la versión nueva traía un documento legal que ya rige, el sitio vuelve a
 mostrar el anterior y las personas vuelven a aceptar ese. Úsalo solo mientras
@@ -407,22 +414,33 @@ Quita de la web todo lo publicado y lo deja guardado en otra carpeta:
 
 ```bash
 cd ~
-retirado=$(mktemp -d "retirado-$(date +%Y%m%d)-XXXX")
+retirado=$(mktemp -d "retirado-$(date +%Y%m%d-%H%M%S)-XXXX")
 find public_html -mindepth 1 -maxdepth 1 ! -name cgi-bin ! -name .well-known -exec mv -t "$retirado" {} +
+rmdir --ignore-fail-on-non-empty "$retirado"
 ls -A public_html
 ```
 
-En la lista solo pueden quedar `cgi-bin` y `.well-known`. Para ponerlo
-de nuevo, repite los pasos 5.4 y 5.5 y devuelve los ajustes de PHP que cPanel guarda
-en `public_html`, si los había:
+En la lista solo pueden quedar `cgi-bin` y `.well-known`. `config.php` y la base
+siguen como estaban. **Para ponerlo de nuevo:**
 
-```bash
-cd ~
-for ajuste in .user.ini php.ini; do
-  if [ -f 'retirado-<fecha>'/"$ajuste" ]; then cp -p 'retirado-<fecha>'/"$ajuste" public_html/; fi
-done
-```
+1. Devuelve los ajustes de PHP que cPanel guarda en `public_html`, si los había al
+   retirarlo:
 
-`retirado-<fecha>` es la carpeta que creó el bloque de arriba (mírala con
-`ls -d retirado-*`). Después repite las comprobaciones. Los pasos 6 y 7 no se repiten
-si ya los habías hecho: `config.php` y la base siguen como estaban.
+   ```bash
+   cd ~
+   ultimo=$(ls -d retirado-* 2>/dev/null | tail -n 1)
+   for ajuste in .user.ini php.ini; do
+     if [ -n "$ultimo" ] && [ -f "$ultimo/$ajuste" ] && [ ! -e "public_html/$ajuste" ]; then cp -p "$ultimo/$ajuste" public_html/; fi
+   done
+   ```
+
+2. Extrae el paquete, según el caso:
+   - **Si en `paquetes/` hay uno que sirve** (el que estaba publicado, si la falla no era
+     suya, o uno anterior), comprueba la cuenta (sección «Primero») y corre con él el paso 3 de
+     «Subir una versión nueva».
+   - **Si no hay ninguno,** sigue los pasos 1 a 3 de esa sección con uno corregido.
+3. **(formulario)** Aplica otra vez la versión de PHP (paso 5.5). Si lo retiraste antes de
+   terminar el paso 6, hazlo ahora. Después corre
+   `php servidor-formulario/migrar.php` (paso 7): si no falta nada, dice
+   `Sin migraciones pendientes.`
+4. Termina con el paso 5 de «Subir una versión nueva».
