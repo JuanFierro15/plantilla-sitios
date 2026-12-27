@@ -738,6 +738,38 @@ final class PruebasVencidasTest extends TestCase
         $this->assertContains(self::A, array_column($this->foto()['consentimientos'], 'radicado'));
     }
 
+    /** `borrar-prueba` ya borró la prueba y todavía no termina cuando llega `conservar`. */
+    public function testUnBorradoQueEntraPrimeroDejaSinPruebaAlConservarQueEsperaba(): void
+    {
+        $this->suprimida(self::A, '2001-01-01 15:00:00');
+        $admin = Soporte::pdoAdmin();
+        $admin->exec("CREATE TRIGGER prueba_pausa BEFORE INSERT ON eventos_titular FOR EACH ROW SET @pausa = IF(NEW.tipo = 'vencimiento', SLEEP(5), 0)");
+        $hasta = gmdate('Y-m-d', strtotime('+30 days'));
+        $iniciados = [];
+        try {
+            $iniciados[] = $this->iniciar(['borrar-prueba', self::A, '--atendio', 'Juan', '--plazo', '3']);
+            $this->assertTrue(
+                $this->aparece("information_schema.processlist WHERE state = 'User sleep'"),
+                'borrar-prueba no llegó a la pausa',
+            );
+            $iniciados[] = $this->iniciar(['conservar', self::A, '--hasta', $hasta, '--atendio', 'Juan', '--detalle', 'Hay un proceso']);
+            $this->assertTrue($this->algunoEspera(), 'conservar no esperó al borrado');
+            $this->assertTrue(proc_get_status($iniciados[0]['proceso'])['running']);
+        } finally {
+            // Aunque falle algo, ninguno sigue corriendo en la prueba siguiente.
+            $terminados = array_map($this->terminar(...), $iniciados);
+            $admin->exec('DROP TRIGGER prueba_pausa');
+        }
+        [$borrado, $conservar] = $terminados;
+
+        $this->assertSame(0, $borrado['codigo'], $borrado['error']);
+        $this->afirmarRechazo(self::A . ' ya está suprimida y no tiene prueba que conservar.', $conservar, 4);
+        $foto = $this->foto();
+        $this->assertSame([], $foto['consentimientos']);
+        $this->assertSame([], $foto['conservar_pruebas']);
+        $this->assertSame(['vencimiento'], array_column($foto['eventos_titular'], 'tipo'));
+    }
+
     /**
      * titular.php con otro config.php al lado.
      *
@@ -786,11 +818,14 @@ final class PruebasVencidasTest extends TestCase
 
     private function algunoEspera(): bool
     {
+        return $this->aparece("information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'");
+    }
+
+    private function aparece(string $desde): bool
+    {
         $root = self::root();
         for ($intento = 0; $intento < 100; $intento += 1) {
-            $esperan = $root->query(
-                "SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'",
-            )->fetchColumn();
+            $esperan = $root->query("SELECT COUNT(*) FROM {$desde}")->fetchColumn();
             if ((int) $esperan > 0) {
                 return true;
             }
@@ -822,6 +857,32 @@ final class PruebasVencidasTest extends TestCase
         $admin = Soporte::pdoAdmin();
         $admin->exec("DELETE FROM migraciones WHERE nombre LIKE '004%' OR nombre LIKE '005%'");
         (new Migrador($admin, '/home/sitio/migraciones'))->aplicar();
+    }
+
+    /**
+     * El reloj de la base puede retroceder entre que se comprueba la fecha y se borra. El
+     * candado de la 004 frena entonces el borrado, y no es que falte una migración.
+     */
+    public function testElCandadoDeLos3AniosNoSeConfundeConUnaMigracionQueFalta(): void
+    {
+        $this->suprimida(self::A);
+        $antes = $this->foto();
+        $admin = Soporte::pdoAdmin();
+        $admin->exec(
+            'CREATE TRIGGER prueba_reloj BEFORE DELETE ON consentimientos FOR EACH ROW SIGNAL SQLSTATE '
+            . "'45000' SET MESSAGE_TEXT = 'consentimientos es solo de insercion hasta que venza el plazo tras suprimir la solicitud'",
+        );
+        $mensaje = null;
+        try {
+            $this->borrar(self::A);
+        } catch (PDOException $excepcion) {
+            $mensaje = $excepcion->getMessage();
+        } finally {
+            $admin->exec('DROP TRIGGER prueba_reloj');
+        }
+
+        $this->assertStringContainsString('hasta que venza el plazo', (string) $mensaje);
+        $this->assertSame($antes, $this->foto());
     }
 
     public function testSinLa004SoloFaltaLoDeLasPruebas(): void
