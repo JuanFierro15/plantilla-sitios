@@ -434,7 +434,7 @@ que exige la base; cuántos pone este sitio lo dice su política.
 | Respuesta del comando | Qué hacer |
 | --- | --- |
 | `No se borró nada: …` | dice el motivo; si es la fecha, todavía no le toca. Si se conserva hasta una fecha mal escrita, [corrígela](#corregir-una-fecha-mal-escrita) |
-| `No se cambió nada: …` | la fecha ya pasó o es hoy (mira debajo de la tabla del paso 2), pasa de 20 años (usa la fecha máxima que muestra), queda lejos y hay que confirmar los años (paso 3), o ya se conserva por más tiempo |
+| `No se cambió nada: …` | la fecha ya pasó o es hoy (mira debajo de la tabla del paso 2), pasa de 20 años (usa la fecha máxima que muestra), queda lejos y hay que confirmar los años (paso 3), o ya se conserva hasta esa fecha o por más tiempo |
 | `titular: configuracion invalida: plazos_anios.solicitudes.` | falta en `config.php`: copia los años de la sección 8, sin comillas, y comprueba con `php -l servidor-formulario/config.php` |
 | `titular: configuracion invalida: plazos_anios.reclamos.` | si la política no dice cuántos años, va `null`; compruébalo igual |
 | `titular: configuracion invalida: plazos_anios.prueba.` | copia los años que da la sección 8 para la prueba: un entero de 3 a 20, sin comillas; compruébalo igual |
