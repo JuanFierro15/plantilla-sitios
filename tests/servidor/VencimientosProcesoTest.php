@@ -288,7 +288,7 @@ final class VencimientosProcesoTest extends TestCase
         );
         // Los eventos quedan en el orden en que pasaron: primero la fecha pedida.
         $this->assertSame(
-            [[self::A, 'conservacion'], [self::B, 'vencimiento']],
+            [[self::A, 'conservacion'], [self::A, 'conservacion'], [self::B, 'vencimiento']],
             array_map(
                 static fn (array $evento): array => [$evento['radicado'], $evento['tipo']],
                 self::filas($admin)['eventos_titular'],
@@ -298,6 +298,84 @@ final class VencimientosProcesoTest extends TestCase
             [['radicado' => self::A, 'hasta' => $alargada]],
             $admin->query('SELECT * FROM conservar_solicitudes')->fetchAll(),
         );
+    }
+
+    /**
+     * A tiene una fecha mal escrita y el borrado de B necesita otra. En los dos
+     * órdenes el segundo espera al primero, y la fecha del borrado no se pierde.
+     */
+    #[DataProvider('ordenes')]
+    public function testCorregirYBorrarOtraALaVezNoPierdeLaFecha(bool $primeroCorregir): void
+    {
+        $bogota = new DateTimeZone('America/Bogota');
+        $contacto = new DateTimeImmutable('-5 years', $bogota);
+        $alargada = $contacto->setTime(0, 0)->modify('+7 years')->modify('+1 day')->format('Y-m-d');
+        $buena = (new DateTimeImmutable('+30 days', $bogota))->format('Y-m-d');
+        $mala = (new DateTimeImmutable('+10 years', $bogota))->format('Y-m-d');
+        $admin = Soporte::pdoAdmin();
+        $admin->prepare("UPDATE solicitudes SET telefono = '3000000001', creada_utc = ?")
+            ->execute([$contacto->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s')]);
+        $admin->exec("UPDATE solicitudes SET tipo = 'pqr' WHERE radicado = '" . self::B . "'");
+        $carpeta = $this->instalar(['plazos_anios' => ['solicitudes' => 7, 'reclamos' => 3]]);
+        $quien = ['--atendio', 'Juan', '--detalle', 'Es cliente'];
+        $escrita = $this->correr($carpeta, ['conservar', self::A, '--hasta', $mala, ...$quien, '--confirmar-anios', '10']);
+        $this->assertSame(0, $escrita['codigo'], $escrita['error']);
+
+        $corregir = fn (string $hasta): array => ['conservar', self::A, '--hasta', $hasta, '--corrige', $mala, ...$quien];
+        $ordenes = [$corregir($buena), ['borrar-vencida', self::B, '--atendio', 'Juan', '--plazo', '3']];
+        // El primero se detiene con la solicitud A bloqueada y sin terminar.
+        $admin->exec($primeroCorregir
+            ? 'CREATE TRIGGER prueba_pausa BEFORE UPDATE ON conservar_solicitudes FOR EACH ROW '
+                . "SET @pausa = IF(NEW.hasta = '{$buena}', SLEEP(5), 0)"
+            : 'CREATE TRIGGER prueba_pausa BEFORE INSERT ON eventos_titular FOR EACH ROW '
+                . "SET @pausa = IF(NEW.detalle LIKE '%, por otra borrada: %', SLEEP(5), 0)");
+        $iniciados = [];
+        try {
+            $iniciados[] = $this->iniciar($carpeta, $ordenes[$primeroCorregir ? 0 : 1]);
+            $this->assertTrue(
+                $this->aparece("information_schema.processlist WHERE state = 'User sleep'"),
+                'El primero no llegó a la pausa',
+            );
+            $iniciados[] = $this->iniciar($carpeta, $ordenes[$primeroCorregir ? 1 : 0]);
+            $this->assertTrue($this->algunoEspera(), 'El segundo no esperó al primero');
+            $this->assertTrue(proc_get_status($iniciados[0]['proceso'])['running']);
+        } finally {
+            $terminados = array_map($this->terminar(...), $iniciados);
+            $admin->exec('DROP TRIGGER prueba_pausa');
+        }
+        [$corregida, $borrada] = $primeroCorregir ? $terminados : array_reverse($terminados);
+
+        $this->assertSame(
+            ['codigo' => 0, 'salida' => 'Solicitud ' . self::B . " borrada por plazo (3 años).\n", 'error' => ''],
+            $borrada,
+        );
+        $guardada = fn (): mixed => $admin->query('SELECT radicado, hasta FROM conservar_solicitudes')->fetchAll();
+        if ($primeroCorregir) {
+            $this->assertSame(0, $corregida['codigo'], $corregida['error']);
+            $this->assertSame([['radicado' => self::A, 'hasta' => $alargada]], $guardada());
+
+            return;
+        }
+        $this->assertSame(
+            [
+                'codigo' => 5,
+                'salida' => '',
+                'error' => 'No se cambió nada: ' . self::A . " debe conservarse hasta {$alargada}, por otro evento: "
+                    . "se borró otra solicitud de la misma persona\n",
+            ],
+            $corregida,
+        );
+        $this->assertSame([['radicado' => self::A, 'hasta' => $mala]], $guardada());
+        $this->assertSame(0, $this->correr($carpeta, $corregir($alargada))['codigo']);
+        $this->assertSame([['radicado' => self::A, 'hasta' => $alargada]], $guardada());
+    }
+
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function ordenes(): array
+    {
+        return ['primero la corrección' => [true], 'primero el borrado' => [false]];
     }
 
     /**

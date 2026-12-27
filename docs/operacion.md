@@ -365,13 +365,18 @@ se cumplen varias filas, vale la fecha más lejana. Si la fecha que sale es hoy 
 fila no cuenta: si no queda ninguna otra, bórrala, o déjala como está si no salió en la lista.
 
 **3. Para conservarla,** con la fecha que salió de la tabla. El motivo va sin datos
-personales, como `Es cliente` o `Escribió por WhatsApp`. La fecha solo se puede alargar, así
-que revísala antes. Si la persona tiene varias, repítelo con cada una que haya que conservar,
+personales, como `Es cliente` o `Escribió por WhatsApp`. Revisa la fecha antes: este
+comando solo la alarga. Si la persona tiene varias, repítelo con cada una que haya que conservar,
 esté o no en la lista:
 
 ```bash
 php servidor-formulario/titular.php conservar <radicado> --hasta <AAAA-MM-DD> --atendio "Nombre de quien lo revisó" --detalle "<motivo>"
 ```
+
+Si la fecha queda lejos, no cambia nada y pide confirmar los años, porque puede ser un error. Mira
+bien la fecha. Si es esa, por ejemplo la de alguien que fue cliente, repite el comando con el
+`--confirmar-anios` que muestra. Si ya guardaste una mal escrita, sigue
+[Corregir una fecha mal escrita](#corregir-una-fecha-mal-escrita).
 
 **4. Para borrarla,** corre primero el comando así, que solo muestra las fechas y el plazo:
 
@@ -428,8 +433,8 @@ que exige la base; cuántos pone este sitio lo dice su política.
 
 | Respuesta del comando | Qué hacer |
 | --- | --- |
-| `No se borró nada: …` | dice el motivo; si es la fecha, todavía no le toca |
-| `No se cambió nada: …` | la fecha ya pasó o es hoy (mira debajo de la tabla del paso 2), pasa de 20 años (usa la fecha máxima que muestra), o ya se conserva por más tiempo |
+| `No se borró nada: …` | dice el motivo; si es la fecha, todavía no le toca. Si se conserva hasta una fecha mal escrita, [corrígela](#corregir-una-fecha-mal-escrita) |
+| `No se cambió nada: …` | la fecha ya pasó o es hoy (mira debajo de la tabla del paso 2), pasa de 20 años (usa la fecha máxima que muestra), queda lejos y hay que confirmar los años (paso 3), o ya se conserva por más tiempo |
 | `titular: configuracion invalida: plazos_anios.solicitudes.` | falta en `config.php`: copia los años de la sección 8, sin comillas, y comprueba con `php -l servidor-formulario/config.php` |
 | `titular: configuracion invalida: plazos_anios.reclamos.` | si la política no dice cuántos años, va `null`; compruébalo igual |
 | `titular: configuracion invalida: plazos_anios.prueba.` | copia los años que da la sección 8 para la prueba: un entero de 3 a 20, sin comillas; compruébalo igual |
@@ -437,6 +442,35 @@ que exige la base; cuántos pone este sitio lo dice su política.
 | `… ya no tiene prueba de la autorización.` | ya se había borrado |
 | `… ya está suprimida y no tiene prueba que conservar.` | no queda nada que conservar |
 | `titular: falta correr migrar.php.` | corre `php servidor-formulario/migrar.php`; si dice `Sin migraciones pendientes.`, avísale a quien mantiene el sitio |
+
+## Corregir una fecha mal escrita
+
+Con una fecha más lejana de lo debido, los datos se guardan de más. Corrígela apenas lo notes.
+
+**1. Vuelve a calcular la fecha buena, con lo que se sabe hoy.** No es la que querías escribir ese
+día: después pudo pasar algo que la alargue, y un `conservar` que no cambió nada no deja rastro.
+
+- **Una solicitud:** con el paso 2 de [Una vez al mes](#una-vez-al-mes-borrar-lo-que-venció).
+- **La prueba de una autorización,** si sus datos ya se borraron: con el paso 6. Mira sus eventos y
+  pregúntale al responsable. Si no estás seguro, un año desde hoy.
+
+Si ya no hay que conservarla, usa la fecha de mañana: desde ese día se puede borrar, si ya venció.
+
+**2. Corrígela,** con la fecha mala tal como quedó guardada. El motivo dice por qué se conserva, sin
+datos personales:
+
+```bash
+php servidor-formulario/titular.php conservar <radicado> --hasta <fecha buena> --corrige <fecha mala> --atendio "Nombre de quien lo revisó" --detalle "<motivo>"
+```
+
+| Respuesta del comando | Qué hacer |
+| --- | --- |
+| `… la fecha guardada de … es …, no ….` | si la que muestra es la mala, ponla en `--corrige`; si no, revisa el radicado |
+| `… debe conservarse hasta …, por otro evento: …` | hay otra razón para guardarla, y es la que muestra: pon esa fecha en `--hasta`. Solo si esa razón también es un error, corrige después esa fecha con otro comando igual, que la lleve en `--corrige` |
+| `… queda a … años de hoy …` | si es la fecha buena, o la de otro evento que hay que poner antes, repite el comando con el `--confirmar-anios` que muestra |
+| `… los datos de … ya se borraron, …` | no hay nada que corregir |
+| `… no tiene una fecha para conservarse.` | revisa el radicado: esa no se conserva |
+| `… para alargar la fecha no hace falta --corrige.` | la nueva es igual o más lejana: revisa las dos, y si está bien, quita `--corrige` |
 
 ## Sacar la prueba de una autorización
 

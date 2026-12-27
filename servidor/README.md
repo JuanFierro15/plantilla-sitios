@@ -129,7 +129,7 @@ por qué, y sirve para un hosting distinto:
    php titular.php buscar <telefono>
    php titular.php vencidas
    php titular.php borrar-vencida <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]
-   php titular.php conservar <radicado> --hasta <AAAA-MM-DD> --atendio <nombre> --detalle <motivo>
+   php titular.php conservar <radicado> --hasta <AAAA-MM-DD> --atendio <nombre> --detalle <motivo> [--confirmar-anios <años>] [--corrige <AAAA-MM-DD>]
    php titular.php borrar-prueba <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]
    ```
 
@@ -172,14 +172,22 @@ por qué, y sirve para un hosting distinto:
    repite el comando con `--plazo`. Borra los mismos datos que `suprimir`,
    tampoco se puede deshacer, y registra un evento `vencimiento` con el canal
    `interno`. Si a la misma persona le queda otra solicitud con un plazo más
-   largo, la anota en `conservar_solicitudes` hasta que venza. Ninguna solicitud
-   se borra sola.
+   largo, la anota en `conservar_solicitudes` hasta que venza y deja en ella un
+   evento `conservacion`. Ninguna solicitud se borra sola.
 
    `conservar` saca una solicitud de la lista hasta la fecha que se le dé, a lo
    más 20 años, y registra un evento `conservacion`. Es para quien es cliente o
-   siguió escribiendo. Solo alarga: una fecha anterior a la que ya tiene no
-   cambia nada. En una solicitud ya suprimida conserva la prueba de la
-   autorización, en `conservar_pruebas`.
+   siguió escribiendo. En una solicitud ya suprimida conserva la prueba de la
+   autorización, en `conservar_pruebas`. Si la fecha pasa de hoy más el plazo
+   más largo de `plazos_anios` y un año, no cambia nada hasta que se repite con
+   `--confirmar-anios`: para una solicitud cuenta el mayor entre `solicitudes`
+   y `reclamos`, y para una prueba, `prueba`.
+
+   Solo alarga: una fecha anterior a la que ya tiene no cambia nada. Para
+   acortar una mal escrita, `--corrige` lleva la fecha guardada. No deja bajar
+   de otra que siga valiendo, según los eventos `conservacion` de esa solicitud:
+   una corrección anula las iguales a la que corrige escritas antes, pero no las
+   que puso `borrar-vencida`.
 
    `borrar-prueba` borra el consentimiento de una solicitud suprimida cuando
    pasó el plazo de `prueba`, contado desde que se borraron sus datos. Funciona
