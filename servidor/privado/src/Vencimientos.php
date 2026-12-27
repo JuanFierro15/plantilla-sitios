@@ -25,6 +25,9 @@ final class Vencimientos
 
     private const PLAZO_MAXIMO = 20;
 
+    /** Marca en el evento la fecha que puso conservarLasDemas(). */
+    private const POR_OTRA = ', por otra borrada';
+
     /** Los años que exige el disparador de la migración 004. */
     private const PLAZO_MINIMO_PRUEBA = 3;
 
@@ -106,7 +109,7 @@ final class Vencimientos
         }
 
         $eventos = $this->pdo->query(
-            "SELECT radicado, fecha_utc, detalle FROM eventos_titular WHERE tipo <> 'conservacion'",
+            "SELECT radicado, fecha_utc, detalle FROM eventos_titular WHERE tipo NOT IN ('conservacion', 'vencimiento')",
         );
         foreach ($eventos as $evento) {
             foreach ($this->nombrados($evento) as $radicado) {
@@ -236,12 +239,19 @@ final class Vencimientos
     }
 
     /**
-     * No sale en la lista ni se borra antes de esa fecha. Solo se puede
-     * alargar: puede haberla puesto conservarLasDemas(), y ya no se sabría por qué.
+     * No sale en la lista ni se borra antes de esa fecha. Solo se puede alargar,
+     * salvo que se corrija una mal escrita: $mala es la guardada, y la nueva no
+     * puede quedar antes de otra que siga valiendo.
      * Si ya está suprimida, lo que se conserva es la prueba de la autorización.
      */
-    public function conservar(string $radicado, string $hasta, string $atendio, string $motivo): ResultadoTitular
-    {
+    public function conservar(
+        string $radicado,
+        string $hasta,
+        string $atendio,
+        string $motivo,
+        ?int $aniosConfirmados = null,
+        ?string $mala = null,
+    ): ResultadoTitular {
         $ahora = $this->titular->ahoraUtc();
         $hoy = self::fechaBogota($ahora);
         $maxima = (new DateTimeImmutable($hoy))->modify('+' . self::PLAZO_MAXIMO . ' years')->format('Y-m-d');
@@ -249,7 +259,11 @@ final class Vencimientos
             return new ResultadoTitular(5, "No se cambió nada: la fecha va después de hoy ({$hoy}) y hasta {$maxima}.");
         }
 
-        return $this->conBloqueo($radicado, function (string $estado) use ($radicado, $hasta, $atendio, $motivo, $ahora) {
+        if ($mala !== null && $hasta >= $mala) {
+            return new ResultadoTitular(5, 'No se cambió nada: para alargar la fecha no hace falta --corrige.');
+        }
+
+        return $this->conBloqueo($radicado, function (string $estado) use ($radicado, $hasta, $atendio, $motivo, $ahora, $hoy, $aniosConfirmados, $mala) {
             $suprimida = $estado === 'suprimida';
             $tabla = $suprimida ? 'conservar_pruebas' : 'conservar_solicitudes';
             // Primero la tabla: si falta, se dice eso aunque tampoco haya prueba.
@@ -261,19 +275,29 @@ final class Vencimientos
             if ($suprimida && $this->valor('SELECT 1 FROM consentimientos WHERE radicado = ? LIMIT 1', $radicado) === false) {
                 return new ResultadoTitular(4, "{$radicado} ya está suprimida y no tiene prueba que conservar.");
             }
-            if ($anterior !== false && $anterior >= $hasta) {
-                $cual = $suprimida ? "la prueba de {$radicado}" : $radicado;
-
-                return new ResultadoTitular(5, "No se cambió nada: {$cual} ya se conserva hasta {$anterior}.");
+            $cual = $suprimida ? "la prueba de {$radicado}" : $radicado;
+            $rechazo = match (true) {
+                $mala !== null => $this->rechazoDeCorreccion($radicado, $cual, $suprimida, $anterior, $hasta, $mala),
+                $anterior !== false && $anterior >= $hasta => "{$cual} ya se conserva hasta {$anterior}.",
+                default => null,
+            } ?? $this->faltaConfirmar($hasta, $hoy, $suprimida, $aniosConfirmados);
+            if ($rechazo !== null) {
+                return new ResultadoTitular(5, "No se cambió nada: {$rechazo}");
             }
-            $this->anotarConservacion($radicado, $hasta, $tabla);
+            if ($mala === null) {
+                $this->anotarConservacion($radicado, $hasta, $tabla);
+            } else {
+                $this->pdo->prepare("UPDATE {$tabla} SET hasta = ? WHERE radicado = ?")->execute([$hasta, $radicado]);
+            }
+            // fechaQueSigueValiendo() lee lo que va antes de los dos puntos.
             $this->titular->insertarEvento(
                 'conservacion',
                 $radicado,
                 $ahora,
                 'interno',
                 $atendio,
-                ($suprimida ? 'Prueba, hasta' : 'Hasta') . " {$hasta}: {$motivo}",
+                ($suprimida ? 'Prueba, hasta' : 'Hasta') . " {$hasta}"
+                    . ($mala === null ? '' : " en vez de {$mala}") . ": {$motivo}",
             );
 
             return new ResultadoTitular(0, $suprimida
@@ -281,6 +305,91 @@ final class Vencimientos
                     . "Se conserva la prueba de la autorización hasta {$hasta}."
                 : "Solicitud {$radicado}: se conserva hasta {$hasta}.");
         });
+    }
+
+    private function rechazoDeCorreccion(
+        string $radicado,
+        string $cual,
+        bool $suprimida,
+        string|false $guardada,
+        string $hasta,
+        string $mala,
+    ): ?string {
+        if ($guardada !== $mala) {
+            $deLosDatos = $suprimida
+                && $this->valor('SELECT hasta FROM conservar_solicitudes WHERE radicado = ?', $radicado) === $mala;
+
+            return match (true) {
+                $deLosDatos => "los datos de {$radicado} ya se borraron, y esa fecha ya no los conserva.",
+                $guardada === false => "{$cual} no tiene una fecha para conservarse.",
+                default => "la fecha guardada de {$cual} es {$guardada}, no {$mala}.",
+            };
+        }
+        [$otra, $motivo] = $this->fechaQueSigueValiendo($radicado, $suprimida, $mala);
+
+        return $otra > $hasta ? "{$cual} debe conservarse hasta {$otra}, por otro evento: {$motivo}" : null;
+    }
+
+    /**
+     * La más lejana de las que se anotaron, sin contar $mala, con su motivo. Una
+     * corrección anula las iguales a la que corrige escritas antes, pero no las de
+     * conservarLasDemas(): esas no las escribió nadie.
+     *
+     * @return array{string, string} vacías si no hay ninguna
+     */
+    private function fechaQueSigueValiendo(string $radicado, bool $prueba, string $mala): array
+    {
+        $eventos = $this->pdo->prepare(
+            "SELECT detalle FROM eventos_titular WHERE radicado = ? AND tipo = 'conservacion' ORDER BY id",
+        );
+        $eventos->execute([$radicado]);
+        // Sin la opción `m`: un motivo con varias líneas no se lee como otra fecha.
+        $formato = '/^' . ($prueba ? 'Prueba, hasta' : 'Hasta')
+            . ' (\d{4}-\d{2}-\d{2})(?:(' . self::POR_OTRA . ')| en vez de (\d{4}-\d{2}-\d{2}))?: (.*)$/Ds';
+        $escritas = [];
+        $porOtra = [];
+        foreach ($eventos->fetchAll(PDO::FETCH_COLUMN) as $detalle) {
+            if (preg_match($formato, (string) $detalle, $partes) !== 1) {
+                continue;
+            }
+            [, $fecha, $esPorOtra, $corregida, $motivo] = $partes;
+            unset($escritas[$corregida]);
+            if ($esPorOtra === '') {
+                $escritas[$fecha] ??= $motivo;
+            } else {
+                $porOtra[$fecha] = $motivo;
+            }
+        }
+        unset($escritas[$mala]);
+        $valen = $porOtra + $escritas;
+        if ($valen === []) {
+            return ['', ''];
+        }
+        $ultima = max(array_keys($valen));
+
+        return [$ultima, $valen[$ultima]];
+    }
+
+    /**
+     * Una fecha a más de un año del plazo más largo puede ser un error al escribirla.
+     * Un plazo que falta o no es válido cuenta como 0: conservar no los necesita.
+     */
+    private function faltaConfirmar(string $hasta, string $hoy, bool $suprimida, ?int $confirmados): ?string
+    {
+        $plazos = is_array($this->plazos) ? $this->plazos : [];
+        $mayor = 0;
+        foreach ($suprimida ? ['prueba' => self::PLAZO_MINIMO_PRUEBA] : ['solicitudes' => 1, 'reclamos' => 1] as $clave => $minimo) {
+            $plazo = $plazos[$clave] ?? null;
+            $mayor = self::plazoValido($plazo, $minimo) ? max($mayor, $plazo) : $mayor;
+        }
+        $desde = new DateTimeImmutable($hoy);
+        $anios = $desde->diff(new DateTimeImmutable($hasta))->y;
+        if ($hasta <= $desde->modify('+' . ($mayor + 1) . ' years')->format('Y-m-d') || $confirmados === $anios) {
+            return null;
+        }
+
+        return "{$hasta} queda a " . self::anios($anios) . " de hoy ({$hoy}). "
+            . "Si la fecha es esa, repite el comando con --confirmar-anios {$anios}.";
     }
 
     private function valor(string $consulta, string $radicado): mixed
@@ -349,7 +458,7 @@ final class Vencimientos
             );
         }
 
-        $this->conservarLasDemas($solicitud['persona'], $solicitudes);
+        $this->conservarLasDemas($solicitud['persona'], $solicitudes, $atendio);
         $this->titular->borrarDatos(
             'vencimiento',
             $radicado,
@@ -451,12 +560,22 @@ final class Vencimientos
      *
      * @param array<string, array<string, mixed>> $solicitudes
      */
-    private function conservarLasDemas(string $persona, array $solicitudes): void
+    private function conservarLasDemas(string $persona, array $solicitudes, string $atendio): void
     {
+        $ahora = $this->titular->ahoraUtc();
         foreach ($solicitudes as $solicitud) {
             if ($solicitud['persona'] === $persona && !$solicitud['vencida']) {
                 $hasta = (new DateTimeImmutable($solicitud['vence']))->modify('+1 day')->format('Y-m-d');
                 $this->anotarConservacion($solicitud['radicado'], $hasta, 'conservar_solicitudes');
+                // También si la tabla ya tenía una más lejana: si esa se corrige, vale esta.
+                $this->titular->insertarEvento(
+                    'conservacion',
+                    $solicitud['radicado'],
+                    $ahora,
+                    'interno',
+                    $atendio,
+                    "Hasta {$hasta}" . self::POR_OTRA . ': se borró otra solicitud de la misma persona',
+                );
             }
         }
     }

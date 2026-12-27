@@ -364,7 +364,7 @@ final class VencimientosTest extends TestCase
      */
     public static function tiposQueCuentan(): array
     {
-        $tipos = ['revocacion', 'baja-publicidad', 'supresion', 'consulta', 'reclamo', 'vencimiento'];
+        $tipos = ['revocacion', 'baja-publicidad', 'supresion', 'consulta', 'reclamo'];
 
         return array_combine($tipos, array_map(static fn (string $tipo): array => [$tipo], $tipos));
     }
@@ -411,6 +411,23 @@ final class VencimientosTest extends TestCase
             '  último contacto 2019-03-10  venció 2026-03-10  ',
             $this->correr(['vencidas'])['salida'],
         );
+    }
+
+    public function testNombrarOtraAlBorrarNoEsUnContacto(): void
+    {
+        foreach ([self::A, self::B, self::C] as $i => $radicado) {
+            $this->solicitud($radicado, telefono: "300000000{$i}");
+        }
+        $detalle = 'Siguen ' . self::A . ' y ' . self::C . '.';
+        $borrada = $this->correr(
+            ['borrar-vencida', self::B, '--atendio', 'Juan', '--plazo', '7', '--detalle', $detalle],
+        );
+
+        $this->assertSame(0, $borrada['codigo'], $borrada['error']);
+        $this->assertStringEndsWith($detalle, $this->foto()['eventos_titular'][0]['detalle']);
+        $this->assertSame([self::BORRABLES => [self::A, self::C]], $this->grupos());
+        $this->assertSame(0, $this->borrar(self::A)['codigo']);
+        $this->assertSame(0, $this->borrar(self::C)['codigo']);
     }
 
     public function testUnaConservacionNoEsUnContacto(): void
@@ -1098,6 +1115,7 @@ final class VencimientosTest extends TestCase
             ' | buscar <telefono> | vencidas'
             . ' | borrar-vencida <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]'
             . ' | conservar <radicado> --hasta <AAAA-MM-DD> --atendio <nombre> --detalle <motivo>'
+            . ' [--confirmar-anios <años>] [--corrige <AAAA-MM-DD>]'
             . " | borrar-prueba <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]\n",
             $resultado['error'],
         );

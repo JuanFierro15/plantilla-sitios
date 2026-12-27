@@ -16,6 +16,7 @@ final class ComandoTitular
         . ' | vencidas'
         . ' | borrar-vencida <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]'
         . ' | conservar <radicado> --hasta <AAAA-MM-DD> --atendio <nombre> --detalle <motivo>'
+        . ' [--confirmar-anios <años>] [--corrige <AAAA-MM-DD>]'
         . ' | borrar-prueba <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]';
 
     private const CANALES = ['whatsapp', 'telefono', 'correo', 'formulario', 'presencial'];
@@ -326,7 +327,7 @@ final class ComandoTitular
             return $this->errorArgumentos('Quien atiende no es válido.');
         }
         $plazo = $opciones['plazo'] ?? null;
-        if ($plazo !== null && preg_match('/^(?:[1-9]|1[0-9]|20)$/D', $plazo) !== 1) {
+        if ($plazo !== null && !self::aniosValidos($plazo)) {
             return $this->errorArgumentos('El plazo no es válido.');
         }
         // El evento agrega antes el plazo y una fecha: caben en los 1000 de la columna.
@@ -358,15 +359,18 @@ final class ComandoTitular
         if (!$this->radicadoValido($radicado)) {
             return $this->errorArgumentos('El radicado no tiene el formato válido.');
         }
-        $opciones = $this->leerOpciones($argumentos, ['hasta', 'atendio', 'detalle']);
+        $opciones = $this->leerOpciones($argumentos, ['hasta', 'atendio', 'detalle', 'confirmar-anios', 'corrige']);
         if (is_string($opciones)) {
             return $this->errorArgumentos($opciones);
         }
         $hasta = $opciones['hasta'] ?? '';
-        $fecha = DateTimeImmutable::createFromFormat('!Y-m-d', $hasta);
-        // Un 31 de febrero se lee como 3 de marzo.
-        if ($fecha === false || $fecha->format('Y-m-d') !== $hasta) {
+        $mala = $opciones['corrige'] ?? null;
+        if (!self::fechaValida($hasta) || ($mala !== null && !self::fechaValida($mala))) {
             return $this->errorArgumentos('La fecha no es válida: va como AAAA-MM-DD.');
+        }
+        $anios = $opciones['confirmar-anios'] ?? null;
+        if ($anios !== null && !self::aniosValidos($anios)) {
+            return $this->errorArgumentos('Los años no son válidos: van de 1 a 20.');
         }
         $atendio = $opciones['atendio'] ?? null;
         if ($atendio === null || !$this->atendioValido($atendio)) {
@@ -386,6 +390,8 @@ final class ComandoTitular
                 $hasta,
                 $atendio,
                 $detalle,
+                $anios === null ? null : (int) $anios,
+                $mala,
             ),
         );
     }
@@ -453,6 +459,19 @@ final class ComandoTitular
         }
 
         return $valores;
+    }
+
+    private static function fechaValida(string $valor): bool
+    {
+        $fecha = DateTimeImmutable::createFromFormat('!Y-m-d', $valor);
+
+        // Un 31 de febrero se lee como 3 de marzo.
+        return $fecha !== false && $fecha->format('Y-m-d') === $valor;
+    }
+
+    private static function aniosValidos(string $valor): bool
+    {
+        return preg_match('/^(?:[1-9]|1[0-9]|20)$/D', $valor) === 1;
     }
 
     private function radicadoValido(string $radicado): bool
