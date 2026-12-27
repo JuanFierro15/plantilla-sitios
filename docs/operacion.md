@@ -320,9 +320,16 @@ Busca los dos en WhatsApp, en el correo y en la lista de clientes. Busca tambié
 con `buscar` (paso 1 de la sección anterior, con `set +o history` antes): así ves si tiene
 otras solicitudes.
 
+**Si tiene otras, decide por todas antes de borrar la primera,** también por las que no están en
+la lista. Al borrar una se pierde su teléfono, y si las demás lo tienen escrito de otra forma, ya
+nada dice que eran de la misma persona. Busca la última vez que se supo de ella: la más reciente
+entre las fechas de todas esas solicitudes, su `último contacto`,
+[sus eventos](#4-ver-todo-lo-que-se-ha-hecho), WhatsApp, el correo y las llamadas. Con esa
+fecha, pasa cada una por la tabla, y conserva primero las que haya que conservar.
+
 | Qué encuentras | Qué haces |
 | --- | --- |
-| Escribió o llamó después de `último contacto`, o `buscar` muestra una solicitud suya más reciente | consérvala hasta el día siguiente a esa última vez más los años de su tipo de solicitud |
+| Escribió o llamó después de `último contacto`, o tiene otras solicitudes | consérvala hasta el día siguiente a la última vez que se supo de ella más los años de su tipo de solicitud |
 | Es cliente | consérvala un año, y vuelve a mirar entonces |
 | Fue cliente | consérvala hasta el día siguiente al fin de la relación más los años de un cliente |
 | Nada de eso | bórrala |
@@ -330,7 +337,7 @@ otras solicitudes.
 
 Los años están en la sección 8; si los reclamos tienen un plazo propio, usa ese para ellos. Si
 se cumplen varias filas, vale la fecha más lejana. Si la fecha que sale es hoy o ya pasó, esa
-fila no cuenta: si no queda ninguna otra, bórrala.
+fila no cuenta: si no queda ninguna otra, bórrala, o déjala como está si no salió en la lista.
 
 **3. Para conservarla,** con la fecha que salió de la tabla. El motivo va sin datos
 personales, como `Es cliente` o `Escribió por WhatsApp`. La fecha solo se puede alargar, así
@@ -356,8 +363,8 @@ php servidor-formulario/titular.php borrar-vencida <radicado> --atendio "Nombre 
 Si no es el mismo, no borres nada y corrige `plazos_anios` en `config.php`.
 
 **5. Borra lo que el comando no toca:** el correo de aviso de esa solicitud y, si con ese
-teléfono no queda ninguna otra solicitud ni es de un cliente, el chat y el contacto de
-WhatsApp, también en la lista de difusión.
+teléfono no queda ninguna otra solicitud ni es de alguien que es o fue cliente, el chat y el
+contacto de WhatsApp, también en la lista de difusión.
 
 La prueba de la autorización se conserva, sin nombre ni teléfono.
 
