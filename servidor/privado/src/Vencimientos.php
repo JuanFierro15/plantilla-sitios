@@ -165,6 +165,9 @@ final class Vencimientos
         }
 
         return $this->conBloqueo($radicado, function () use ($radicado, $hasta, $atendio, $motivo, $ahora) {
+            // Nadie cambia la fecha entre leerla y escribirla: por la llave foránea, el
+            // borrado de otra solicitud espera a que se suelte esta. Con FOR UPDATE, dos
+            // `conservar` de solicitudes sin fecha anterior podrían bloquearse entre sí.
             $consulta = $this->pdo->prepare('SELECT hasta FROM conservar_solicitudes WHERE radicado = ?');
             $consulta->execute([$radicado]);
             $anterior = $consulta->fetchColumn();
@@ -200,7 +203,9 @@ final class Vencimientos
 
             return $resultado;
         } catch (Throwable $excepcion) {
-            $this->pdo->rollBack();
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
             throw $excepcion;
         }
     }
