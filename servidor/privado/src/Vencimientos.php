@@ -109,7 +109,7 @@ final class Vencimientos
         }
 
         $eventos = $this->pdo->query(
-            "SELECT radicado, fecha_utc, detalle FROM eventos_titular WHERE tipo <> 'conservacion'",
+            "SELECT radicado, fecha_utc, detalle FROM eventos_titular WHERE tipo NOT IN ('conservacion', 'vencimiento')",
         );
         foreach ($eventos as $evento) {
             foreach ($this->nombrados($evento) as $radicado) {
