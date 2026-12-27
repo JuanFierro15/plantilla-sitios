@@ -322,18 +322,21 @@ otras solicitudes.
 
 | Qué encuentras | Qué haces |
 | --- | --- |
-| Escribió después de la fecha de `último contacto` | consérvala: esa última vez más los años de una solicitud |
+| Escribió o llamó después de `último contacto`, o `buscar` muestra una solicitud suya más reciente | consérvala hasta el día siguiente a esa última vez más los años de una solicitud |
 | Es cliente | consérvala un año, y vuelve a mirar entonces |
-| Fue cliente | consérvala: el día en que terminó la relación más los años de un cliente. Borra el mensaje, como en el paso 3 de la sección anterior |
+| Fue cliente | consérvala hasta el día siguiente al fin de la relación más los años de un cliente |
 | Nada de eso | bórrala |
 | No estás seguro | no la borres: pregúntale al responsable |
 
+Los años están en la sección 8. Si se cumplen varias filas, vale la fecha más lejana. Si la
+fecha que sale es hoy o ya pasó, esa fila no cuenta: si no queda ninguna otra, bórrala.
+
 **3. Para conservarla,** con la fecha que salió de la tabla. El motivo va sin datos
-personales. La fecha solo se puede alargar, así que revísala antes. Si la persona tiene varias
-en la lista, repítelo con cada una:
+personales, como `Es cliente` o `Escribió por WhatsApp`. La fecha solo se puede alargar, así
+que revísala antes. Si la persona tiene varias en la lista, repítelo con cada una:
 
 ```bash
-php servidor-formulario/titular.php conservar <radicado> --hasta <AAAA-MM-DD> --atendio "Nombre de quien lo revisó" --detalle "Es cliente"
+php servidor-formulario/titular.php conservar <radicado> --hasta <AAAA-MM-DD> --atendio "Nombre de quien lo revisó" --detalle "<motivo>"
 ```
 
 **4. Para borrarla,** corre primero el comando así, que solo muestra las fechas y el plazo:
@@ -352,15 +355,17 @@ php servidor-formulario/titular.php borrar-vencida <radicado> --atendio "Nombre 
 Si no es el mismo, no borres nada y corrige `plazos_anios` en `config.php`.
 
 **5. Borra lo que el comando no toca:** el correo de aviso de esa solicitud y, si con ese
-teléfono no queda ninguna otra solicitud, el chat y el contacto de WhatsApp.
+teléfono no queda ninguna otra solicitud ni es de un cliente, el chat y el contacto de
+WhatsApp, también en la lista de difusión.
 
 La prueba de la autorización se conserva, sin nombre ni teléfono.
 
 | Respuesta del comando | Qué hacer |
 | --- | --- |
 | `No se borró nada: …` | dice el motivo; si es la fecha, todavía no le toca |
-| `No se cambió nada: …` | la fecha no sirve, o ya se conserva por más tiempo |
-| `titular: configuracion invalida: plazos_anios…` | falta el plazo en `config.php`: cópialo de la sección 8 |
+| `No se cambió nada: …` | la fecha ya pasó o es hoy (mira debajo de la tabla del paso 2), pasa de 20 años, o ya se conserva por más tiempo |
+| `titular: configuracion invalida: plazos_anios.solicitudes.` | falta en `config.php`: copia los años de la sección 8, sin comillas, y comprueba con `php -l servidor-formulario/config.php` |
+| `titular: configuracion invalida: plazos_anios.reclamos.` | si la política no dice cuántos años, va `null`; compruébalo igual |
 | `titular: falta correr migrar.php.` | corre `php servidor-formulario/migrar.php` |
 
 ## Sacar la prueba de una autorización

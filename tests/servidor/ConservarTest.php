@@ -294,7 +294,7 @@ final class ConservarTest extends TestCase
     {
         $inicio = 'php servidor-formulario/titular.php ';
         $this->assertStringStartsWith($inicio, $linea);
-        $linea = strtr($linea, ['<radicado>' => $radicado, '<AAAA-MM-DD>' => '2027-06-14', '<años>' => '3']);
+        $linea = strtr($linea, ['<radicado>' => $radicado, '<AAAA-MM-DD>' => '2027-06-14', '<años>' => '3', '<motivo>' => 'Es cliente']);
         $argumentos = str_getcsv(substr($linea, strlen($inicio)), ' ', '"', '');
         $resultado = $this->correr($argumentos);
         $this->assertSame(0, $resultado['codigo'], $resultado['error']);
