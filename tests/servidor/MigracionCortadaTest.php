@@ -15,6 +15,18 @@ final class MigracionCortadaTest extends TestCase
     protected function setUp(): void
     {
         Soporte::limpiarBase();
+        // La 005 lo quita: aquí se prueba la 002, que lo pone.
+        $this->ponerCandadoTotal();
+    }
+
+    private function ponerCandadoTotal(): void
+    {
+        $admin = Soporte::pdoAdmin();
+        $admin->exec('DROP TRIGGER IF EXISTS consentimientos_antes_delete');
+        $admin->exec(
+            'CREATE TRIGGER consentimientos_antes_delete BEFORE DELETE ON consentimientos FOR EACH ROW '
+            . "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'consentimientos es solo de insercion'",
+        );
     }
 
     protected function tearDown(): void
@@ -26,6 +38,8 @@ final class MigracionCortadaTest extends TestCase
         $admin->exec('DROP TRIGGER IF EXISTS consentimientos_antes_delete');
         $this->quitarAnotacion();
         (new Migrador($admin, '/home/sitio/migraciones'))->aplicar();
+        // La 002 vuelve a poner el candado que ya había quitado la 005.
+        $admin->exec('DROP TRIGGER IF EXISTS consentimientos_antes_delete');
     }
 
     private function quitarAnotacion(): void
@@ -60,7 +74,12 @@ final class MigracionCortadaTest extends TestCase
 
         $disparadores = array_column($admin->query('SHOW TRIGGERS')->fetchAll(), 'Trigger');
         sort($disparadores);
-        $this->assertSame(['consentimientos_antes_delete', 'consentimientos_antes_update'], $disparadores);
+        $this->assertSame([
+            'consentimientos_antes_delete',
+            'consentimientos_antes_update',
+            'consentimientos_borrar_vencidos',
+            'solicitudes_fecha_supresion',
+        ], $disparadores);
         $consulta = $admin->prepare('SELECT COUNT(*) FROM migraciones WHERE nombre = ?');
         $consulta->execute([self::MIGRACION]);
         $this->assertSame(1, (int) $consulta->fetchColumn());

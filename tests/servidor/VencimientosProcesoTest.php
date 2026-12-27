@@ -153,7 +153,7 @@ final class VencimientosProcesoTest extends TestCase
         $lista = $this->correr($carpeta, ['vencidas']);
         $this->assertSame(0, $lista['codigo'], $lista['error']);
         $this->assertSame(
-            "Plazos: solicitudes 7 años; reclamos 3 años.\n"
+            "Plazos: solicitudes 7 años; reclamos 3 años; prueba sin definir.\n"
             . "Se pueden borrar, después de mirarlas:\n"
             . self::A . "  llegó 2001-01-01  último contacto 2001-01-01  venció 2008-01-01  cotizacion  agora\n"
             . self::B . "  llegó 2001-01-01  último contacto 2001-01-01  venció 2008-01-01  cotizacion  agora\n",
@@ -434,6 +434,12 @@ final class VencimientosProcesoTest extends TestCase
             copy(self::MIGRACIONES . "/{$archivo}", "{$anteriores}/{$archivo}");
         }
         (new Migrador($pdo, $anteriores))->aplicar();
+        // Sin las que llegaron después: aquí se prueba solo la 003.
+        $hastaLa003 = "{$anteriores}/con-003";
+        mkdir($hastaLa003);
+        foreach (['001_tablas.sql', '002_disparadores_consentimientos.sql', self::MIGRACION] as $archivo) {
+            copy(self::MIGRACIONES . "/{$archivo}", "{$hastaLa003}/{$archivo}");
+        }
         $this->solicitud(self::A, '3000000001', $pdo);
         $this->solicitud(self::B, '3000000002', $pdo);
         $pdo->exec(
@@ -459,7 +465,7 @@ final class VencimientosProcesoTest extends TestCase
             $pdo->exec($sentencia);
         }
 
-        $migrador = new Migrador($pdo, self::MIGRACIONES);
+        $migrador = new Migrador($pdo, $hastaLa003);
         $this->assertSame([self::MIGRACION], $migrador->aplicar());
         $this->assertSame([], $migrador->aplicar());
         $this->afirmarEsquema($pdo);

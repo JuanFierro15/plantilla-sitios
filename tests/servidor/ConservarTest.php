@@ -23,6 +23,8 @@ final class ConservarTest extends TestCase
 
     private const B = 'PH-20190101-0002';
 
+    private const P = 'PH-20190101-0003';
+
     protected function setUp(): void
     {
         Soporte::limpiarBase();
@@ -187,7 +189,7 @@ final class ConservarTest extends TestCase
 
         $this->assertSame([3, 4], [$noExiste['codigo'], $suprimida['codigo']]);
         $this->assertSame("No existe la solicitud PH-20190101-0009.\n", $noExiste['error']);
-        $this->assertSame('La solicitud ' . self::B . " ya estaba suprimida.\n", $suprimida['error']);
+        $this->assertSame(self::B . " ya está suprimida y no tiene prueba que conservar.\n", $suprimida['error']);
         $this->assertSame($antes, $this->foto());
     }
 
@@ -273,11 +275,13 @@ final class ConservarTest extends TestCase
         $guia = str_replace("\r\n", "\n", (string) file_get_contents(__DIR__ . '/../../docs/operacion.md'));
         $this->assertSame(1, preg_match('/^## Una vez al mes: .*?(?=^## )/msu', $guia, $seccion));
         preg_match_all('/^```(bash|sql)\n(.*?)\n```$/ms', $seccion[0], $bloques, PREG_SET_ORDER);
-        $this->assertSame(['bash', 'sql', 'bash', 'bash', 'bash'], array_column($bloques, 1));
-        [$vencidas, $sql, $conservar, $mirar, $borrar] = array_column($bloques, 2);
+        $this->assertSame(['bash', 'sql', 'bash', 'bash', 'bash', 'bash', 'bash'], array_column($bloques, 1));
+        [$vencidas, $sql, $conservar, $mirar, $borrar, $mirarPrueba, $borrarPrueba] = array_column($bloques, 2);
+        $this->pruebaVencida(self::P);
 
         $lista = $this->comandoDeLaGuia($vencidas);
         $this->assertStringContainsString("Se pueden borrar, después de mirarlas:\n" . self::A, $lista);
+        $this->assertStringContainsString("Pruebas de autorización que ya se pueden borrar:\n" . self::P, $lista);
         $this->assertSame(
             [['nombre' => 'Ana Pérez', 'telefono' => '3000000001']],
             Soporte::pdoAdmin()->query(str_replace('<radicado>', self::A, $sql))->fetchAll(),
@@ -287,7 +291,38 @@ final class ConservarTest extends TestCase
         $this->assertStringContainsString('Todavía no se borró nada.', $this->comandoDeLaGuia($mirar));
         $this->assertSame($antes, $this->foto());
         $this->assertSame('Solicitud ' . self::A . " borrada por plazo (3 años).\n", $this->comandoDeLaGuia($borrar));
-        $this->assertSame("Plazos: solicitudes 3 años; reclamos sin definir.\nNinguna solicitud ha vencido.\n", $this->comandoDeLaGuia($vencidas));
+        $this->assertStringContainsString('Todavía no se borró nada.', $this->comandoDeLaGuia($mirarPrueba, self::P));
+        $this->assertSame(1, Soporte::contar('consentimientos'));
+        $this->assertSame(
+            'Prueba de la autorización de ' . self::P . " borrada por plazo (3 años).\n",
+            $this->comandoDeLaGuia($borrarPrueba, self::P),
+        );
+        $this->assertSame(
+            "Plazos: solicitudes 3 años; reclamos sin definir; prueba 3 años.\nNinguna solicitud ha vencido.\n",
+            $this->comandoDeLaGuia($vencidas),
+        );
+
+        // El comando del paso 3 sirve igual para una prueba.
+        $this->pruebaVencida('PH-20190101-0004');
+        $this->assertStringContainsString(
+            'Se conserva la prueba de la autorización hasta 2027-06-14.',
+            $this->comandoDeLaGuia($conservar, 'PH-20190101-0004'),
+        );
+    }
+
+    private function pruebaVencida(string $radicado): void
+    {
+        $admin = Soporte::pdoAdmin();
+        $admin->exec(
+            'INSERT INTO solicitudes (radicado, creada_utc, tipo, servicio, estado, suprimida_utc) '
+            . "VALUES ('{$radicado}', '2019-01-01 15:00:00', 'cotizacion', 'agora', 'suprimida', '2020-01-01 15:00:00')",
+        );
+        $admin->exec(
+            'INSERT INTO consentimientos (radicado, creado_utc, ip, user_agent, pagina_url, terminos_version, '
+            . 'terminos_huella, terminos_texto, datos_version, datos_huella, datos_texto, obligatorias_marcadas, '
+            . "publicidad, publicidad_texto, metodo) VALUES ('{$radicado}', '2019-01-01 15:00:00', '127.0.0.1', "
+            . "'Agente', 'https://pharos.example/', 1, 'a', 'Términos', 1, 'b', 'Datos', 1, 0, 'Publicidad', 'web')",
+        );
     }
 
     private function comandoDeLaGuia(string $linea, string $radicado = self::A): string
@@ -296,7 +331,7 @@ final class ConservarTest extends TestCase
         $this->assertStringStartsWith($inicio, $linea);
         $linea = strtr($linea, ['<radicado>' => $radicado, '<AAAA-MM-DD>' => '2027-06-14', '<años>' => '3', '<motivo>' => 'Es cliente']);
         $argumentos = str_getcsv(substr($linea, strlen($inicio)), ' ', '"', '');
-        $resultado = $this->correr($argumentos);
+        $resultado = $this->correr($argumentos, plazos: ['solicitudes' => 3, 'prueba' => 3]);
         $this->assertSame(0, $resultado['codigo'], $resultado['error']);
 
         return $resultado['salida'];
