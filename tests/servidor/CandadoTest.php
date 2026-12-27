@@ -349,19 +349,19 @@ final class CandadoTest extends TestCase
         $this->assertCount($conLa005 ? 3 : 4, $antes);
         $siguen = fn (string $sql) => $this->afirmarQueSiguen($antes, $pdo, "tras {$sql}");
 
-        // Falla la sentencia que sigue a las hechas; después de la última, la anotación.
+        // Falla una sola vez: la sentencia que sigue a las hechas o, tras la última, la anotación.
         $llamadas = 0;
         $cortado = $this->vigilado(
             antes: function (string $sql) use (&$llamadas, $hechas): void {
                 if (str_contains($sql, 'EXISTS migraciones ')) {
                     return;
                 }
-                if ($llamadas === $hechas) {
+                $llamadas += 1;
+                if ($llamadas === $hechas + 1) {
                     $error = new PDOException('SQLSTATE[HY000]: General error: 1419 simulado');
                     $error->errorInfo = ['HY000', 1419, 'simulado'];
                     throw $error;
                 }
-                $llamadas += 1;
             },
             despues: $siguen,
         );

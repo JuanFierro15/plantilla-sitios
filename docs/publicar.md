@@ -238,7 +238,9 @@ php servidor-formulario/migrar.php
 Debe decir `Migraciones aplicadas: 001_tablas.sql,
 002_disparadores_consentimientos.sql, 003_vencimiento.sql,
 004_vencimiento_consentimientos.sql, 005_quitar_candado_total.sql`. Si lo repites, dice
-`Sin migraciones pendientes.`
+`Sin migraciones pendientes.` Si dice eso y en las comprobaciones (paso 8) resulta que
+falta o sobra un disparador, mira cómo arreglarlo en el paso 5 de
+[servidor/README.md](../servidor/README.md).
 
 **Si falla en la 002 o en la 004 con el error 1419** (`You do not have the SUPER
 privilege and binary logging is enabled`), el hosting no deja crear
