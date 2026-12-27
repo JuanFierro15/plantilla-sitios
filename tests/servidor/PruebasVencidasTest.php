@@ -186,6 +186,12 @@ final class PruebasVencidasTest extends TestCase
         $this->assertSame(['codigo' => 0, 'salida' => "{$mensaje}\n", 'error' => ''], $resultado);
     }
 
+    private static function faltaEnLaBase(string $radicado): string
+    {
+        return "No se borró nada: la base todavía no deja borrar la prueba de {$radicado}. "
+            . 'Revisa la fecha del servidor o vuelve a intentarlo mañana.';
+    }
+
     private static function noHaVencido(string $radicado, string $borrados, string $anios, string $vence): string
     {
         return "No se borró nada: la prueba de {$radicado} no ha vencido. Datos borrados: {$borrados}. Plazo: {$anios}. Vence: {$vence}.";
@@ -342,8 +348,7 @@ final class PruebasVencidasTest extends TestCase
         $this->suprimida(self::A, $suprimidaUtc);
         $this->suprimida(self::B, '2020-01-01 15:00:00');
         $antes = $this->foto();
-        $mensaje = 'No se borró nada: la base todavía no deja borrar la prueba de ' . self::A . '. '
-            . 'Revisa la fecha del servidor o vuelve a intentarlo mañana.';
+        $mensaje = self::faltaEnLaBase(self::A);
 
         $this->assertSame([self::BORRABLES => [self::B]], $this->grupos(self::PLAZOS, $ahoraUtc, $baseUtc));
         // Va antes que el plazo escrito.
@@ -364,7 +369,7 @@ final class PruebasVencidasTest extends TestCase
         $ahora = '2026-06-17 15:00:00';
 
         $this->assertSame([], $this->grupos(self::PLAZOS, $ahora, '2026-06-15 14:59:59'));
-        $this->assertSame(5, $this->borrar(self::A, '3', self::PLAZOS, $ahora, '2026-06-15 14:59:59')['codigo']);
+        $this->afirmarRechazo(self::faltaEnLaBase(self::A), $this->borrar(self::A, '3', self::PLAZOS, $ahora, '2026-06-15 14:59:59'));
         $this->assertSame([self::BORRABLES => [self::A]], $this->grupos(self::PLAZOS, $ahora, '2026-06-15 15:00:00'));
         $this->assertSame(0, $this->borrar(self::A, '3', self::PLAZOS, $ahora, '2026-06-15 15:00:00')['codigo']);
     }
