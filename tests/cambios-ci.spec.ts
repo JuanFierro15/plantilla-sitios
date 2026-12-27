@@ -183,6 +183,7 @@ test('CI8. El paquete corre completo salvo que todo lo cambiado sean documentos 
     '.github/dependabot.yml',
     '.github/workflows/otro.yml',
     'astro.config.mjs',
+    'docs/publicar.md',
     'package.json',
     'package-lock.json',
     'playwright.cuenta.config.ts',
@@ -224,7 +225,7 @@ test('CI8. El paquete corre completo salvo que todo lo cambiado sean documentos 
   const ajenos = [
     'README.md',
     'servidor/README.md',
-    'docs/publicar.md',
+    'docs/operacion.md',
     'docs/imagenes/panel.png',
     'playwright.config.ts',
     'playwright.formulario.config.ts',

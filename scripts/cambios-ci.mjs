@@ -27,7 +27,8 @@ const AFECTAN_LA_BASE = [
 // deciden si corre el trabajo `cuenta`, que publica varios paquetes.
 const NO_AFECTAN_EL_PAQUETE = [
   /^(?:servidor\/)?README\.md$/,
-  /^docs\//,
+  // El ensayo de varios sitios corre un bloque de publicar.md.
+  /^docs\/(?!publicar\.md$)/,
   /^playwright\.(?:formulario\.)?config\.ts$/,
   // Solo se compila con SITIO_PRUEBAS, que el paquete ignora.
   /^pruebas\//,
