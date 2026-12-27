@@ -359,7 +359,8 @@ fila no cuenta: si no queda ninguna otra, bórrala, o déjala como está si no s
 
 **3. Para conservarla,** con la fecha que salió de la tabla. El motivo va sin datos
 personales, como `Es cliente` o `Escribió por WhatsApp`. La fecha solo se puede alargar, así
-que revísala antes. Si la persona tiene varias en la lista, repítelo con cada una:
+que revísala antes. Si la persona tiene varias, repítelo con cada una que haya que conservar,
+esté o no en la lista:
 
 ```bash
 php servidor-formulario/titular.php conservar <radicado> --hasta <AAAA-MM-DD> --atendio "Nombre de quien lo revisó" --detalle "<motivo>"
