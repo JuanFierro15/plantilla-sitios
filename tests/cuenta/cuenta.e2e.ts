@@ -136,7 +136,7 @@ const RETIRAR = `find ${RAIZ_WEB} -mindepth 1 -maxdepth 1 ! -name cgi-bin ! -nam
 
 /**
  * El bloque de la guía que extrae un paquete, en la carpeta del sitio. Con puerto, porque
- * los paquetes del ensayo lo llevan. Da lo que muestra, y al final el código.
+ * los paquetes del ensayo lo llevan. Da lo que muestra, también por error, y al final el código.
  */
 function extraerComoLaGuia(
   sitio: Sitio,
@@ -147,7 +147,7 @@ function extraerComoLaGuia(
   const bloque = /```bash\n((?:(?!```).)*?mktemp -d "anterior-.*?)```/s.exec(guia)?.[1] ?? '';
   expect(bloque).toContain('<dominio>');
   const orden = bloque.replace('<dominio>', dominio).replace('<paquete>', paquete);
-  return cuenta(`export HOME="$PWD"\n${orden}\necho "código $?"`, sitio.carpetas.sitio);
+  return cuenta(`exec 2>&1\nexport HOME="$PWD"\n${orden}\necho "código $?"`, sitio.carpetas.sitio);
 }
 
 /** Publica con la guía y quita la carpeta donde quedó la versión anterior. */
