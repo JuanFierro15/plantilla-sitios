@@ -121,6 +121,11 @@ final class GuiaPublicarTest extends TestCase
                 ['public_html/index.html' => self::NUESTRA, $privado => (string) file_get_contents(__DIR__ . '/../../servidor/privado/config.ejemplo.php')],
                 self::PRIVADO,
             ],
+            'servidor con este dominio solo en un comentario' => [
+                ['public_html/index.html' => self::NUESTRA, $privado => "<?php return ['origenes' => ['https://otro.com']]; // 'https://cliente.com'"],
+                self::PRIVADO,
+            ],
+            'servidor con http' => [['public_html/index.html' => self::NUESTRA, $privado => $config('http://cliente.com')], self::PRIVADO],
             'servidor sin config.php' => [['servidor-formulario/migrar.php' => ''], self::PRIVADO],
         ];
     }
@@ -367,6 +372,10 @@ final class GuiaPublicarTest extends TestCase
                 'public_html/index.html' => self::NUESTRA,
                 $config => '<?php return ["origenes" => ["https://otro.com", "https://cliente.com"]];',
             ]],
+            'config.php del ejemplo, ya lleno' => [[
+                'public_html/index.html' => self::NUESTRA,
+                $config => str_replace("    'https://cliente.example',", "    'https://cliente.com',// 'https://otro.com'", (string) file_get_contents(__DIR__ . '/../../servidor/privado/config.ejemplo.php')),
+            ]],
             'retirado' => [[$config => self::CONFIG, 'public_html/cgi-bin/x' => '', 'retirado-20270105-090000-aaaa/index.html' => self::NUESTRA]],
             'primera publicación sin config.php' => [['public_html/index.html' => self::NUESTRA, 'servidor-formulario/migrar.php' => '']],
         ];
@@ -424,6 +433,12 @@ final class GuiaPublicarTest extends TestCase
             'servidor de otro que termina igual' => $config("<?php return ['origenes' => ['https://micliente.com']];"),
             'servidor del ejemplo, sin llenar' => $config((string) file_get_contents(__DIR__ . '/../../servidor/privado/config.ejemplo.php')),
             'servidor vacío' => $config(''),
+            'servidor con http' => $config("<?php return ['origenes' => ['http://cliente.com']];"),
+            'servidor de otro, con este en una línea de comentario' => $config("<?php return [\n    // Antes: 'https://cliente.com'.\n    'origenes' => ['https://otro.com'],\n];"),
+            'servidor de otro, con este al final de la línea' => $config("<?php return ['origenes' => [\n    'https://otro.com', // 'https://cliente.com'\n]];"),
+            'servidor de otro, con este después de un numeral' => $config("<?php return ['origenes' => [\n    'https://otro.com',\n    # 'https://cliente.com',\n]];"),
+            'servidor de otro, con este entre barras y asteriscos' => $config("<?php return ['origenes' => ['https://otro.com', /* 'https://cliente.com' */]];"),
+            'servidor de otro, con este en un comentario de varias líneas' => $config("<?php\n/**\n * 'https://cliente.com'\n */\nreturn ['origenes' => ['https://otro.com']];"),
             'servidor de otro, con esta portada' => [
                 ['public_html/index.html' => self::NUESTRA, 'servidor-formulario/config.php' => "<?php return ['origenes' => ['https://otro.com']];"],
                 $privado,
@@ -506,11 +521,22 @@ final class GuiaPublicarTest extends TestCase
     public function testSinPublicHtmlNoCreaNada(): void
     {
         $this->empaquetar('nuevo.tar.gz', ['public_html/index.html' => self::NUESTRA]);
-        $antes = $this->foto();
 
-        $this->correr(self::ACTUALIZAR, 'nuevo.tar.gz', codigo: 1);
+        $this->afirmarQuePara('PARA: esta cuenta no tiene public_html. No se cambió nada.', 'nuevo.tar.gz');
+    }
 
-        $this->assertSame($antes, $this->foto());
+    /** El corte justo al escribir la portada: para, y sigue con lo que dice la guía. */
+    public function testUnaPortadaCortadaSeSacaYSeRepite(): void
+    {
+        $nueva = self::NUESTRA . 'nueva';
+        $config = 'servidor-formulario/config.php';
+        $this->empaquetar('nuevo.tar.gz', ['public_html/index.html' => $nueva]);
+        $this->prepararCarpeta(['public_html/index.html' => substr(self::NUESTRA, 0, -5), 'public_html/.user.ini' => 'ajuste', $config => self::CONFIG]);
+        $this->afirmarQuePara('PARA: public_html tiene archivos que no son de cliente.com. No se cambió nada.', 'nuevo.tar.gz');
+
+        unlink($this->cuenta . '/public_html/index.html');
+        $this->assertSame(['.user.ini', 'index.html'], $this->correr(self::ACTUALIZAR, 'nuevo.tar.gz'));
+        $this->assertSame(['public_html/.user.ini' => 'ajuste', 'public_html/index.html' => $nueva, $config => self::CONFIG], $this->publicados());
     }
 
     /** Un cambio de dominio a propósito: para, y sigue con lo que dice la guía. */
@@ -704,6 +730,8 @@ final class GuiaPublicarTest extends TestCase
     private function prepararCarpeta(array $archivos): void
     {
         exec('cd ' . escapeshellarg($this->cuenta) . ' && find . -mindepth 1 -maxdepth 1 ! -name paquetes -exec rm -rf {} +');
+        // PHP recuerda lo que había en cada ruta, y lo borró otro programa.
+        clearstatcache(true);
         mkdir($this->cuenta . '/public_html');
         $this->escribir($archivos);
     }

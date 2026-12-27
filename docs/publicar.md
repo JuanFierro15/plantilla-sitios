@@ -85,7 +85,7 @@ otro sitio, lo reemplazaría.
      echo 'PARA: public_html tiene archivos de otro sitio'
    elif [ ! -e servidor-formulario ]; then
      echo 'SIGUE: no hay servidor del formulario en esta cuenta'
-   elif tr '"' "'" 2>/dev/null < servidor-formulario/config.php | grep -qF -e "://$dominio'" -e "://$dominio/'" -e "://www.$dominio'" -e "://www.$dominio/'"; then
+   elif tr '"' "'" 2>/dev/null < servidor-formulario/config.php | sed -E 's,(^|[^:])(//|/?\*|#).*,\1,' | grep -qF -e "'https://$dominio'" -e "'https://$dominio/'" -e "'https://www.$dominio'" -e "'https://www.$dominio/'"; then
      echo 'SIGUE: servidor-formulario es de este sitio, es una actualización'
    else
      echo 'PARA: servidor-formulario es de otro sitio, o no tiene config.php'
@@ -386,12 +386,15 @@ Si el sitio está [retirado](#retirar-el-sitio), empieza por «Para ponerlo de n
      }
      tar -tzf "$paquete" > /dev/null
      tar -xzOf "$paquete" public_html/index.html | de_este_sitio || para "el paquete no es de $dominio"
+     [ -d public_html ] || para 'esta cuenta no tiene public_html'
      if ! cat public_html/index.html 2>/dev/null | de_este_sitio; then
        ajeno=$(ls -A public_html | grep -vxE 'cgi-bin|\.well-known|\.ftpquota|\.htaccess|\.user\.ini|php\.ini|error_log') || true
        [ -z "$ajeno" ] || para "public_html tiene archivos que no son de $dominio"
      fi
      if [ -e servidor-formulario/config.php ]; then
-       tr '"' "'" < servidor-formulario/config.php | grep -qF -e "://$dominio'" -e "://$dominio/'" -e "://www.$dominio'" -e "://www.$dominio/'" || para "servidor-formulario/config.php no es de $dominio"
+       # Sin los comentarios: el ejemplo trae un dominio en uno.
+       tr '"' "'" < servidor-formulario/config.php | sed -E 's,(^|[^:])(//|/?\*|#).*,\1,' |
+         grep -qF -e "'https://$dominio'" -e "'https://$dominio/'" -e "'https://www.$dominio'" -e "'https://www.$dominio/'" || para "servidor-formulario/config.php no es de $dominio"
      fi
      dentro=$(find public_html -mindepth 1 -maxdepth 1 -name '?*.*' ! -type f)
      [ -z "$dentro" ] || para "$dentro parece la carpeta de otro dominio"
@@ -501,8 +504,9 @@ El bloque se detuvo antes de cambiar nada, porque pondría un sitio encima de ot
 | Dice | Qué hacer |
 | --- | --- |
 | `el paquete no es de …` | mira el dominio que escribiste, como lo pide la tabla del comienzo, y el nombre del paquete. Si los dos están bien, el paquete se armó con otro `SITIO_URL`: ármalo de nuevo (paso 5.1) |
-| `public_html tiene archivos que no son de …` | en la primera publicación puede ser la página de ejemplo del hosting (paso 5.3). Si es un archivo que tú pusiste, como el de verificación de Google, sácalo de `public_html` y cópialo de vuelta al terminar. Si no, es otro sitio: no subas nada y repite la sección «Primero» |
-| `servidor-formulario/config.php no es de …` | mira `origenes` en ese archivo. Si dice `https://cliente.example`, nadie lo ha llenado: pon `https://<dominio>`. Si dice otro dominio, es de otro sitio: no lo cambies y repite la sección «Primero» |
+| `esta cuenta no tiene public_html` | mira en **Domains** qué carpeta abre el dominio. Si es otra, esta guía no sirve ahí: repite la sección «Primero» |
+| `public_html tiene archivos que no son de …` | en la primera publicación puede ser la página de ejemplo del hosting (paso 5.3). Si es un archivo que tú pusiste, como el de verificación de Google, sácalo de `public_html` y cópialo de vuelta al terminar. Si la última extracción se cortó y, fuera de los archivos del hosting, solo quedó `index.html`, está a medias: sácalo de `public_html` y corre el bloque otra vez. Si no, es otro sitio: no subas nada y repite la sección «Primero» |
+| `servidor-formulario/config.php no es de …` | mira `origenes` en ese archivo. Si dice `https://cliente.example`, nadie lo ha llenado: pon `https://<dominio>`. Si dice `http://` con el dominio de este sitio, cámbialo por `https://`. Si dice otro dominio, es de otro sitio: no lo cambies y repite la sección «Primero» |
 | `… parece la carpeta de otro dominio` | el bloque se la llevaría. Mira en **Domains** qué dominio la usa y para, como en la sección «Primero». Solo si es una carpeta de este mismo sitio, sácala de `public_html`: el paquete la trae otra vez |
 
 **Si este mismo sitio cambia de dominio,** es normal que pare: la carpeta todavía
