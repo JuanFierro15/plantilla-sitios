@@ -7,6 +7,7 @@ use Pharos\Formulario\Conexion;
 use Pharos\Formulario\PrefijoRadicado;
 use Pharos\Formulario\RelojSistema;
 use Pharos\Formulario\Titular;
+use Pharos\Formulario\Vencimientos;
 
 if (PHP_SAPI !== 'cli') {
     exit(1);
@@ -22,8 +23,10 @@ try {
         exit(1);
     }
     $pdo = Conexion::crear($config['base_datos']);
-    $titular = new Titular($pdo, new RelojSistema());
-    $resultado = (new ComandoTitular($titular, $prefijo))->ejecutar(
+    $reloj = new RelojSistema();
+    $titular = new Titular($pdo, $reloj);
+    $vencimientos = new Vencimientos($pdo, $reloj, $prefijo, $config['plazos_anios'] ?? null);
+    $resultado = (new ComandoTitular($titular, $prefijo, $vencimientos))->ejecutar(
         PHP_SAPI,
         array_values(array_slice($argv ?? [], 1)),
     );

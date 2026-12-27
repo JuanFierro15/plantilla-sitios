@@ -26,6 +26,8 @@ final class TitularTest extends TestCase
             . 'Uso: php titular.php suprimir <radicado> --canal <canal> --atendio <nombre> [--detalle <texto>]'
             . ' | evento <tipo> [--radicado <radicado>] --canal <canal> --atendio <nombre> [--detalle <texto>]'
             . ' | buscar <telefono>'
+            . ' | vencidas'
+            . ' | borrar-vencida <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]'
             . "\n";
     }
 

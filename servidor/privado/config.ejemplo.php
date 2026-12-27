@@ -19,6 +19,16 @@ return [
     // sitio; no se cambia después de publicar, porque los radicados anteriores
     // dejarían de reconocerse.
     'prefijo_radicado' => 'SW',
+    // Años que se guarda una solicitud, contados desde el último contacto:
+    // enteros de 1 a 20. En 'solicitudes' va la cifra de la sección 8 de la
+    // política de datos de este sitio; con null no se borra nada por plazo.
+    // 'reclamos' son las de tipo pqr y datos-personales: con null no se borran
+    // por plazo, solo se listan aparte. Un config.php que ya existía no trae esta
+    // clave: se agrega a mano y se comprueba con php -l config.php.
+    'plazos_anios' => [
+        'solicitudes' => null,
+        'reclamos' => null,
+    ],
     'vigentes' => __DIR__ . '/vigentes.json',
     'base_datos' => [
         'host' => 'localhost',

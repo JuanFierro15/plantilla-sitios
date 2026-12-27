@@ -21,7 +21,9 @@ por qué, y sirve para un hosting distinto:
      disparadores. Las migraciones de `servidor/migraciones/` crean las tablas
      (`001_tablas.sql`) y dos disparadores sobre `consentimientos`
      (`002_disparadores_consentimientos.sql`) que impiden editar o borrar
-     consentimientos: solo se pueden insertar. Para crear disparadores, MySQL
+     consentimientos: solo se pueden insertar. La última
+     (`003_vencimiento.sql`) agrega lo que usa el borrado por plazo: dos tipos
+     de evento y la tabla `conservar_solicitudes`. Para crear disparadores, MySQL
      pide el privilegio `TRIGGER` y, si el registro binario está activado,
      además `SUPER` o `log_bin_trust_function_creators = 1`; el usuario del
      sitio no debe tener permisos para crear ni borrar disparadores.
@@ -64,6 +66,14 @@ por qué, y sirve para un hosting distinto:
      `SW`). Identifica las solicitudes de este sitio y forma los radicados
      `<PREFIJO>-AAAAMMDD-NNNN`. No se cambia después de publicar, porque los
      radicados anteriores dejarían de reconocerse (incluido `titular.php`).
+   - `plazos_anios`: los años que se guarda una solicitud, contados desde el
+     último contacto. Son enteros de 1 a 20, sin comillas. `solicitudes` se
+     copia de la sección 8 de la política de datos de ese sitio; con `null` no
+     se borra nada por plazo. `reclamos` es para los tipos `pqr` y
+     `datos-personales`; con `null` no se borran por plazo, solo se listan
+     aparte. Un `config.php` que ya existía no trae esta clave: agrégala y
+     comprueba el archivo con `php -l config.php`. Solo la usan `vencidas` y
+     `borrar-vencida`.
    - `vigentes`: ruta al archivo `vigentes.json` (por ejemplo
      `__DIR__ . '/vigentes.json'`).
    - `base_datos`: conexión MySQL con el usuario del sitio (`sitio_web`).
@@ -97,14 +107,17 @@ por qué, y sirve para un hosting distinto:
    `base_datos_admin` y las anota en la tabla `migraciones`; si no hay
    pendientes, no cambia nada.
 
-   Para suprimir datos, registrar eventos y buscar solicitudes por teléfono,
-   `php titular.php` se corre desde la misma carpeta y solo funciona en la
-   línea de comandos. Los comandos que acepta su ayuda son:
+   Para suprimir datos, registrar eventos, buscar solicitudes por teléfono y
+   borrar las que pasaron su plazo, `php titular.php` se corre desde la misma
+   carpeta y solo funciona en la línea de comandos. Los comandos que acepta su
+   ayuda son:
 
    ```bash
    php titular.php suprimir <radicado> --canal <canal> --atendio <nombre> [--detalle <texto>]
    php titular.php evento <tipo> [--radicado <radicado>] --canal <canal> --atendio <nombre> [--detalle <texto>]
    php titular.php buscar <telefono>
+   php titular.php vencidas
+   php titular.php borrar-vencida <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]
    ```
 
    Los canales válidos son `whatsapp`, `telefono`, `correo`, `formulario` y
@@ -132,6 +145,22 @@ por qué, y sirve para un hosting distinto:
    quién decide lo demás está en
    [docs/operacion.md](../docs/operacion.md#2-confirmar-que-es-el-titular), y
    suprimir no se puede deshacer.
+
+   `vencidas` lista las solicitudes que ya pasaron el plazo de `plazos_anios` y
+   no cambia nada. Cuenta desde el último contacto de la persona, en cualquiera
+   de sus solicitudes. Muestra aparte las que esperan por un caso abierto y los
+   reclamos sin plazo, y deja fuera las que tienen en `conservar_solicitudes`
+   una fecha posterior a hoy.
+
+   `borrar-vencida` borra una. Hace las mismas comprobaciones que la lista, y
+   si alguna falla dice cuál y no borra nada. Sin `--plazo` solo muestra las
+   fechas: compara ese plazo con la sección 8 de la política y, si es el mismo,
+   repite el comando con `--plazo`. Borra los mismos datos que `suprimir`,
+   tampoco se puede deshacer, y registra un evento `vencimiento` con el canal
+   `interno`. Si a la misma persona le queda otra solicitud con un plazo más
+   largo, la anota en `conservar_solicitudes` hasta que venza. Ninguna solicitud
+   se borra sola. Si dice
+   `titular: falta correr migrar.php.`, falta la migración 003.
 
 6. **Pruebas.** `npm run test:servidor` corre las pruebas PHPUnit del servidor
    contra MySQL 8.0 y Mailpit en Docker. Necesita Docker instalado y no usa tu
