@@ -258,8 +258,9 @@ final class VencimientosProcesoTest extends TestCase
             'CREATE TRIGGER prueba_pausa BEFORE INSERT ON conservar_solicitudes FOR EACH ROW '
             . "SET @pausa = IF(NEW.hasta = '{$pedida}', SLEEP(5), 0)",
         );
+        $iniciados = [];
         try {
-            $conservar = $this->iniciar(
+            $iniciados[] = $this->iniciar(
                 $carpeta,
                 ['conservar', self::A, '--hasta', $pedida, '--atendio', 'Juan', '--detalle', 'Es cliente'],
             );
@@ -267,14 +268,15 @@ final class VencimientosProcesoTest extends TestCase
                 $this->aparece("information_schema.processlist WHERE state = 'User sleep'"),
                 'conservar no llegó a la pausa',
             );
-            $borrado = $this->iniciar($carpeta, ['borrar-vencida', self::B, '--atendio', 'Juan', '--plazo', '3']);
+            $iniciados[] = $this->iniciar($carpeta, ['borrar-vencida', self::B, '--atendio', 'Juan', '--plazo', '3']);
             $this->assertTrue($this->algunoEspera(), 'El borrado no esperó a conservar');
-            $this->assertTrue(proc_get_status($conservar['proceso'])['running']);
-            $conservada = $this->terminar($conservar);
-            $borrada = $this->terminar($borrado);
+            $this->assertTrue(proc_get_status($iniciados[0]['proceso'])['running']);
         } finally {
+            // Aunque falle algo, ninguno sigue corriendo en la prueba siguiente.
+            $terminados = array_map($this->terminar(...), $iniciados);
             $admin->exec('DROP TRIGGER prueba_pausa');
         }
+        [$conservada, $borrada] = $terminados;
 
         $this->assertSame(
             ['codigo' => 0, 'salida' => 'Solicitud ' . self::A . ": se conserva hasta {$pedida}.\n", 'error' => ''],
@@ -325,7 +327,7 @@ final class VencimientosProcesoTest extends TestCase
         return false;
     }
 
-    public function testConLaBaseAnteriorSoloFaltanLosDosComandosNuevos(): void
+    public function testConLaBaseAnteriorSoloFaltanLosTresComandosNuevos(): void
     {
         $carpeta = $this->instalar(['plazos_anios' => ['solicitudes' => 7]]);
         $admin = Soporte::pdoAdmin();
@@ -339,6 +341,8 @@ final class VencimientosProcesoTest extends TestCase
 
             $this->assertSame(self::FALTA_MIGRAR, $this->correr($carpeta, ['vencidas']));
             $this->assertSame(self::FALTA_MIGRAR, $this->correr($carpeta, self::BORRAR_A));
+            $conservar = ['conservar', self::A, '--hasta', gmdate('Y-m-d', strtotime('+30 days')), '--atendio', 'Juan', '--detalle', 'Es cliente'];
+            $this->assertSame(self::FALTA_MIGRAR, $this->correr($carpeta, $conservar));
             $this->assertSame($antes, self::filas($admin));
 
             $this->assertSame(201, Soporte::peticion('POST', Soporte::payload())['status']);
