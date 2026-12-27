@@ -42,6 +42,8 @@ final class VencimientosTest extends TestCase
 
     private const ESPERAN = 'Esperan, por un caso abierto:';
 
+    private const POR_RECLAMO = 'Esperan, por un reclamo sin plazo de la misma persona:';
+
     private const RECLAMOS = 'Reclamos sin plazo, no se borran:';
 
     protected function setUp(): void
@@ -177,6 +179,12 @@ final class VencimientosTest extends TestCase
     private function noHaVencido(string $radicado, string $ultimo, string $vence): string
     {
         return "No se borró nada: {$radicado} no ha vencido. Último contacto: {$ultimo}. Plazo: 7 años. Vence: {$vence}.";
+    }
+
+    private function porReclamo(string ...$radicados): string
+    {
+        return 'No se borró nada: la misma persona tiene un reclamo sin plazo definido (' . implode(', ', $radicados)
+            . '). Se quedan todas hasta que ese plazo esté en la política y en config.php.';
     }
 
     // --- Los plazos de config.php ---
@@ -682,7 +690,7 @@ final class VencimientosTest extends TestCase
 
     // --- La lista ---
 
-    public function testLaListaMuestraLosPlazosYLosTresGruposEnOrden(): void
+    public function testLaListaMuestraLosPlazosYLosGruposEnOrden(): void
     {
         $this->solicitud('PH-20190301-0001', '2019-03-01 15:00:00', '3000000001', servicio: 'web');
         $this->solicitud('PH-20190101-0003', self::VIEJA, '3000000003');
@@ -692,6 +700,8 @@ final class VencimientosTest extends TestCase
         $this->solicitud('PH-20190103-0001', '2019-01-03 15:00:00', '3000000006', 'pqr', 'pqr');
         $this->solicitud('PH-20190104-0001', '2019-01-04 15:00:00', '3000000007', 'datos-personales', 'datos-personales');
         $this->solicitud('PH-20250101-0001', self::RECIENTE, '3000000008');
+        $this->solicitud('PH-20190105-0001', '2019-01-05 15:00:00', '3000000006');
+        $this->solicitud('PH-20190106-0001', '2019-01-06 15:00:00', '3000000007');
         $this->evento(null, 'PH-20181201-0001', '2019-03-10 15:00:00');
         $this->evento('Pide PH-20190102-0001', id: 12);
         $this->evento('Pide PH-20190102-0001 y PH-20190104-0001', id: 15);
@@ -711,9 +721,12 @@ final class VencimientosTest extends TestCase
                     PH-20181201-0001  llegó 2018-12-01  último contacto 2019-03-10  venció 2026-03-10  cotizacion  agora
                     Esperan, por un caso abierto:
                     PH-20190102-0001  llegó 2019-01-02  último contacto 2019-01-02  venció 2026-01-02  cotizacion  agora  casos 12, 15
+                    PH-20190106-0001  llegó 2019-01-06  último contacto 2019-01-06  venció 2026-01-06  cotizacion  agora  casos 15  reclamos PH-20190104-0001
+                    Esperan, por un reclamo sin plazo de la misma persona:
+                    PH-20190105-0001  llegó 2019-01-05  último contacto 2019-01-05  venció 2026-01-05  cotizacion  agora  reclamos PH-20190103-0001
                     Reclamos sin plazo, no se borran:
-                    PH-20190103-0001  llegó 2019-01-03  último contacto 2019-01-03  venció 2026-01-03  pqr  pqr
-                    PH-20190104-0001  llegó 2019-01-04  último contacto 2019-01-04  venció 2026-01-04  datos-personales  datos-personales  casos 15
+                    PH-20190103-0001  llegó 2019-01-03  último contacto 2019-01-05  venció 2026-01-05  pqr  pqr
+                    PH-20190104-0001  llegó 2019-01-04  último contacto 2019-01-06  venció 2026-01-06  datos-personales  datos-personales  casos 15
 
                     TEXTO,
                 'error' => '',
@@ -778,6 +791,77 @@ final class VencimientosTest extends TestCase
         return ['pqr' => ['pqr'], 'datos personales' => ['datos-personales']];
     }
 
+    /**
+     * Borrar la cotización quitaría el contacto de 2022, y el reclamo de 2018
+     * vencería cuatro años antes cuando se definiera su plazo.
+     */
+    #[DataProvider('tiposDeReclamo')]
+    public function testUnReclamoSinPlazoFrenaLasOtrasDeSuPersona(string $tipo): void
+    {
+        $this->solicitud(self::A, '2018-01-01 15:00:00', '+573000000001', $tipo);
+        $this->solicitud(self::B, '2022-01-01 15:00:00');
+        $antes = $this->foto();
+
+        foreach ([['solicitudes' => 3], ['solicitudes' => 3, 'reclamos' => null]] as $plazos) {
+            $this->assertSame([self::POR_RECLAMO => [self::B], self::RECLAMOS => [self::A]], $this->grupos($plazos));
+            // También sin --plazo, y antes de mirar si es el de config.php.
+            foreach ([null, '3', '4'] as $plazo) {
+                $this->afirmarRechazo($this->porReclamo(self::A), $this->borrar(self::B, $plazo, $plazos));
+            }
+        }
+        $this->assertSame($antes, $this->foto());
+
+        // Con el plazo definido, el reclamo cuenta desde 2022 y la otra se borra como siempre.
+        $plazos = ['solicitudes' => 3, 'reclamos' => 10];
+        $en2029 = '2029-06-15 15:00:00';
+        $this->afirmarRechazo(
+            'No se borró nada: ' . self::A . ' no ha vencido. Último contacto: 2022-01-01. Plazo: 10 años. Vence: 2032-01-01.',
+            $this->borrar(self::A, '10', $plazos, $en2029),
+        );
+        $this->assertSame([self::BORRABLES => [self::B]], $this->grupos($plazos, $en2029));
+        $this->assertSame(0, $this->borrar(self::B, '3', $plazos, $en2029)['codigo']);
+        $this->assertSame([['radicado' => self::A, 'hasta' => '2032-01-02']], $this->foto()['conservar_solicitudes']);
+    }
+
+    public function testVariosReclamosSinPlazoFrenanAunqueEstenConservadosONoSeanLosPrimeros(): void
+    {
+        $this->solicitud(self::A);
+        $this->solicitud(self::B, telefono: '573000000001', tipo: 'pqr');
+        $this->solicitud(self::C);
+        $this->solicitud(self::D, telefono: '00573000000001', tipo: 'datos-personales');
+        $this->conservar(self::B, '2030-01-01');
+        $this->conservar(self::D, '2030-01-01');
+        // De otra persona, con el reclamo más nuevo: también la frena.
+        [$otra, $reclamo] = ['PH-20190101-0005', 'PH-20190101-0006'];
+        $this->solicitud($otra, telefono: '3000000002');
+        $this->solicitud($reclamo, '2019-03-01 15:00:00', '3000000002', 'pqr');
+
+        $this->assertSame(
+            [self::POR_RECLAMO => [self::A, self::C, $otra], self::RECLAMOS => [$reclamo]],
+            $this->grupos(),
+        );
+        $this->afirmarRechazo($this->porReclamo($reclamo), $this->borrar($otra));
+        foreach ([self::A, self::C] as $radicado) {
+            $this->afirmarRechazo($this->porReclamo(self::B, self::D), $this->borrar($radicado));
+        }
+    }
+
+    public function testUnReclamoDeOtraPersonaOYaSuprimidoNoFrena(): void
+    {
+        $this->solicitud(self::A);
+        $this->solicitud(self::B, telefono: null, tipo: 'pqr', estado: 'suprimida');
+        $this->solicitud(self::C, telefono: '+13000000001', tipo: 'pqr');
+        $this->solicitud(self::D, telefono: null, tipo: 'pqr');
+        $this->solicitud('PH-20190101-0005', telefono: null);
+
+        $this->assertSame(
+            [self::BORRABLES => [self::A, 'PH-20190101-0005'], self::RECLAMOS => [self::C, self::D]],
+            $this->grupos(),
+        );
+        $this->assertSame(0, $this->borrar(self::A)['codigo']);
+        $this->assertSame(0, $this->borrar('PH-20190101-0005')['codigo']);
+    }
+
     public function testUnaConservadaNoSaleNiSeBorraHastaEseDia(): void
     {
         $this->solicitud(self::A, telefono: '3000000001');
@@ -816,16 +900,18 @@ final class VencimientosTest extends TestCase
             $this->solicitud('PH-20190101-0011', telefono: '+13000000001');
             $this->solicitud('PH-20190101-0012', telefono: null);
             $this->solicitud('PH-20190101-0013', '2020-12-01 15:00:00', '3000000007', 'pqr');
+            $this->solicitud('PH-20190101-0014', telefono: '3000000008', tipo: 'pqr');
+            $this->solicitud('PH-20190101-0015', telefono: '573000000008');
             $this->conservar('PH-20190101-0006', '2030-01-01');
             $this->evento('Pide lo de PH-20190101-0009');
 
             $borrables = $this->grupos($plazos)[self::BORRABLES];
             $radicados = array_column($this->foto()['solicitudes'], 'radicado');
-            $this->assertCount(13, $radicados);
+            $this->assertCount(15, $radicados);
             $borradas = [];
             foreach ($radicados as $radicado) {
                 $numero = (int) substr($radicado, -4);
-                $plazo = $reclamos !== null && in_array($numero, [7, 8, 10, 13], true) ? '5' : '7';
+                $plazo = $reclamos !== null && in_array($numero, [7, 8, 10, 13, 14], true) ? '5' : '7';
                 if ($this->borrar($radicado, $plazo, $plazos)['codigo'] === 0) {
                     $borradas[] = $radicado;
                 }
@@ -833,7 +919,7 @@ final class VencimientosTest extends TestCase
 
             sort($borrables);
             $this->assertSame($borrables, $borradas);
-            $esperadas = $reclamos === null ? [1, 2, 11, 12] : [1, 2, 7, 8, 11, 12, 13];
+            $esperadas = $reclamos === null ? [1, 2, 11, 12] : [1, 2, 7, 8, 11, 12, 13, 14, 15];
             $this->assertSame(
                 array_map(static fn (int $numero): string => sprintf('PH-20190101-%04d', $numero), $esperadas),
                 $borradas,
@@ -1025,6 +1111,10 @@ final class VencimientosTest extends TestCase
         $this->solicitud(self::C, telefono: '3000000003');
         $this->solicitud(self::D, telefono: '3000000004');
         $this->solicitud('PH-20190101-0005', telefono: null, estado: 'suprimida');
+        // B, C y D tienen además un reclamo sin plazo: se dice después de lo suyo.
+        $this->solicitud('PH-20190101-0007', telefono: '3000000002', tipo: 'pqr');
+        $this->solicitud('PH-20190101-0008', telefono: '3000000003', tipo: 'pqr');
+        $this->solicitud('PH-20190101-0009', telefono: '3000000004', tipo: 'pqr');
         foreach ([self::A, self::B, self::C] as $radicado) {
             $this->conservar($radicado, '2030-01-01');
         }

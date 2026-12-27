@@ -204,6 +204,7 @@ final class ComandoTitular
             $grupos = [
                 'Se pueden borrar, después de mirarlas:' => [],
                 'Esperan, por un caso abierto:' => [],
+                'Esperan, por un reclamo sin plazo de la misma persona:' => [],
                 'Reclamos sin plazo, no se borran:' => [],
             ];
             foreach ($vencimientos->evaluar() as $solicitud) {
@@ -213,6 +214,7 @@ final class ComandoTitular
                 $grupo = match (true) {
                     $solicitud['sinPlazo'] => 'Reclamos sin plazo, no se borran:',
                     $solicitud['casos'] !== [] => 'Esperan, por un caso abierto:',
+                    $solicitud['reclamosSinPlazo'] !== [] => 'Esperan, por un reclamo sin plazo de la misma persona:',
                     default => 'Se pueden borrar, después de mirarlas:',
                 };
                 $campos = [
@@ -225,6 +227,9 @@ final class ComandoTitular
                 ];
                 if ($solicitud['casos'] !== []) {
                     $campos[] = 'casos ' . implode(', ', $solicitud['casos']);
+                }
+                if (!$solicitud['sinPlazo'] && $solicitud['reclamosSinPlazo'] !== []) {
+                    $campos[] = 'reclamos ' . implode(', ', $solicitud['reclamosSinPlazo']);
                 }
                 $grupos[$grupo][] = implode('  ', $campos);
             }

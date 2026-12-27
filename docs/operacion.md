@@ -311,6 +311,9 @@ php servidor-formulario/titular.php vencidas
 - **Se pueden borrar, después de mirarlas:** sigue con el paso 2.
 - **Esperan, por un caso abierto:** primero se cierra el caso, como en
   [Atender una consulta o un reclamo](#atender-una-consulta-o-un-reclamo).
+- **Esperan, por un reclamo sin plazo de la misma persona:** tampoco se borran, hasta que los
+  reclamos tengan plazo: cuéntaselo al responsable de los datos. No suprimas el reclamo para poder
+  borrarlas.
 - **Reclamos sin plazo, no se borran:** cuéntaselo al responsable de los datos.
 - **Pruebas de autorización que ya se pueden borrar:** sigue con el paso 6.
 - **Pruebas que esperan, por un caso abierto:** igual, primero se cierra el caso.
@@ -344,7 +347,7 @@ nada dice que eran de la misma persona.
 2. Si alguna tiene un caso abierto, no borres ninguna hasta cerrarlo. Tampoco si alguna es un
    reclamo (tipo `pqr` o `datos-personales`) y la lista dice que los reclamos no tienen plazo:
    cuéntaselo al responsable, y se quedan todas hasta que el plazo esté en la política y en
-   `config.php`.
+   `config.php`. El comando tampoco las borra, pero solo reconoce las que tienen el mismo teléfono.
 3. Busca la última vez que se supo de esa persona: la más reciente entre las fechas en que
    llegaron todas, el `último contacto` de las que están en la lista,
    [los eventos](#4-ver-todo-lo-que-se-ha-hecho) de cada una, que `buscar` no muestra, WhatsApp,

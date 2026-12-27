@@ -83,7 +83,7 @@ final class Vencimientos
      * @return array<string, array{
      *     radicado: string, persona: string, tipo: string, servicio: string, llego: string,
      *     ultimo: string, vence: string, plazo: int, vencida: bool,
-     *     sinPlazo: bool, conservada: string|null, casos: list<int>
+     *     sinPlazo: bool, conservada: string|null, casos: list<int>, reclamosSinPlazo: list<string>
      * }>
      */
     public function evaluar(): array
@@ -92,11 +92,12 @@ final class Vencimientos
         $hoy = self::fechaBogota($this->titular->ahoraUtc());
 
         $filas = $this->pdo
-            ->query('SELECT radicado, creada_utc, tipo, servicio, telefono, estado FROM solicitudes')
+            ->query('SELECT radicado, creada_utc, tipo, servicio, telefono, estado FROM solicitudes ORDER BY id')
             ->fetchAll();
         $existentes = [];
         $personas = [];
         $ultimos = [];
+        $reclamosSinPlazo = [];
         foreach ($filas as $fila) {
             $radicado = strtoupper($fila['radicado']);
             $existentes[$radicado] = true;
@@ -106,6 +107,9 @@ final class Vencimientos
             $persona = self::persona($radicado, $fila['telefono']);
             $personas[$radicado] = $persona;
             $ultimos[$persona] = max($ultimos[$persona] ?? '', $fila['creada_utc']);
+            if ($plazos['reclamos'] === null && in_array($fila['tipo'], self::RECLAMOS, true)) {
+                $reclamosSinPlazo[$persona][] = $fila['radicado'];
+            }
         }
 
         $eventos = $this->pdo->query(
@@ -147,6 +151,7 @@ final class Vencimientos
                 'sinPlazo' => $esReclamo && $plazos['reclamos'] === null,
                 'conservada' => $conservadas[$radicado] ?? null,
                 'casos' => $casos[$persona] ?? [],
+                'reclamosSinPlazo' => $reclamosSinPlazo[$persona] ?? [],
             ];
         }
         uasort($resultado, self::porVencimiento(...));
@@ -443,6 +448,10 @@ final class Vencimientos
                 . "Plazo: {$anios}. Vence: {$solicitud['vence']}.",
             $solicitud['conservada'] !== null => "{$radicado} se conserva hasta {$solicitud['conservada']}.",
             $solicitud['casos'] !== [] => self::casosAbiertos($solicitud['casos']),
+            // Borrarla quitaría su fecha, y sin plazo no hay hasta cuándo conservar el reclamo.
+            $solicitud['reclamosSinPlazo'] !== [] => 'la misma persona tiene un reclamo sin plazo definido ('
+                . implode(', ', $solicitud['reclamosSinPlazo'])
+                . '). Se quedan todas hasta que ese plazo esté en la política y en config.php.',
             $plazo !== null && $plazo !== $solicitud['plazo'] => self::otroPlazo($plazo, $solicitud['plazo']),
             default => null,
         };
