@@ -405,11 +405,11 @@ final class Vencimientos
         try {
             $this->pdo->prepare('DELETE FROM consentimientos WHERE radicado = ?')->execute([$radicado]);
         } catch (PDOException $excepcion) {
-            if ($excepcion->getCode() !== '45000') {
+            // El candado que quita la 005. El de la 004 dice más después de ese texto.
+            if (!str_ends_with($excepcion->getMessage(), 'consentimientos es solo de insercion')) {
                 throw $excepcion;
             }
 
-            // La base la deja borrar, así que la frenó el candado que quita la 005.
             return new ResultadoTitular(1, self::FALTA_MIGRAR);
         }
         $this->titular->insertarEvento(
