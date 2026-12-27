@@ -329,14 +329,15 @@ otras solicitudes.
 
 | Qué encuentras | Qué haces |
 | --- | --- |
-| Escribió o llamó después de `último contacto`, o `buscar` muestra una solicitud suya más reciente | consérvala hasta el día siguiente a esa última vez más los años de una solicitud |
+| Escribió o llamó después de `último contacto`, o `buscar` muestra una solicitud suya más reciente | consérvala hasta el día siguiente a esa última vez más los años de su tipo de solicitud |
 | Es cliente | consérvala un año, y vuelve a mirar entonces |
 | Fue cliente | consérvala hasta el día siguiente al fin de la relación más los años de un cliente |
 | Nada de eso | bórrala |
 | No estás seguro | no la borres: pregúntale al responsable |
 
-Los años están en la sección 8. Si se cumplen varias filas, vale la fecha más lejana. Si la
-fecha que sale es hoy o ya pasó, esa fila no cuenta: si no queda ninguna otra, bórrala.
+Los años están en la sección 8; si los reclamos tienen un plazo propio, usa ese para ellos. Si
+se cumplen varias filas, vale la fecha más lejana. Si la fecha que sale es hoy o ya pasó, esa
+fila no cuenta: si no queda ninguna otra, bórrala.
 
 **3. Para conservarla,** con la fecha que salió de la tabla. El motivo va sin datos
 personales, como `Es cliente` o `Escribió por WhatsApp`. La fecha solo se puede alargar, así

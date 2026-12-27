@@ -253,6 +253,10 @@ final class Vencimientos
             $suprimida = $estado === 'suprimida';
             $tabla = $suprimida ? 'conservar_pruebas' : 'conservar_solicitudes';
             // Primero la tabla: si falta, se dice eso aunque tampoco haya prueba.
+            // Nadie cambia la fecha entre leerla y escribirla: por la llave foránea, el
+            // borrado de otra solicitud espera a que se suelte esta. Con FOR UPDATE, dos
+            // `conservar` de solicitudes sin fecha anterior podrían bloquearse entre sí.
+            // En `conservar_pruebas` solo escribe este comando, con la solicitud bloqueada.
             $anterior = $this->valor("SELECT hasta FROM {$tabla} WHERE radicado = ?", $radicado);
             if ($suprimida && $this->valor('SELECT 1 FROM consentimientos WHERE radicado = ? LIMIT 1', $radicado) === false) {
                 return new ResultadoTitular(4, "{$radicado} ya está suprimida y no tiene prueba que conservar.");
@@ -303,7 +307,9 @@ final class Vencimientos
 
             return $resultado;
         } catch (Throwable $excepcion) {
-            $this->pdo->rollBack();
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
             throw $excepcion;
         }
     }
