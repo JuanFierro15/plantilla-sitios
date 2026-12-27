@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   AGRUPA,
@@ -132,6 +133,29 @@ async function enviar(page: Page, sitio: Sitio, mensaje: string): Promise<string
 
 /** El comando de la guía que retira un sitio, desde su carpeta. */
 const RETIRAR = `find ${RAIZ_WEB} -mindepth 1 -maxdepth 1 ! -name cgi-bin ! -name .well-known -exec mv -t "$retirado" {} +`;
+
+/**
+ * El bloque de la guía que extrae un paquete, en la carpeta del sitio. Con puerto, porque
+ * los paquetes del ensayo lo llevan. Da lo que muestra, también por error, y al final el código.
+ */
+function extraerComoLaGuia(
+  sitio: Sitio,
+  paquete: string,
+  dominio = new URL(sitio.origen).host,
+): string {
+  const guia = readFileSync(path.resolve('docs', 'publicar.md'), 'utf8').replaceAll('\r\n', '\n');
+  const bloque = /```bash\n((?:(?!```).)*?mktemp -d "anterior-.*?)```/s.exec(guia)?.[1] ?? '';
+  expect(bloque).toContain('<dominio>');
+  const orden = bloque.replace('<dominio>', dominio).replace('<paquete>', paquete);
+  return cuenta(`exec 2>&1\nexport HOME="$PWD"\n${orden}\necho "código $?"`, sitio.carpetas.sitio);
+}
+
+/** Publica con la guía y quita la carpeta donde quedó la versión anterior. */
+function publicarConLaGuia(sitio: Sitio, version: number): void {
+  const salida = extraerComoLaGuia(sitio, `${version}.tar.gz`).split('\n');
+  expect(salida).toEqual(expect.arrayContaining(['.htaccess', 'api', 'index.html', 'código 0']));
+  cuenta('rm -r anterior-*', sitio.carpetas.sitio);
+}
 
 /** Queda solo lo del hosting. Sin nuestro .htaccess, este Apache lista la carpeta. */
 async function comprobarVacia(sitio: Alojado): Promise<void> {
@@ -313,9 +337,9 @@ for (const [sitio, otro] of PAREJAS) {
     let datos = volcado(sitio.base);
 
     /** Corre la operación, comprueba su efecto y compara los otros dos sitios. */
-    async function operar(nombre: string, orden: string, efecto: () => Promise<void>) {
+    async function operar(nombre: string, operacion: () => void, efecto: () => Promise<void>) {
       await test.step(nombre, async () => {
-        enSuCarpeta(orden);
+        operacion();
         await efecto();
         expect(estadoDeConfig(sitio)).toBe(config);
         expect(volcado(sitio.base)).toBe(datos);
@@ -344,19 +368,20 @@ for (const [sitio, otro] of PAREJAS) {
     }
 
     await comprobarPortada(sitio, 1);
-    await operar('actualizar', `tar -xpzf ${paqueteDe(sitio, 2)}`, () =>
+    await operar('actualizar', () => publicarConLaGuia(sitio, 2), () =>
       comprobarPortada(sitio, 2),
     );
     await comprobarEnvio('actualizar');
-    await operar('volver atrás', `tar -xpzf ${paqueteDe(sitio, 1)}`, () =>
+    await operar('volver atrás', () => publicarConLaGuia(sitio, 1), () =>
       comprobarPortada(sitio, 1),
     );
     await comprobarEnvio('volver atrás');
     await operar(
       'retirar',
-      `set -e
+      () =>
+        enSuCarpeta(`set -e
 retirado=$(mktemp -d "$PWD/retirado.XXXXXX")
-${RETIRAR}`,
+${RETIRAR}`),
       async () => {
         expect(cuenta(`ls -A ${carpetas.sitio}/retirado.*`).split('\n')).toEqual(
           expect.arrayContaining(['.htaccess', 'api', 'index.html']),
@@ -365,7 +390,7 @@ ${RETIRAR}`,
         expect((await pedir(sitio, '/api/solicitud.php')).estado).toBe(404);
       },
     );
-    await operar('volver a poner', `tar -xpzf ${paqueteDe(sitio, 1)}`, async () => {
+    await operar('volver a poner', () => publicarConLaGuia(sitio, 1), async () => {
       await comprobarPortada(sitio, 1);
       expect(await pedir(sitio, '/api/solicitud.php')).toMatchObject({
         estado: 405,
@@ -394,31 +419,35 @@ test('C4. Retirar y volver a poner el sitio principal no toca los dominios adici
 });
 
 for (const [sitio, otro] of PAREJAS) {
-  test(`C5. HOY nada impide extraer el paquete de ${otro.dominio} en la carpeta de ${sitio.dominio} (falta el freno); el paquete correcto lo repone`, async () => {
+  test(`C5. El bloque de la guía no pone el paquete de ${otro.dominio} en la carpeta de ${sitio.dominio}, y no cambia nada`, async () => {
     const { carpetas } = sitio;
+    const ajeno = 'ajeno.tar.gz';
     asegurarSolicitudes();
-    const huellas = () =>
+    cuenta(`cp ${paqueteDe(otro, 1)} ${carpetas.paquetes}/${ajeno}`);
+    const todo = () =>
       cuenta(
-        `set -o pipefail; find ${carpetas.web} ${carpetas.privada} -type f -exec sha256sum {} + | sort -k 2`,
+        "set -o pipefail; find . -printf '%p %m %s %T@\\n' | sort; find . -type f -exec sha256sum {} + | sort -k 2",
+        carpetas.sitio,
       );
     const ajenos = async () => [await foto(PRINCIPAL), await foto(otro)];
-    const antes = await ajenos();
-    const config = estadoDeConfig(sitio);
-    const datos = volcado(sitio.base);
-    const correctas = huellas();
-    await comprobarPortada(sitio, 1);
+    const antes = { todo: todo(), ajenos: await ajenos(), datos: volcado(sitio.base) };
+    const [propio, delOtro] = [sitio, otro].map(({ origen }) => new URL(origen).host);
 
-    cuenta(`tar -xpzf ${paqueteDe(otro, 1)}`, carpetas.sitio);
-    await comprobarPortada(sitio, 1, otro);
-    expect(huellas()).not.toBe(correctas);
-    expect(estadoDeConfig(sitio)).toBe(config);
-    expect(volcado(sitio.base)).toBe(datos);
-
-    cuenta(`tar -xpzf ${paqueteDe(sitio, 1)}`, carpetas.sitio);
+    for (const [paquete, dominio, motivo] of [
+      // Se equivoca de paquete.
+      [ajeno, propio, `el paquete no es de ${propio}`],
+      // Se para en la carpeta de otro sitio.
+      [ajeno, delOtro, `public_html tiene archivos que no son de ${delOtro}`],
+      ['1.tar.gz', delOtro, `el paquete no es de ${delOtro}`],
+    ]) {
+      expect(extraerComoLaGuia(sitio, paquete, dominio)).toBe(
+        `PARA: ${motivo}. No se cambió nada.\ncódigo 1`,
+      );
+      expect(todo()).toBe(antes.todo);
+    }
     await comprobarPortada(sitio, 1);
-    expect(huellas()).toBe(correctas);
-    expect(estadoDeConfig(sitio)).toBe(config);
-    expect(volcado(sitio.base)).toBe(datos);
-    expect(await ajenos()).toEqual(antes);
+    expect(volcado(sitio.base)).toBe(antes.datos);
+    expect(await ajenos()).toEqual(antes.ajenos);
+    cuenta(`rm ${carpetas.paquetes}/${ajeno}`);
   });
 }

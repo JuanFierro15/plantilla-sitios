@@ -17,6 +17,8 @@ final class GuiaPublicarTest extends TestCase
 {
     private const NUESTRA = '<link rel="canonical" href="https://cliente.com/">';
 
+    private const CONFIG = "<?php return ['origenes' => ['https://cliente.com']];";
+
     private const PUBLICO = 'PARA: public_html tiene archivos de otro sitio';
 
     private const SIN_RAIZ = 'PARA: esta cuenta no tiene public_html';
@@ -62,6 +64,7 @@ final class GuiaPublicarTest extends TestCase
                     'public_html/.user.ini' => '',
                     'public_html/php.ini' => '',
                     'public_html/error_log' => '',
+                    'public_html/.ftpquota' => '',
                     'public_html/cgi-bin/x' => '',
                     'public_html/.well-known/x' => '',
                 ],
@@ -118,6 +121,11 @@ final class GuiaPublicarTest extends TestCase
                 ['public_html/index.html' => self::NUESTRA, $privado => (string) file_get_contents(__DIR__ . '/../../servidor/privado/config.ejemplo.php')],
                 self::PRIVADO,
             ],
+            'servidor con este dominio solo en comentarios' => [
+                ['public_html/index.html' => self::NUESTRA, $privado => "<?php\n/**\n * 'https://cliente.com'\n */\n# 'https://cliente.com'\nreturn ['origenes' => ['https://otro.com']]; // 'https://cliente.com'\n/* 'https://cliente.com' */"],
+                self::PRIVADO,
+            ],
+            'servidor con http' => [['public_html/index.html' => self::NUESTRA, $privado => $config('http://cliente.com')], self::PRIVADO],
             'servidor sin config.php' => [['servidor-formulario/migrar.php' => ''], self::PRIVADO],
         ];
     }
@@ -184,7 +192,8 @@ final class GuiaPublicarTest extends TestCase
     {
         // Como root, tar los pone igual: aquí no se nota si falta la p.
         preg_match_all('/tar -x\S*/', (string) file_get_contents(__DIR__ . '/../../docs/publicar.md'), $extraer);
-        $this->assertSame(['tar -xpzf', 'tar -xpzf'], $extraer[0]);
+        // La primera solo lee la portada: no escribe en la cuenta.
+        $this->assertSame(['tar -xzOf', 'tar -xpzf', 'tar -xpzf'], $extraer[0]);
     }
 
     public function testActualizarYVolverAtrasSoloDejanLoQueTraeElPaquete(): void
@@ -194,17 +203,17 @@ final class GuiaPublicarTest extends TestCase
             'public_html/.well-known/x' => 'del hosting',
             'public_html/cgi-bin/x' => 'del hosting',
             'public_html/php.ini' => 'del hosting',
-            'servidor-formulario/config.php' => 'clave',
+            'servidor-formulario/config.php' => self::CONFIG,
         ];
         $viejo = [
             'public_html/.htaccess' => 'viejo',
-            'public_html/index.html' => 'viejo',
+            'public_html/index.html' => self::NUESTRA . 'viejo',
             'public_html/legal/reembolso/index.html' => 'viejo',
             'servidor-formulario/migrar.php' => 'viejo',
         ];
         $nuevo = [
             'public_html/.htaccess' => 'nuevo',
-            'public_html/index.html' => 'nuevo',
+            'public_html/index.html' => self::NUESTRA . 'nuevo',
             'public_html/legal/terminos/v2.md' => 'nuevo',
             'servidor-formulario/migraciones/003_nueva.sql' => 'nuevo',
             'servidor-formulario/migrar.php' => 'nuevo',
@@ -248,8 +257,8 @@ final class GuiaPublicarTest extends TestCase
         ];
         $this->assertMatchesRegularExpression("/## Subir una versión nueva .* 5\. [^#]*{$cierre} [^#]*## Volver atrás (?:{$retirado} )?[^#]*{$remite} [^#]*## Retirar el sitio .* 1\. Devuelve los ajustes [^#]* 2\. Extrae [^#]*comprueba la cuenta [^#]* 4\. {$remite}/u", $guia);
 
-        $this->empaquetar('viejo.tar.gz', ['public_html/index.html' => 'viejo']);
-        $this->empaquetar('nuevo.tar.gz', ['public_html/index.html' => 'nuevo']);
+        $this->empaquetar('viejo.tar.gz', ['public_html/index.html' => self::NUESTRA . 'viejo']);
+        $this->empaquetar('nuevo.tar.gz', ['public_html/index.html' => self::NUESTRA . 'nuevo']);
         $recorridos = [[]];
         for ($i = 0, $anteriores = [[]]; $i < 3; $i++) {
             $siguientes = [];
@@ -269,7 +278,7 @@ final class GuiaPublicarTest extends TestCase
         foreach ($recorridos as $recorrido) {
             exec('cd ' . escapeshellarg($this->cuenta) . ' && rm -rf public_html anterior-* retirado-*');
             $this->escribir([
-                'public_html/index.html' => 'viejo',
+                'public_html/index.html' => self::NUESTRA . 'viejo',
                 'public_html/.user.ini' => 'ajuste',
                 'public_html/php.ini' => 'ajuste',
                 'public_html/google123.html' => 'a mano',
@@ -299,7 +308,7 @@ final class GuiaPublicarTest extends TestCase
             $this->assertSame([
                 'public_html/.user.ini' => 'ajuste',
                 'public_html/google123.html' => $mano,
-                'public_html/index.html' => 'viejo',
+                'public_html/index.html' => self::NUESTRA . 'viejo',
                 'public_html/php.ini' => 'ajuste',
             ], $this->publicados(), implode(', ', $recorrido));
         }
@@ -307,25 +316,316 @@ final class GuiaPublicarTest extends TestCase
 
     public function testActualizarUnSitioSinFormulario(): void
     {
-        $this->empaquetar('nuevo.tar.gz', ['public_html/index.html' => 'nuevo']);
-        $this->escribir(['public_html/index.html' => 'viejo', 'public_html/otra.html' => 'viejo']);
+        $this->empaquetar('nuevo.tar.gz', ['public_html/index.html' => self::NUESTRA . 'nuevo']);
+        $this->escribir(['public_html/index.html' => self::NUESTRA . 'viejo', 'public_html/otra.html' => 'viejo']);
 
         $this->assertSame(['index.html'], $this->correr(self::ACTUALIZAR, 'nuevo.tar.gz'));
-        $this->assertSame(['public_html/index.html' => 'nuevo'], $this->publicados());
+        $this->assertSame(['public_html/index.html' => self::NUESTRA . 'nuevo'], $this->publicados());
     }
 
     public function testActualizarConUnPaqueteQueNoSirveNoCambiaNada(): void
     {
-        $archivos = ['public_html/index.html' => 'viejo', 'servidor-formulario/config.php' => 'clave'];
+        $archivos = ['public_html/index.html' => self::NUESTRA, 'servidor-formulario/config.php' => self::CONFIG];
         $this->escribir($archivos + ['paquetes/cortado.tar.gz' => 'esto no es un paquete']);
 
         foreach (['no-existe.tar.gz', 'cortado.tar.gz'] as $paquete) {
-            $salida = implode("\n", $this->correr(self::ACTUALIZAR, $paquete));
+            $salida = implode("\n", $this->correr(self::ACTUALIZAR, $paquete, codigo: 2));
 
             $this->assertStringContainsString('tar: ', $salida, $paquete);
             $this->assertSame($archivos, $this->publicados(), $paquete);
             $this->assertSame([], glob($this->cuenta . '/anterior-*'), $paquete);
         }
+    }
+
+    /**
+     * @return array<string, array{array<string, string>}>
+     */
+    public static function carpetasDeEsteSitio(): array
+    {
+        $config = 'servidor-formulario/config.php';
+
+        return [
+            'vacía' => [[]],
+            'recién creada por el hosting' => [[
+                'public_html/.ftpquota' => '',
+                'public_html/.htaccess' => '',
+                'public_html/.user.ini' => '',
+                'public_html/.well-known/x' => '',
+                'public_html/cgi-bin/x' => '',
+                'public_html/error_log' => '',
+                'public_html/php.ini' => '',
+            ]],
+            'el sitio, sin formulario' => [['public_html/index.html' => self::NUESTRA, 'public_html/legal/x' => '']],
+            'el sitio, con www y barra final' => [[
+                'public_html/index.html' => '<link rel="canonical" href="https://www.cliente.com/">',
+                $config => "<?php return ['origenes' => ['https://www.cliente.com/']];",
+            ]],
+            'origen con barra final' => [[
+                'public_html/index.html' => self::NUESTRA,
+                $config => "<?php return ['origenes' => ['https://cliente.com/']];",
+            ]],
+            'origen con www' => [[
+                'public_html/index.html' => self::NUESTRA,
+                $config => "<?php return ['origenes' => ['https://www.cliente.com']];",
+            ]],
+            'config.php con varios orígenes y comillas dobles' => [[
+                'public_html/index.html' => self::NUESTRA,
+                $config => '<?php return ["origenes" => ["https://otro.com", "https://cliente.com"]];',
+            ]],
+            'config.php del ejemplo, ya lleno' => [[
+                'public_html/index.html' => self::NUESTRA,
+                $config => str_replace("    'https://cliente.example',", "    'https://cliente.com',// 'https://otro.com'", (string) file_get_contents(__DIR__ . '/../../servidor/privado/config.ejemplo.php')),
+            ]],
+            'retirado' => [[$config => self::CONFIG, 'public_html/cgi-bin/x' => '', 'retirado-20270105-090000-aaaa/index.html' => self::NUESTRA]],
+            'primera publicación sin config.php' => [['public_html/index.html' => self::NUESTRA, 'servidor-formulario/migrar.php' => '']],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $archivos
+     */
+    #[DataProvider('carpetasDeEsteSitio')]
+    public function testElFrenoDejaPublicarEnLaCarpetaDeEsteSitio(array $archivos): void
+    {
+        $nueva = self::NUESTRA . 'nueva';
+        $this->empaquetar('nuevo.tar.gz', ['public_html/index.html' => $nueva, 'servidor-formulario/migrar.php' => 'nuevo']);
+        $this->prepararCarpeta($archivos);
+
+        $this->assertContains('index.html', $this->correr(self::ACTUALIZAR, 'nuevo.tar.gz'));
+
+        $publicados = $this->publicados();
+        $this->assertSame([$nueva, 'nuevo'], [$publicados['public_html/index.html'], $publicados['servidor-formulario/migrar.php']]);
+        $config = 'servidor-formulario/config.php';
+        $this->assertSame($archivos[$config] ?? null, $publicados[$config] ?? null);
+    }
+
+    /**
+     * @return array<string, array{array<string, string>, string}>
+     */
+    public static function carpetasDeOtroSitio(): array
+    {
+        $publico = 'PARA: public_html tiene archivos que no son de cliente.com. No se cambió nada.';
+        $privado = 'PARA: servidor-formulario/config.php no es de cliente.com. No se cambió nada.';
+        $portada = static fn (string $html): array => [['public_html/index.html' => $html], $publico];
+        $canonical = static fn (string $direccion): string => "<link rel=\"canonical\" href=\"{$direccion}\">";
+        // Con public_html vacía: solo lo dice config.php.
+        $config = static fn (string $texto): array => [['servidor-formulario/config.php' => $texto], $privado];
+
+        return [
+            'otro sitio' => $portada($canonical('https://otro.com/')),
+            'otro que empieza igual' => $portada($canonical('https://cliente.com.co/')),
+            'otro que termina igual' => $portada($canonical('https://micliente.com/')),
+            'un subdominio' => $portada($canonical('https://tienda.cliente.com/')),
+            'el punto no vale por otra letra' => $portada($canonical('https://clienteXcom/')),
+            'otro que enlaza a este' => $portada($canonical('https://otro.com/') . '<a href="https://cliente.com/">'),
+            'portada sin canonical' => $portada('<title>Bienvenido a tu hosting</title>'),
+            'portada con dos canonical' => $portada(self::NUESTRA . $canonical('https://otro.com/')),
+            'portada con dos canonical, el otro primero' => $portada($canonical('https://otro.com/') . "\n" . self::NUESTRA),
+            'portada con http' => $portada($canonical('http://cliente.com/')),
+            'portada vacía' => $portada(''),
+            'sin index.html' => [['public_html/index.php' => '<?php', 'public_html/wp-content/x' => ''], $publico],
+            'sin index.html, con el servidor de este' => [
+                ['public_html/index.php' => '<?php', 'servidor-formulario/config.php' => self::CONFIG],
+                $publico,
+            ],
+            'retirado, de otro' => $config("<?php return ['origenes' => ['https://otro.com']];"),
+            'servidor de otro que empieza igual' => $config("<?php return ['origenes' => ['https://cliente.com.co']];"),
+            'servidor de otro que termina igual' => $config("<?php return ['origenes' => ['https://micliente.com']];"),
+            'servidor del ejemplo, sin llenar' => $config((string) file_get_contents(__DIR__ . '/../../servidor/privado/config.ejemplo.php')),
+            'servidor vacío' => $config(''),
+            // Como root todo se lee: por eso es una carpeta.
+            'servidor que no se puede leer' => [['servidor-formulario/config.php/x' => ''], $privado],
+            'servidor con http' => $config("<?php return ['origenes' => ['http://cliente.com']];"),
+            'servidor de otro, con este en una línea de comentario' => $config("<?php return [\n    // Antes: 'https://cliente.com'.\n    'origenes' => ['https://otro.com'],\n];"),
+            'servidor de otro, con este al final de la línea' => $config("<?php return ['origenes' => [\n    'https://otro.com', // 'https://cliente.com'\n]];"),
+            'servidor de otro, con este después de un numeral' => $config("<?php return ['origenes' => [\n    'https://otro.com',\n    # 'https://cliente.com',\n]];"),
+            'servidor de otro, con este entre barras y asteriscos' => $config("<?php return ['origenes' => ['https://otro.com', /* 'https://cliente.com' */]];"),
+            'servidor de otro, con este en un comentario de varias líneas' => $config("<?php\n/**\n * 'https://cliente.com'\n */\nreturn ['origenes' => ['https://otro.com']];"),
+            'servidor de otro, con esta portada' => [
+                ['public_html/index.html' => self::NUESTRA, 'servidor-formulario/config.php' => "<?php return ['origenes' => ['https://otro.com']];"],
+                $privado,
+            ],
+            'otro dominio dentro de public_html' => [
+                ['public_html/index.html' => self::NUESTRA, 'public_html/otro.com/index.html' => $canonical('https://otro.com/')],
+                'PARA: public_html/otro.com parece la carpeta de otro dominio. No se cambió nada.',
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $archivos
+     */
+    #[DataProvider('carpetasDeOtroSitio')]
+    public function testElFrenoNoCambiaNadaEnLaCarpetaDeOtroSitio(array $archivos, string $motivo): void
+    {
+        $this->empaquetar('nuevo.tar.gz', ['public_html/index.html' => self::NUESTRA, 'servidor-formulario/migrar.php' => 'nuevo']);
+        $this->prepararCarpeta($archivos);
+
+        $this->afirmarQuePara($motivo, 'nuevo.tar.gz');
+    }
+
+    public function testElFrenoSigueElEnlaceDeOtroDominioDentroDePublicHtml(): void
+    {
+        $this->empaquetar('nuevo.tar.gz', ['public_html/index.html' => self::NUESTRA]);
+        $this->prepararCarpeta(['public_html/index.html' => self::NUESTRA, 'otro/index.html' => 'otro']);
+        symlink('../otro', $this->cuenta . '/public_html/otro.com');
+
+        $this->afirmarQuePara('PARA: public_html/otro.com parece la carpeta de otro dominio. No se cambió nada.', 'nuevo.tar.gz');
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function paquetesQueNoSonDeEseDominio(): array
+    {
+        $canonical = static fn (string $direccion): string => "<link rel=\"canonical\" href=\"{$direccion}\">";
+
+        return [
+            'de otro' => [$canonical('https://otro.com/'), 'cliente.com'],
+            'de otro que empieza igual' => [$canonical('https://cliente.com.co/'), 'cliente.com'],
+            'de otro que termina igual' => [$canonical('https://micliente.com/'), 'cliente.com'],
+            'sin canonical' => ['<title>Sin dueño</title>', 'cliente.com'],
+            'con dos canonical' => [self::NUESTRA . $canonical('https://otro.com/'), 'cliente.com'],
+            'con http' => [$canonical('http://cliente.com/'), 'cliente.com'],
+            'el dominio con mayúsculas' => [self::NUESTRA, 'Cliente.com'],
+            'el dominio con https' => [self::NUESTRA, 'https://cliente.com'],
+            'el dominio sin cambiar' => [self::NUESTRA, '<dominio>'],
+            'el dominio vacío' => [self::NUESTRA, ''],
+        ];
+    }
+
+    #[DataProvider('paquetesQueNoSonDeEseDominio')]
+    public function testElFrenoNoExtraeUnPaqueteQueNoEsDelDominio(string $portada, string $dominio): void
+    {
+        $this->empaquetar('ajeno.tar.gz', ['public_html/index.html' => $portada]);
+        // Vacía: solo lo puede detener el paquete.
+        $this->prepararCarpeta([]);
+
+        $this->afirmarQuePara("PARA: el paquete no es de {$dominio}. No se cambió nada.", 'ajeno.tar.gz', $dominio);
+    }
+
+    public function testElFrenoParaSiElPaqueteNoTraePortadaONoSePuedeLeer(): void
+    {
+        $this->empaquetar('sin-portada.tar.gz', ['public_html/legal/x' => '']);
+        $this->prepararCarpeta(['public_html/index.html' => self::NUESTRA]);
+        $antes = $this->foto();
+
+        $salida = $this->correr(self::ACTUALIZAR, 'sin-portada.tar.gz', codigo: 1);
+        $this->assertSame('PARA: el paquete no es de cliente.com. No se cambió nada.', end($salida));
+        $this->assertSame($antes, $this->foto());
+
+        // Una portada que no se puede leer. Como root todo se lee: por eso es una carpeta.
+        $this->empaquetar('nuevo.tar.gz', ['public_html/index.html' => self::NUESTRA]);
+        $this->prepararCarpeta(['public_html/index.html/x' => '']);
+        $this->afirmarQuePara('PARA: public_html tiene archivos que no son de cliente.com. No se cambió nada.', 'nuevo.tar.gz');
+    }
+
+    public function testSinPublicHtmlNoCreaNada(): void
+    {
+        $this->empaquetar('nuevo.tar.gz', ['public_html/index.html' => self::NUESTRA]);
+
+        $this->afirmarQuePara('PARA: esta cuenta no tiene public_html. No se cambió nada.', 'nuevo.tar.gz');
+    }
+
+    /** El corte justo al escribir la portada: para, y sigue con lo que dice la guía. */
+    public function testUnaPortadaCortadaSeSacaYSeRepite(): void
+    {
+        $nueva = self::NUESTRA . 'nueva';
+        $config = 'servidor-formulario/config.php';
+        $this->empaquetar('nuevo.tar.gz', ['public_html/index.html' => $nueva]);
+        $this->prepararCarpeta(['public_html/index.html' => substr(self::NUESTRA, 0, -5), 'public_html/.user.ini' => 'ajuste', $config => self::CONFIG]);
+        $this->afirmarQuePara('PARA: public_html tiene archivos que no son de cliente.com. No se cambió nada.', 'nuevo.tar.gz');
+
+        unlink($this->cuenta . '/public_html/index.html');
+        $this->assertSame(['.user.ini', 'index.html'], $this->correr(self::ACTUALIZAR, 'nuevo.tar.gz'));
+        $this->assertSame(['public_html/.user.ini' => 'ajuste', 'public_html/index.html' => $nueva, $config => self::CONFIG], $this->publicados());
+    }
+
+    /** Un cambio de dominio a propósito: para, y sigue con lo que dice la guía. */
+    public function testUnSitioQueCambiaDeDominioSeRetiraPrimero(): void
+    {
+        $nueva = '<link rel="canonical" href="https://nuevo.com/">';
+        $config = 'servidor-formulario/config.php';
+        $this->empaquetar('nuevo.tar.gz', ['public_html/index.html' => $nueva]);
+        $this->prepararCarpeta(['public_html/index.html' => self::NUESTRA, $config => self::CONFIG]);
+        $this->afirmarQuePara('PARA: public_html tiene archivos que no son de nuevo.com. No se cambió nada.', 'nuevo.tar.gz', 'nuevo.com');
+
+        $this->escribir(['public_html/.user.ini' => 'ajuste']);
+        $this->correr(self::RETIRAR);
+        $this->correr(self::DEVOLVER);
+        $this->afirmarQuePara("PARA: {$config} no es de nuevo.com. No se cambió nada.", 'nuevo.tar.gz', 'nuevo.com');
+
+        $otro = str_replace('cliente.com', 'nuevo.com', self::CONFIG);
+        $this->escribir([$config => $otro]);
+        $this->assertSame(['.user.ini', 'index.html'], $this->correr(self::ACTUALIZAR, 'nuevo.tar.gz', 'nuevo.com'));
+        $this->assertSame(['public_html/.user.ini' => 'ajuste', 'public_html/index.html' => $nueva, $config => $otro], $this->publicados());
+    }
+
+    /**
+     * Se corta en cada orden que cambia algo. La carpeta sigue diciendo de quién es: otro
+     * sitio no entra, y el mismo bloque termina el trabajo.
+     */
+    public function testSiSeCortaLaCarpetaSigueSiendoDeEsteSitioYSePuedeRepetir(): void
+    {
+        $nuevo = ['public_html/index.html' => self::NUESTRA . 'nuevo', 'public_html/legal/x' => 'nuevo', 'servidor-formulario/migrar.php' => 'nuevo'];
+        $this->empaquetar('nuevo.tar.gz', $nuevo);
+        $this->empaquetar('otro.tar.gz', ['public_html/index.html' => '<link rel="canonical" href="https://otro.com/">']);
+        $sitio = ['public_html/index.html' => self::NUESTRA . 'viejo', 'public_html/vieja.html' => 'viejo', 'servidor-formulario/migrar.php' => 'viejo'];
+        $config = ['servidor-formulario/config.php' => self::CONFIG];
+
+        foreach (['primera vez' => [], 'sin formulario' => array_slice($sitio, 0, 2), 'con formulario' => $sitio + $config] as $caso => $archivos) {
+            $cortes = 0;
+            // mktemp, mkdir, mv, cp y los dos tar que escriben.
+            for ($corte = 1; $corte <= 8; $corte++) {
+                $this->prepararCarpeta($archivos);
+                if (!$this->cortar('nuevo.tar.gz', $corte)) {
+                    break;
+                }
+                $cortes++;
+                $detalle = "{$caso}, corte {$corte}";
+                if ($this->publicados() !== []) {
+                    $antes = $this->foto();
+                    $salida = $this->correr(self::ACTUALIZAR, 'otro.tar.gz', 'otro.com', 1);
+                    $this->assertStringStartsWith('PARA: ', (string) end($salida), $detalle);
+                    $this->assertSame($antes, $this->foto(), $detalle);
+                }
+
+                $this->correr(self::ACTUALIZAR, 'nuevo.tar.gz');
+
+                $esperados = $nuevo + ($archivos === $sitio + $config ? $config : []);
+                ksort($esperados);
+                $this->assertSame($esperados, $this->publicados(), $detalle);
+            }
+            $this->assertSame(['primera vez' => 5, 'sin formulario' => 6, 'con formulario' => 7][$caso], $cortes, $caso);
+        }
+    }
+
+    public function testSiFallaALaMitadDeExtraerLaPortadaYaDiceDeQuienEs(): void
+    {
+        $nuevo = ['public_html/index.html' => self::NUESTRA . 'nuevo', 'public_html/legal/x' => 'nuevo'];
+        $this->empaquetar('nuevo.tar.gz', $nuevo);
+        $this->prepararCarpeta([
+            // Al extraer todo, anota lo que sacó, pierde una parte y falla, como con el disco lleno.
+            'tar' => <<<'SH'
+                #!/bin/sh
+                case "$* " in
+                    -xpzf*.gz\ public_html/index.html\ | -t* | -xz*) exec /bin/tar "$@" ;;
+                esac
+                /bin/tar -v "$@" > "$HOME/extraidos"
+                rm -r public_html/legal
+                exit 2
+                SH,
+        ]);
+        chmod($this->cuenta . '/tar', 0755);
+
+        $this->correr(self::ACTUALIZAR, 'nuevo.tar.gz', codigo: 2);
+
+        $this->assertSame(['public_html/index.html' => self::NUESTRA . 'nuevo'], $this->publicados());
+        // Ni siquiera la vuelve a escribir: tar borra el archivo antes de ponerlo.
+        $this->assertSame(['public_html/legal/x'], file($this->cuenta . '/extraidos', FILE_IGNORE_NEW_LINES));
+        unlink($this->cuenta . '/tar');
+        $this->correr(self::ACTUALIZAR, 'nuevo.tar.gz');
+        $this->assertSame($nuevo, $this->publicados());
     }
 
     public function testRetirarElSitioDosVecesNoDejaNadaPublicado(): void
@@ -376,12 +676,12 @@ final class GuiaPublicarTest extends TestCase
 
     public function testRetirarYPonerloDeNuevoDosVecesElMismoDia(): void
     {
-        $sitio = ['public_html/index.html' => 'sitio', 'servidor-formulario/migrar.php' => 'sitio'];
+        $sitio = ['public_html/index.html' => self::NUESTRA, 'servidor-formulario/migrar.php' => 'sitio'];
         $this->empaquetar('sitio.tar.gz', $sitio);
         $this->escribir($sitio + [
             'public_html/.user.ini' => 'ajuste',
             'public_html/php.ini' => 'ajuste',
-            'servidor-formulario/config.php' => 'clave',
+            'servidor-formulario/config.php' => self::CONFIG,
             // El mismo comando, con la hora que diga el archivo ahora.
             'date' => "#!/bin/sh\nexec /bin/date -d \"$(cat \"\$HOME/ahora\")\" \"\$@\"\n",
         ]);
@@ -397,7 +697,7 @@ final class GuiaPublicarTest extends TestCase
             $this->correr(self::DEVOLVER);
             $this->correr(self::ACTUALIZAR, 'sitio.tar.gz');
 
-            $esperados = $sitio + ['servidor-formulario/config.php' => 'clave'];
+            $esperados = $sitio + ['servidor-formulario/config.php' => self::CONFIG];
             foreach ($ajustes as $ajuste) {
                 $esperados["public_html/{$ajuste}"] = 'ajuste';
             }
@@ -422,6 +722,55 @@ final class GuiaPublicarTest extends TestCase
         usort($copias, static fn (string $a, string $b): int => filemtime($b) <=> filemtime($a));
         $this->assertNotSame([], $copias);
         exec('cp -p ' . escapeshellarg($copias[0]) . ' ' . escapeshellarg($this->cuenta . '/public_html/google123.html'));
+    }
+
+    /**
+     * Deja en la cuenta solo los paquetes y estos archivos, con `public_html`.
+     *
+     * @param array<string, string> $archivos
+     */
+    private function prepararCarpeta(array $archivos): void
+    {
+        exec('cd ' . escapeshellarg($this->cuenta) . ' && find . -mindepth 1 -maxdepth 1 ! -name paquetes -exec rm -rf {} +');
+        // PHP recuerda lo que había en cada ruta, y lo borró otro programa.
+        clearstatcache(true);
+        mkdir($this->cuenta . '/public_html');
+        $this->escribir($archivos);
+    }
+
+    private function afirmarQuePara(string $motivo, string $paquete, string $dominio = 'cliente.com'): void
+    {
+        $antes = $this->foto();
+        // Es lo único que sale: una lista de archivos parecería un éxito.
+        $this->assertSame([$motivo], $this->correr(self::ACTUALIZAR, $paquete, $dominio, 1));
+        $this->assertSame($antes, $this->foto());
+    }
+
+    /**
+     * @return list<string> todo lo que hay en la cuenta, con su fecha y su contenido
+     */
+    private function foto(): array
+    {
+        exec('cd ' . escapeshellarg($this->cuenta) . " && find . -printf '%p %y %m %T@ %l\\n' | LC_ALL=C sort && find . -type f -exec sha256sum {} + | LC_ALL=C sort", $foto);
+
+        return $foto;
+    }
+
+    /**
+     * Corre el bloque y lo mata justo antes de la orden número `$corte` de las que cambian
+     * algo. Da false si el bloque tiene menos.
+     */
+    private function cortar(string $paquete, int $corte): bool
+    {
+        $guia = str_replace("\r\n", "\n", (string) file_get_contents(__DIR__ . '/../../docs/publicar.md'));
+        $this->assertSame(1, preg_match(self::ACTUALIZAR, $guia, $bloque));
+        $comando = str_replace(['<dominio>', '<paquete>'], ['cliente.com', $paquete], $bloque[1]);
+        // DEBUG corre antes de cada orden simple; -T lo lleva a los paréntesis.
+        $trampa = 'n=0; contar() { case "$1" in mkdir*|"find public_html"*mv*|"find servidor"*|cp*|"tar -xp"*|anterior=*) n=$((n + 1)); [ "$n" -ne ' . $corte . ' ] || kill -9 "$BASHPID" ;; esac; }; set -T; trap \'contar "$BASH_COMMAND"\' DEBUG' . "\n";
+        exec('HOME=' . escapeshellarg($this->cuenta) . ' bash -c ' . escapeshellarg($trampa . $comando) . ' 2>&1', $salida, $codigo);
+        $this->assertContains($codigo, [0, 137], implode("\n", $salida));
+
+        return $codigo === 137;
     }
 
     /**
@@ -474,13 +823,13 @@ final class GuiaPublicarTest extends TestCase
      *
      * @return list<string>
      */
-    private function correr(string $patron, string $paquete = ''): array
+    private function correr(string $patron, string $paquete = '', string $dominio = 'cliente.com', int $codigo = 0): array
     {
         $guia = str_replace("\r\n", "\n", (string) file_get_contents(__DIR__ . '/../../docs/publicar.md'));
         $this->assertSame(1, preg_match($patron, $guia, $bloque));
-        $comando = str_replace(['<dominio>', '<paquete>'], ['cliente.com', $paquete], $bloque[1]);
-        exec('HOME=' . escapeshellarg($this->cuenta) . ' PATH="$HOME:$PATH" bash -c ' . escapeshellarg($comando) . ' 2>&1', $salida, $codigo);
-        $this->assertSame(0, $codigo, implode("\n", $salida));
+        $comando = str_replace(['<dominio>', '<paquete>'], [$dominio, $paquete], $bloque[1]);
+        exec('HOME=' . escapeshellarg($this->cuenta) . ' PATH="$HOME:$PATH" bash -c ' . escapeshellarg($comando) . ' 2>&1', $salida, $termino);
+        $this->assertSame($codigo, $termino, implode("\n", $salida));
 
         return $salida;
     }

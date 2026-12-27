@@ -29,6 +29,7 @@ final class TitularTest extends TestCase
             . ' | vencidas'
             . ' | borrar-vencida <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]'
             . ' | conservar <radicado> --hasta <AAAA-MM-DD> --atendio <nombre> --detalle <motivo>'
+            . ' [--confirmar-anios <años>] [--corrige <AAAA-MM-DD>]'
             . ' | borrar-prueba <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]'
             . "\n";
     }
