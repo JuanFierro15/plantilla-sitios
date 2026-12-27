@@ -466,7 +466,7 @@ php servidor-formulario/titular.php conservar <radicado> --hasta <fecha buena> -
 | Respuesta del comando | Qué hacer |
 | --- | --- |
 | `… la fecha guardada de … es …, no ….` | si la que muestra es la mala, ponla en `--corrige`; si no, revisa el radicado |
-| `… debe conservarse hasta …, por otro evento: …` | hay otra razón para guardarla, y es la que muestra: pon esa fecha en `--hasta`. Solo si esa razón también es un error, corrige después esa fecha con otro comando igual, que la lleve en `--corrige` |
+| `… debe conservarse hasta …, por otro evento: …` | hay otra razón para guardarla, y es la que muestra: pon esa fecha en `--hasta`. Solo si esa razón también es un error, corrige después esa fecha con otro comando igual, que la lleve en `--corrige`. Si dice `se borró otra solicitud de la misma persona`, no se puede acortar: usa esa fecha o, si ya es la guardada, déjala |
 | `… queda a … años de hoy …` | si es la fecha buena, o la de otro evento que hay que poner antes, repite el comando con el `--confirmar-anios` que muestra |
 | `… los datos de … ya se borraron, …` | no hay nada que corregir |
 | `… no tiene una fecha para conservarse.` | revisa el radicado: esa no se conserva |

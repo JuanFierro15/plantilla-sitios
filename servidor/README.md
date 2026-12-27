@@ -187,7 +187,8 @@ por qué, y sirve para un hosting distinto:
    acortar una mal escrita, `--corrige` lleva la fecha guardada. No deja bajar
    de otra que siga valiendo, según los eventos `conservacion` de esa solicitud:
    una corrección anula las iguales a la que corrige escritas antes, pero no las
-   que puso `borrar-vencida`.
+   que puso `borrar-vencida`. Las que este puso antes de dejar evento no se
+   pueden comprobar.
 
    `borrar-prueba` borra el consentimiento de una solicitud suprimida cuando
    pasó el plazo de `prueba`, contado desde que se borraron sus datos. Funciona
