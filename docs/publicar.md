@@ -103,8 +103,9 @@ de comprobarlos con tus ojos:
   en el paso 5.3;
 - `servidor-formulario` la dejó a medias una publicación de este mismo sitio que
   no terminó el paso 6: no tiene `config.php`, o su `origenes` todavía tiene el dominio del
-  ejemplo, `https://cliente.example`. En ese caso, pon ahí `https://<dominio>` antes de seguir.
+  ejemplo, `https://cliente.example`. Si tiene ese, pon `https://<dominio>` antes de seguir.
 
+Si es el sitio anterior de este mismo cliente, mira [qué hacer](#si-dice-para).
 En cualquier otro caso, el sitio necesita su propia cuenta de cPanel. Publicar
 varios sitios en una misma cuenta está pendiente en la issue #34.
 
@@ -403,7 +404,7 @@ Si el sitio está [retirado](#retirar-el-sitio), empieza por «Para ponerlo de n
      fi
      # Primero la portada: dice de quién es la carpeta si esto se corta.
      tar -xpzf "$paquete" public_html/index.html
-     tar -xpzf "$paquete"
+     tar -xpzf "$paquete" --exclude=public_html/index.html
      ls -A public_html
    )
    ```
@@ -500,13 +501,29 @@ El bloque se detuvo antes de cambiar nada, porque pondría un sitio encima de ot
 | Dice | Qué hacer |
 | --- | --- |
 | `el paquete no es de …` | mira el dominio que escribiste, como lo pide la tabla del comienzo, y el nombre del paquete. Si los dos están bien, el paquete se armó con otro `SITIO_URL`: ármalo de nuevo (paso 5.1) |
-| `public_html tiene archivos que no son de …` | en la primera publicación puede ser la página de ejemplo del hosting (paso 5.3). Si no, es otro sitio: no subas nada y repite la sección «Primero» |
+| `public_html tiene archivos que no son de …` | en la primera publicación puede ser la página de ejemplo del hosting (paso 5.3). Si es un archivo que tú pusiste, como el de verificación de Google, sácalo de `public_html` y cópialo de vuelta al terminar. Si no, es otro sitio: no subas nada y repite la sección «Primero» |
 | `servidor-formulario/config.php no es de …` | mira `origenes` en ese archivo. Si dice `https://cliente.example`, nadie lo ha llenado: pon `https://<dominio>`. Si dice otro dominio, es de otro sitio: no lo cambies y repite la sección «Primero» |
-| `… parece la carpeta de otro dominio` | el bloque se la llevaría. Mira en **Domains** qué dominio la usa y para, como en la sección «Primero» |
+| `… parece la carpeta de otro dominio` | el bloque se la llevaría. Mira en **Domains** qué dominio la usa y para, como en la sección «Primero». Solo si es una carpeta de este mismo sitio, sácala de `public_html`: el paquete la trae otra vez |
 
 **Si este mismo sitio cambia de dominio,** es normal que pare: la carpeta todavía
 tiene el anterior. Comprueba en **Domains** que el dominio nuevo abre esta carpeta, y
 que su `index.html` y su `config.php` son del dominio anterior de este cliente.
-Después [retira el sitio](#retirar-el-sitio), pon el dominio nuevo en `origenes` y
-corre el bloque con el dominio nuevo y un paquete armado para él. Termina con los
-pasos 4 y 5 de «Subir una versión nueva».
+Después:
+
+1. [Retira el sitio](#retirar-el-sitio) y devuelve los ajustes de PHP con el paso 1 de
+   «Para ponerlo de nuevo».
+2. **(formulario)** Pon el dominio nuevo en `origenes`.
+3. Corre el bloque con el dominio nuevo y un paquete armado para él.
+4. Termina con los pasos 4 y 5 de «Subir una versión nueva».
+
+**Si lo que hay es el sitio anterior de este mismo cliente,** por ejemplo uno en
+WordPress, y la cuenta es solo suya:
+
+1. Comprueba en **Domains** que ningún otro dominio abre `public_html` ni una carpeta de
+   adentro, y acuerda con el cliente el cambio.
+2. Guarda fuera del hosting una copia de sus archivos y de su base. Puede tener datos
+   personales: guárdala cifrada.
+3. [Retira el sitio](#retirar-el-sitio): lo mueve a una carpeta `retirado-…`, sin borrarlo.
+   No borres esa carpeta ni la base vieja hasta que el cliente confirme que no las necesita,
+   aunque otro paso diga que borres las `retirado-…`.
+4. Corre el bloque y sigue la guía desde ahí.

@@ -355,6 +355,14 @@ final class GuiaPublicarTest extends TestCase
                 'public_html/index.html' => '<link rel="canonical" href="https://www.cliente.com/">',
                 $config => "<?php return ['origenes' => ['https://www.cliente.com/']];",
             ]],
+            'origen con barra final' => [[
+                'public_html/index.html' => self::NUESTRA,
+                $config => "<?php return ['origenes' => ['https://cliente.com/']];",
+            ]],
+            'origen con www' => [[
+                'public_html/index.html' => self::NUESTRA,
+                $config => "<?php return ['origenes' => ['https://www.cliente.com']];",
+            ]],
             'config.php con varios orígenes y comillas dobles' => [[
                 'public_html/index.html' => self::NUESTRA,
                 $config => '<?php return ["origenes" => ["https://otro.com", "https://cliente.com"]];',
@@ -514,13 +522,15 @@ final class GuiaPublicarTest extends TestCase
         $this->prepararCarpeta(['public_html/index.html' => self::NUESTRA, $config => self::CONFIG]);
         $this->afirmarQuePara('PARA: public_html tiene archivos que no son de nuevo.com. No se cambió nada.', 'nuevo.tar.gz', 'nuevo.com');
 
+        $this->escribir(['public_html/.user.ini' => 'ajuste']);
         $this->correr(self::RETIRAR);
+        $this->correr(self::DEVOLVER);
         $this->afirmarQuePara("PARA: {$config} no es de nuevo.com. No se cambió nada.", 'nuevo.tar.gz', 'nuevo.com');
 
         $otro = str_replace('cliente.com', 'nuevo.com', self::CONFIG);
         $this->escribir([$config => $otro]);
-        $this->assertSame(['index.html'], $this->correr(self::ACTUALIZAR, 'nuevo.tar.gz', 'nuevo.com'));
-        $this->assertSame(['public_html/index.html' => $nueva, $config => $otro], $this->publicados());
+        $this->assertSame(['.user.ini', 'index.html'], $this->correr(self::ACTUALIZAR, 'nuevo.tar.gz', 'nuevo.com'));
+        $this->assertSame(['public_html/.user.ini' => 'ajuste', 'public_html/index.html' => $nueva, $config => $otro], $this->publicados());
     }
 
     /**
@@ -560,6 +570,34 @@ final class GuiaPublicarTest extends TestCase
             }
             $this->assertSame(['primera vez' => 5, 'sin formulario' => 6, 'con formulario' => 7][$caso], $cortes, $caso);
         }
+    }
+
+    public function testSiFallaALaMitadDeExtraerLaPortadaYaDiceDeQuienEs(): void
+    {
+        $nuevo = ['public_html/index.html' => self::NUESTRA . 'nuevo', 'public_html/legal/x' => 'nuevo'];
+        $this->empaquetar('nuevo.tar.gz', $nuevo);
+        $this->prepararCarpeta([
+            // Al extraer todo, anota lo que sacó, pierde una parte y falla, como con el disco lleno.
+            'tar' => <<<'SH'
+                #!/bin/sh
+                case "$* " in
+                    -xpzf*.gz\ public_html/index.html\ | -t* | -xz*) exec /bin/tar "$@" ;;
+                esac
+                /bin/tar -v "$@" > "$HOME/extraidos"
+                rm -r public_html/legal
+                exit 2
+                SH,
+        ]);
+        chmod($this->cuenta . '/tar', 0755);
+
+        $this->correr(self::ACTUALIZAR, 'nuevo.tar.gz', codigo: 2);
+
+        $this->assertSame(['public_html/index.html' => self::NUESTRA . 'nuevo'], $this->publicados());
+        // Ni siquiera la vuelve a escribir: tar borra el archivo antes de ponerlo.
+        $this->assertSame(['public_html/legal/x'], file($this->cuenta . '/extraidos', FILE_IGNORE_NEW_LINES));
+        unlink($this->cuenta . '/tar');
+        $this->correr(self::ACTUALIZAR, 'nuevo.tar.gz');
+        $this->assertSame($nuevo, $this->publicados());
     }
 
     public function testRetirarElSitioDosVecesNoDejaNadaPublicado(): void
