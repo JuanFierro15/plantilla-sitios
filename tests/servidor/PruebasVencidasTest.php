@@ -960,6 +960,8 @@ final class PruebasVencidasTest extends TestCase
             $root->exec($sinUsuario);
             $resultado = $this->terminar($this->iniciar(['borrar-prueba', self::A, '--atendio', 'Juan', '--plazo', '3']));
         } finally {
+            // Migrar no cambia uno que ya está, aunque esté dañado.
+            $root->exec('DROP TRIGGER IF EXISTS consentimientos_borrar_vencidos');
             $this->migrar();
         }
 

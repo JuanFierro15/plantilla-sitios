@@ -29,8 +29,8 @@ por qué, y sirve para un hosting distinto:
      `suprimida_utc` con el reloj de la base y otro que solo deja borrar un
      consentimiento 3 años o más después de esa fecha;
      `005_quitar_candado_total.sql` quita el disparador de la 002 que nunca
-     dejaba borrar. Va aparte para que siempre haya uno puesto. Los
-     disparadores corren con los permisos del usuario que los creó: no lo
+     dejaba borrar. Va aparte para que siempre haya uno puesto, también si
+     una migración se corta o se repite. Los disparadores corren con los permisos del usuario que los creó: no lo
      borres ni le quites permisos. Para crear disparadores, MySQL
      pide el privilegio `TRIGGER` y, si el registro binario está activado,
      además `SUPER` o `log_bin_trust_function_creators = 1`; el usuario del
@@ -117,6 +117,17 @@ por qué, y sirve para un hosting distinto:
    Aplica las migraciones pendientes de `servidor/migraciones/` con el usuario
    `base_datos_admin` y las anota en la tabla `migraciones`; si no hay
    pendientes, no cambia nada.
+
+   Repetir una migración no quita ni cambia los disparadores que ya están. Si
+   corres a mano el archivo de la 002 o de la 004, se detiene con el error 1359
+   (el disparador ya existe) y todo sigue igual.
+
+   Si falta alguno, por ejemplo porque se restauró una copia sin disparadores,
+   borra las filas de la 002, la 004 y la 005 en la tabla `migraciones` y corre
+   `php migrar.php`: pone solo los que faltan. Van las tres juntas porque la 002
+   sola vuelve a poner el que nunca deja borrar. Si están todos pero fallan
+   porque se borró el usuario que los creó, esto no los arregla: vuelve a crear
+   ese usuario, con el mismo nombre y los mismos permisos.
 
    Para suprimir datos, registrar eventos, buscar solicitudes por teléfono y
    borrar lo que pasó su plazo, `php titular.php` se corre desde la misma
