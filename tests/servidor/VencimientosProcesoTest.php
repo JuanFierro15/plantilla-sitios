@@ -377,25 +377,32 @@ final class VencimientosProcesoTest extends TestCase
         $root->exec("DROP USER IF EXISTS 'sitio_corto'@'%'");
         $root->exec("CREATE USER 'sitio_corto'@'%' IDENTIFIED BY 'clave_corta_pruebas'");
         try {
-            $root->exec("GRANT SELECT ON sitio.solicitudes TO 'sitio_corto'@'%'");
+            // UPDATE deja bloquear la solicitud: `conservar` llega hasta la tabla nueva.
+            $root->exec("GRANT SELECT, UPDATE ON sitio.solicitudes TO 'sitio_corto'@'%'");
             $root->exec("GRANT SELECT ON sitio.eventos_titular TO 'sitio_corto'@'%'");
             $pdo = Conexion::crear(
                 ['usuario' => 'sitio_corto', 'contrasena' => 'clave_corta_pruebas'] + Soporte::config()['base_datos'],
             );
             $reloj = new RelojFijo(RelojFijo::utc('2026-06-15 15:00:00'));
             $vencimientos = new Vencimientos($pdo, $reloj, 'PH', ['solicitudes' => 7]);
-            $error = null;
-            try {
-                (new ComandoTitular(new Titular($pdo, $reloj), 'PH', $vencimientos))->ejecutar('cli', ['vencidas']);
-            } catch (PDOException $excepcion) {
-                $error = $excepcion;
+            $comando = new ComandoTitular(new Titular($pdo, $reloj), 'PH', $vencimientos);
+            $conservar = ['conservar', self::A, '--hasta', '2027-06-14', '--atendio', 'Juan', '--detalle', 'Es cliente'];
+            $errores = ['vencidas' => null, 'conservar' => null];
+            foreach ([['vencidas'], $conservar] as $argumentos) {
+                try {
+                    $comando->ejecutar('cli', $argumentos);
+                } catch (PDOException $excepcion) {
+                    $errores[$argumentos[0]] = $excepcion;
+                }
             }
         } finally {
             $root->exec("DROP USER 'sitio_corto'@'%'");
         }
 
-        $this->assertSame('42000', $error?->getCode());
-        $this->assertStringContainsString('conservar_solicitudes', $error->getMessage());
+        foreach ($errores as $nombre => $error) {
+            $this->assertSame('42000', $error?->getCode(), $nombre);
+            $this->assertStringContainsString('conservar_solicitudes', $error->getMessage(), $nombre);
+        }
     }
 
     // --- La migración 003 ---
