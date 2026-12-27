@@ -506,9 +506,10 @@ El bloque se detuvo antes de cambiar nada, porque pondría un sitio encima de ot
 | `… parece la carpeta de otro dominio` | el bloque se la llevaría. Mira en **Domains** qué dominio la usa y para, como en la sección «Primero». Solo si es una carpeta de este mismo sitio, sácala de `public_html`: el paquete la trae otra vez |
 
 **Si este mismo sitio cambia de dominio,** es normal que pare: la carpeta todavía
-tiene el anterior. Comprueba en **Domains** que el dominio nuevo abre esta carpeta, y
-que su `index.html` y su `config.php` son del dominio anterior de este cliente.
-Después:
+tiene el anterior. Comprueba en **Domains** que el dominio nuevo abre esta carpeta y que
+ningún otro dominio abre una carpeta de adentro. Mira que su `index.html` y su
+`config.php` son del dominio anterior de este cliente. Antes de retirarlo, ten el
+certificado del dominio nuevo (paso 1.2) y el paquete en `paquetes/`. Después:
 
 1. [Retira el sitio](#retirar-el-sitio) y devuelve los ajustes de PHP con el paso 1 de
    «Para ponerlo de nuevo».
@@ -523,7 +524,8 @@ WordPress, y la cuenta es solo suya:
    adentro, y acuerda con el cliente el cambio.
 2. Guarda fuera del hosting una copia de sus archivos y de su base. Puede tener datos
    personales: guárdala cifrada.
-3. [Retira el sitio](#retirar-el-sitio): lo mueve a una carpeta `retirado-…`, sin borrarlo.
-   No borres esa carpeta ni la base vieja hasta que el cliente confirme que no las necesita,
-   aunque otro paso diga que borres las `retirado-…`.
+3. Con el certificado listo y el paquete en `paquetes/`, [retira el sitio](#retirar-el-sitio):
+   lo mueve a una carpeta `retirado-…`, sin borrarlo. Cámbiale el nombre a `sitio-anterior`,
+   para no borrarla con las demás `retirado-…`. No borres esa carpeta ni la base vieja hasta
+   que el cliente confirme que no las necesita.
 4. Corre el bloque y sigue la guía desde ahí.
