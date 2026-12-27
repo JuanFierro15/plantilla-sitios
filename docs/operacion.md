@@ -241,8 +241,9 @@ Al suprimir:
 - Va solicitud por solicitud: si tiene varias, repítelo con cada radicado.
 - Registra antes las otras constancias (revocación, reclamo): después de
   suprimir ya no se aceptan para ese radicado.
-- Si le quedan otras solicitudes, comprueba que el caso también las nombra. Así su plazo cuenta
-  desde este contacto; si no, contaría desde uno más viejo y se podrían borrar antes de tiempo.
+- Si le quedan otras solicitudes, comprueba que el caso también las nombra y, si falta alguna,
+  anótala con el número del caso (paso 2). Así su plazo cuenta desde este contacto; si no,
+  contaría desde uno más viejo y se podrían borrar antes de tiempo.
 - La prueba de la autorización se conserva unos años más, sin nombre ni teléfono.
   Díselo en la respuesta, con el motivo y los años que dice la sección 8 de la política.
 - Después de responderle, borra también su conversación y su contacto de WhatsApp, y el
@@ -320,7 +321,7 @@ válida`, las pruebas no salen: escribe en `plazos_anios` los años de la secci�
 Mira también los casos sin cerrar, con la consulta de cada día de
 [Ver todo lo que se ha hecho](#4-ver-todo-lo-que-se-ha-hecho). Un caso que solo nombra
 solicitudes suprimidas no frena las otras de esa persona: si hay uno así, no borres nada hasta
-saber de quién es.
+que se cierre. Antes de cerrarlo, si a esa persona le quedan otras, nómbralas en el caso.
 
 **2. Mira cada una.** El sitio solo sabe de los formularios y de lo que anotaste: no ve
 WhatsApp, el correo ni quién es cliente. Saca el nombre y el teléfono en phpMyAdmin; no los
@@ -340,13 +341,15 @@ nada dice que eran de la misma persona.
 
 1. Mira que sean suyas, con la consulta de arriba. Si el nombre es otro y no está claro,
    pregúntale al responsable.
-2. Si alguna tiene un caso abierto o es un reclamo sin plazo, no borres ninguna: cierra primero
-   el caso, o cuéntale al responsable que falta ese plazo.
+2. Si alguna tiene un caso abierto, no borres ninguna hasta cerrarlo. Tampoco si alguna es un
+   reclamo (tipo `pqr` o `datos-personales`) y la lista dice que los reclamos no tienen plazo:
+   cuéntaselo al responsable, y se quedan todas hasta que el plazo esté en la política y en
+   `config.php`.
 3. Busca la última vez que se supo de esa persona: la más reciente entre las fechas en que
    llegaron todas, el `último contacto` de las que están en la lista,
    [los eventos](#4-ver-todo-lo-que-se-ha-hecho) de cada una, que `buscar` no muestra, WhatsApp,
-   el correo y las llamadas. Los eventos `conservacion` y `vencimiento` no cuentan: los
-   anotaste tú.
+   el correo y las llamadas. Los eventos `conservacion` y `vencimiento` no cuentan: no
+   son un contacto suyo.
 4. Con esa fecha, pasa cada una por la tabla, y conserva primero las que haya que conservar.
 
 | Qué encuentras | Qué haces |
