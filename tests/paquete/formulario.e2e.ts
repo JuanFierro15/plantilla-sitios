@@ -70,8 +70,12 @@ if (conRegistroBinario(process.env.PAQUETE_MOTOR ?? '')) {
     expect(migraciones()).toBe('001_tablas.sql');
 
     sql('SET GLOBAL log_bin_trust_function_creators = 1');
-    expect(cuenta(migrar)).toBe('Migraciones aplicadas: 002_disparadores_consentimientos.sql');
-    expect(migraciones()).toBe('001_tablas.sql\n002_disparadores_consentimientos.sql');
+    expect(cuenta(migrar)).toBe(
+      'Migraciones aplicadas: 002_disparadores_consentimientos.sql, 003_vencimiento.sql',
+    );
+    expect(migraciones()).toBe(
+      '001_tablas.sql\n002_disparadores_consentimientos.sql\n003_vencimiento.sql',
+    );
   });
 }
 
@@ -89,6 +93,7 @@ test('2. En la carpeta privada queda la lista cerrada, con las librerías sin la
       'config.ejemplo.php',
       'migraciones/001_tablas.sql',
       'migraciones/002_disparadores_consentimientos.sql',
+      'migraciones/003_vencimiento.sql',
       'migrar.php',
       'titular.php',
       'vigentes.json',

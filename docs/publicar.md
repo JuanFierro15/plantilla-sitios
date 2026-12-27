@@ -214,6 +214,7 @@ nueva. Edita `config.php` y cambia:
 | `origenes` | `https://<dominio>`; si `www` también abre el sitio, agrega `https://www.<dominio>` |
 | `sal_ip` | la sal que salió arriba; no se cambia después |
 | `prefijo_radicado` | de 2 a 4 letras mayúsculas sin tilde que identifiquen al cliente; no se cambia después |
+| `plazos_anios` | en `solicitudes`, los años que dice la sección 8 de la política de datos de este sitio, contados desde el último contacto (un entero de 1 a 20, sin comillas); en `reclamos`, los años para los reclamos y las solicitudes sobre datos personales, o `null` si no hay un plazo definido |
 | `base_datos` | nombre completo de la base, y usuario y clave de `web` |
 | `base_datos_admin` | la misma base, y usuario y clave de `admin` |
 | `correo` | `host`, `usuario` y `contrasena` del paso 4; `puerto` 465 y `seguridad` `smtps`; en `remitente`, la misma cuenta de `usuario` (con otra, el servidor de correo puede rechazar el aviso); en `destinatarios`, a quién le llegan los avisos |
@@ -233,8 +234,8 @@ php servidor-formulario/migrar.php
 ```
 
 Debe decir `Migraciones aplicadas: 001_tablas.sql,
-002_disparadores_consentimientos.sql`. Si lo repites, dice `Sin migraciones
-pendientes.`
+002_disparadores_consentimientos.sql, 003_vencimiento.sql`. Si lo repites, dice
+`Sin migraciones pendientes.`
 
 **Si falla en la 002 con el error 1419** (`You do not have the SUPER
 privilege and binary logging is enabled`), el hosting no deja crear
@@ -378,7 +379,12 @@ Si el sitio está [retirado](#retirar-el-sitio), empieza por «Para ponerlo de n
    Si el nombre del paquete está mal, sale un error y no cambia nada. Con
    cualquier otro error, corre el bloque otra vez con el paquete anterior.
 4. **(formulario)** Aplica otra vez la versión de PHP (paso 5.5) y corre
-   `php servidor-formulario/migrar.php`.
+   `php servidor-formulario/migrar.php`. Después compara
+   `servidor-formulario/config.ejemplo.php` con tu `config.php`: agrega las claves que
+   falten, como `plazos_anios`, con los valores de este sitio (paso 6), y comprueba con
+   `php -l servidor-formulario/config.php` que no quedó un error de escritura. Corre también
+   `php servidor-formulario/titular.php vencidas`: no borra nada, y falla si un plazo quedó
+   mal, por ejemplo entre comillas.
 5. Si habías puesto a mano algún archivo en `public_html`, cópialo de vuelta. Puede estar en
    `web`, dentro de cualquier carpeta `anterior-…`, o en cualquier `retirado-…`; si está en
    varias, usa la copia más nueva. Después repite las comprobaciones (paso 8), incluidos el
@@ -444,5 +450,6 @@ siguen como estaban. **Para ponerlo de nuevo:**
 3. **(formulario)** Aplica otra vez la versión de PHP (paso 5.5). Si lo retiraste antes de
    terminar el paso 6, hazlo ahora. Después corre
    `php servidor-formulario/migrar.php` (paso 7): si no falta nada, dice
-   `Sin migraciones pendientes.`
+   `Sin migraciones pendientes.` Con un paquete nuevo, revisa también las claves de
+   `config.php`, como en el paso 4 de «Subir una versión nueva».
 4. Termina con el paso 5 de «Subir una versión nueva».

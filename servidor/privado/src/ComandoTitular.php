@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Pharos\Formulario;
 
 use InvalidArgumentException;
+use PDOException;
 
 final class ComandoTitular
 {
     private const USO = 'Uso: php titular.php suprimir <radicado> --canal <canal> --atendio <nombre> [--detalle <texto>]'
         . ' | evento <tipo> [--radicado <radicado>] --canal <canal> --atendio <nombre> [--detalle <texto>]'
-        . ' | buscar <telefono>';
+        . ' | buscar <telefono>'
+        . ' | vencidas'
+        . ' | borrar-vencida <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]';
 
     private const CANALES = ['whatsapp', 'telefono', 'correo', 'formulario', 'presencial'];
 
@@ -19,6 +22,7 @@ final class ComandoTitular
     public function __construct(
         private readonly Titular $titular,
         private readonly string $prefijoRadicado,
+        private readonly ?Vencimientos $vencimientos = null,
     ) {
         if (!PrefijoRadicado::esValido($prefijoRadicado)) {
             throw new InvalidArgumentException('prefijo_radicado');
@@ -47,6 +51,12 @@ final class ComandoTitular
         }
         if ($comando === 'buscar') {
             return $this->buscar($argumentos);
+        }
+        if ($comando === 'vencidas') {
+            return $this->vencidas($argumentos);
+        }
+        if ($comando === 'borrar-vencida') {
+            return $this->borrarVencida($argumentos);
         }
 
         return $this->errorArgumentos('Comando desconocido.');
@@ -165,6 +175,127 @@ final class ComandoTitular
             'salida' => implode("\n", $lineas) . "\n",
             'error' => '',
         ];
+    }
+
+    /**
+     * @param list<string> $argumentos
+     * @return array{codigo: int, salida: string, error: string}
+     */
+    private function vencidas(array $argumentos): array
+    {
+        $opciones = $this->leerOpciones($argumentos, []);
+        if (is_string($opciones)) {
+            return $this->errorArgumentos($opciones);
+        }
+
+        return $this->conVencimientos(static function (Vencimientos $vencimientos): ResultadoTitular {
+            $plazos = $vencimientos->plazos();
+            $reclamos = $plazos['reclamos'] === null ? 'sin definir' : Vencimientos::anios($plazos['reclamos']);
+            $grupos = [
+                'Se pueden borrar, después de mirarlas:' => [],
+                'Esperan, por un caso abierto:' => [],
+                'Reclamos sin plazo, no se borran:' => [],
+            ];
+            foreach ($vencimientos->evaluar() as $solicitud) {
+                if (!$solicitud['vencida'] || $solicitud['conservada'] !== null) {
+                    continue;
+                }
+                $grupo = match (true) {
+                    $solicitud['sinPlazo'] => 'Reclamos sin plazo, no se borran:',
+                    $solicitud['casos'] !== [] => 'Esperan, por un caso abierto:',
+                    default => 'Se pueden borrar, después de mirarlas:',
+                };
+                $campos = [
+                    $solicitud['radicado'],
+                    "llegó {$solicitud['llego']}",
+                    "último contacto {$solicitud['ultimo']}",
+                    "venció {$solicitud['vence']}",
+                    $solicitud['tipo'],
+                    $solicitud['servicio'],
+                ];
+                if ($solicitud['casos'] !== []) {
+                    $campos[] = 'casos ' . implode(', ', $solicitud['casos']);
+                }
+                $grupos[$grupo][] = implode('  ', $campos);
+            }
+
+            $lineas = [];
+            foreach (array_filter($grupos) as $titulo => $solicitudes) {
+                array_push($lineas, $titulo, ...$solicitudes);
+            }
+
+            return new ResultadoTitular(0, implode("\n", [
+                'Plazos: solicitudes ' . Vencimientos::anios($plazos['solicitudes']) . "; reclamos {$reclamos}.",
+                ...($lineas === [] ? ['Ninguna solicitud ha vencido.'] : $lineas),
+            ]));
+        });
+    }
+
+    /**
+     * @param list<string> $argumentos
+     * @return array{codigo: int, salida: string, error: string}
+     */
+    private function borrarVencida(array $argumentos): array
+    {
+        if ($argumentos === [] || str_starts_with($argumentos[0], '--')) {
+            return $this->errorArgumentos('Falta el radicado.');
+        }
+        $radicado = array_shift($argumentos);
+        if (!$this->radicadoValido($radicado)) {
+            return $this->errorArgumentos('El radicado no tiene el formato válido.');
+        }
+        $opciones = $this->leerOpciones($argumentos, ['atendio', 'plazo', 'detalle']);
+        if (is_string($opciones)) {
+            return $this->errorArgumentos($opciones);
+        }
+        $atendio = $opciones['atendio'] ?? null;
+        if ($atendio === null || !$this->atendioValido($atendio)) {
+            return $this->errorArgumentos('Quien atiende no es válido.');
+        }
+        $plazo = $opciones['plazo'] ?? null;
+        if ($plazo !== null && preg_match('/^(?:[1-9]|1[0-9]|20)$/D', $plazo) !== 1) {
+            return $this->errorArgumentos('El plazo no es válido.');
+        }
+        // El evento agrega antes el plazo y el último contacto: caben en los 1000 de la columna.
+        $detalle = $opciones['detalle'] ?? null;
+        if ($detalle !== null && mb_strlen($detalle, 'UTF-8') > 900) {
+            return $this->errorArgumentos('El detalle no puede pasar de 900 caracteres.');
+        }
+
+        return $this->conVencimientos(
+            static fn (Vencimientos $vencimientos): ResultadoTitular => $vencimientos->borrar(
+                $radicado,
+                $atendio,
+                $plazo === null ? null : (int) $plazo,
+                $detalle,
+            ),
+        );
+    }
+
+    /**
+     * @param callable(Vencimientos): ResultadoTitular $accion
+     * @return array{codigo: int, salida: string, error: string}
+     */
+    private function conVencimientos(callable $accion): array
+    {
+        try {
+            if ($this->vencimientos === null) {
+                throw new InvalidArgumentException('plazos_anios.solicitudes');
+            }
+            $resultado = $accion($this->vencimientos);
+        } catch (InvalidArgumentException $excepcion) {
+            $resultado = new ResultadoTitular(
+                1,
+                "titular: configuracion invalida: {$excepcion->getMessage()}.",
+            );
+        } catch (PDOException $excepcion) {
+            if ($excepcion->getCode() !== '42S02' || !str_contains($excepcion->getMessage(), 'conservar_solicitudes')) {
+                throw $excepcion;
+            }
+            $resultado = new ResultadoTitular(1, 'titular: falta correr migrar.php.');
+        }
+
+        return $this->desdeResultado($resultado);
     }
 
     /**
