@@ -405,12 +405,17 @@ plazo.
 solo queda el radicado, y con él decides.
 
 - Mira sus eventos con la primera consulta de
-  [Ver todo lo que se ha hecho](#4-ver-todo-lo-que-se-ha-hecho).
-- Pregúntale al responsable de los datos si hay un proceso, o un reclamo ante la
-  Superintendencia de Industria y Comercio (SIC), en el que haga falta.
+  [Ver todo lo que se ha hecho](#4-ver-todo-lo-que-se-ha-hecho). **Si hay alguno de hace menos de
+  un año que no sea `conservacion` ni `vencimiento`, la prueba hace falta,** aunque el caso ya esté
+  cerrado: alguien volvió a escribir por esa solicitud después de borrados sus datos, y todavía
+  puede quejarse ante la Superintendencia de Industria y Comercio (SIC). Ese año es por
+  prudencia: no es un plazo de la ley.
+- Pregúntale al responsable de los datos si hay un proceso, o un reclamo ante la SIC, en el que
+  haga falta.
 
-Si hace falta, o no estás seguro, consérvala un año con el comando del paso 3 y vuelve a mirar
-entonces. El motivo va igual, sin datos personales: `Hay un reclamo ante la SIC`.
+Si hace falta, o no estás seguro, consérvala un año desde hoy con el comando del paso 3 y vuelve
+a mirar entonces. El motivo va igual, sin datos personales: `Hay un reclamo ante la SIC` o
+`Volvió a escribir hace menos de un año`.
 
 Si no hace falta, corre primero el comando así, que solo muestra las fechas y el plazo:
 
@@ -536,9 +541,12 @@ sus eventos: una autorización revocada después sigue probando que existió, pe
 permite usar los datos.
 
 La tabla `consentimientos` no se edita nunca, y una prueba solo se borra cuando pasaron 3 años o
-más desde que se borraron los datos de esa solicitud. Cualquier otro intento lo rechaza la base
-con `consentimientos es solo de insercion`. No quites esos disparadores, y borra siempre con
-`borrar-prueba`: además respeta el plazo de la política y deja la constancia.
+más desde que se borraron los datos de esa solicitud. La base rechaza lo demás: al editar responde
+`consentimientos es solo de insercion` y, al borrar antes de tiempo, `consentimientos es solo de
+insercion hasta que venza el plazo tras suprimir la solicitud`. Si al borrar también sale el mensaje
+corto, falta una migración: corre `php servidor-formulario/migrar.php`. No quites esos
+disparadores, y borra siempre con `borrar-prueba`: además respeta el plazo de la política y deja
+la constancia.
 
 ## Publicar una versión nueva de un documento legal
 

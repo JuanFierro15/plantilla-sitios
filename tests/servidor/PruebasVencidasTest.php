@@ -560,6 +560,25 @@ final class PruebasVencidasTest extends TestCase
         );
     }
 
+    public function testNombrarUnaSolicitudAlBorrarUnaPruebaNoEsUnContacto(): void
+    {
+        $this->suprimida(self::A);
+        $this->solicitud(self::B);
+        Soporte::pdoAdmin()->exec("UPDATE solicitudes SET creada_utc = '2019-01-01 15:00:00' WHERE radicado = '" . self::B . "'");
+        $detalle = 'Sigue ' . self::B . '.';
+        $borrada = $this->correr(['borrar-prueba', self::A, '--atendio', 'Juan', '--plazo', '3', '--detalle', $detalle]);
+        $this->assertSame(0, $borrada['codigo'], $borrada['error']);
+        $this->assertStringEndsWith($detalle, $this->foto()['eventos_titular'][0]['detalle']);
+
+        $otra = $this->correr(['borrar-vencida', self::B, '--atendio', 'Juan', '--plazo', '5']);
+
+        $this->assertSame(0, $otra['codigo'], $otra['error']);
+        $this->assertSame(
+            'Plazo de 5 años: último contacto 2019-01-01.',
+            $this->foto()['eventos_titular'][1]['detalle'],
+        );
+    }
+
     public function testSiFallaElEventoLaPruebaSigueYNoSeCulpaALasMigraciones(): void
     {
         $this->suprimida(self::A);
