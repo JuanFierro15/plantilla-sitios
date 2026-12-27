@@ -240,6 +240,8 @@ Al suprimir:
 - Va solicitud por solicitud: si tiene varias, repítelo con cada radicado.
 - Registra antes las otras constancias (revocación, reclamo): después de
   suprimir ya no se aceptan para ese radicado.
+- Si le quedan otras solicitudes, comprueba que el caso también las nombra. Así su plazo cuenta
+  desde este contacto; si no, contaría desde uno más viejo y se podrían borrar antes de tiempo.
 - La prueba de la autorización se conserva, sin nombre ni teléfono. Díselo en la
   respuesta, con el motivo.
 - Después de responderle, borra también su conversación y su contacto de WhatsApp, y el
@@ -308,6 +310,11 @@ php servidor-formulario/titular.php vencidas
   [Atender una consulta o un reclamo](#atender-una-consulta-o-un-reclamo).
 - **Reclamos sin plazo, no se borran:** cuéntaselo al responsable de los datos.
 
+Mira también los casos sin cerrar, con la consulta de cada día de
+[Ver todo lo que se ha hecho](#4-ver-todo-lo-que-se-ha-hecho). Un caso que solo nombra
+solicitudes suprimidas no frena las otras de esa persona: si hay uno así, no borres nada hasta
+saber de quién es.
+
 **2. Mira cada una.** El sitio solo sabe de los formularios y de lo que anotaste: no ve
 WhatsApp, el correo ni quién es cliente. Saca el nombre y el teléfono en phpMyAdmin; no los
 copies a un archivo ni a una nota:
@@ -322,10 +329,18 @@ otras solicitudes.
 
 **Si tiene otras, decide por todas antes de borrar la primera,** también por las que no están en
 la lista. Al borrar una se pierde su teléfono, y si las demás lo tienen escrito de otra forma, ya
-nada dice que eran de la misma persona. Busca la última vez que se supo de ella: la más reciente
-entre las fechas de todas esas solicitudes, su `último contacto`,
-[sus eventos](#4-ver-todo-lo-que-se-ha-hecho), WhatsApp, el correo y las llamadas. Con esa
-fecha, pasa cada una por la tabla, y conserva primero las que haya que conservar.
+nada dice que eran de la misma persona.
+
+1. Mira que sean suyas, con la consulta de arriba. Si el nombre es otro y no está claro,
+   pregúntale al responsable.
+2. Si alguna tiene un caso abierto o es un reclamo sin plazo, no borres ninguna: cierra primero
+   el caso, o cuéntale al responsable que falta ese plazo.
+3. Busca la última vez que se supo de esa persona: la más reciente entre las fechas en que
+   llegaron todas, el `último contacto` de las que están en la lista,
+   [los eventos](#4-ver-todo-lo-que-se-ha-hecho) de cada una, que `buscar` no muestra, WhatsApp,
+   el correo y las llamadas. Los eventos `conservacion` y `vencimiento` no cuentan: los
+   anotaste tú.
+4. Con esa fecha, pasa cada una por la tabla, y conserva primero las que haya que conservar.
 
 | Qué encuentras | Qué haces |
 | --- | --- |
@@ -363,15 +378,16 @@ php servidor-formulario/titular.php borrar-vencida <radicado> --atendio "Nombre 
 Si no es el mismo, no borres nada y corrige `plazos_anios` en `config.php`.
 
 **5. Borra lo que el comando no toca:** el correo de aviso de esa solicitud y, si con ese
-teléfono no queda ninguna otra solicitud ni es de alguien que es o fue cliente, el chat y el
-contacto de WhatsApp, también en la lista de difusión.
+teléfono no queda ninguna otra solicitud, el chat y el contacto de WhatsApp, también en la lista
+de difusión. No los borres si son de un cliente, o de alguien que lo fue y todavía está en el
+plazo de un cliente de la sección 8.
 
 La prueba de la autorización se conserva, sin nombre ni teléfono.
 
 | Respuesta del comando | Qué hacer |
 | --- | --- |
 | `No se borró nada: …` | dice el motivo; si es la fecha, todavía no le toca |
-| `No se cambió nada: …` | la fecha ya pasó o es hoy (mira debajo de la tabla del paso 2), pasa de 20 años, o ya se conserva por más tiempo |
+| `No se cambió nada: …` | la fecha ya pasó o es hoy (mira debajo de la tabla del paso 2), pasa de 20 años (usa la fecha máxima que muestra), o ya se conserva por más tiempo |
 | `titular: configuracion invalida: plazos_anios.solicitudes.` | falta en `config.php`: copia los años de la sección 8, sin comillas, y comprueba con `php -l servidor-formulario/config.php` |
 | `titular: configuracion invalida: plazos_anios.reclamos.` | si la política no dice cuántos años, va `null`; compruébalo igual |
 | `titular: falta correr migrar.php.` | corre `php servidor-formulario/migrar.php` |
