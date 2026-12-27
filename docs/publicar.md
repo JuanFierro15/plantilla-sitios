@@ -404,7 +404,7 @@ Si el sitio está [retirado](#retirar-el-sitio), empieza por «Para ponerlo de n
      fi
      if [ -e servidor-formulario/config.php ]; then
        # Sin los comentarios: el ejemplo trae un dominio en uno.
-       tr '"' "'" < servidor-formulario/config.php | sed -E 's,(^|[^:])(//|/?\*|#).*,\1,' |
+       tr '"' "'" 2>/dev/null < servidor-formulario/config.php | sed -E 's,(^|[^:])(//|/?\*|#).*,\1,' |
          grep -qF -e "'https://$dominio'" -e "'https://$dominio/'" -e "'https://www.$dominio'" -e "'https://www.$dominio/'" || para "servidor-formulario/config.php no es de $dominio"
      fi
      dentro=$(find public_html -mindepth 1 -maxdepth 1 -name '?*.*' ! -type f)

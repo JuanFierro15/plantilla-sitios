@@ -121,8 +121,8 @@ final class GuiaPublicarTest extends TestCase
                 ['public_html/index.html' => self::NUESTRA, $privado => (string) file_get_contents(__DIR__ . '/../../servidor/privado/config.ejemplo.php')],
                 self::PRIVADO,
             ],
-            'servidor con este dominio solo en un comentario' => [
-                ['public_html/index.html' => self::NUESTRA, $privado => "<?php return ['origenes' => ['https://otro.com']]; // 'https://cliente.com'"],
+            'servidor con este dominio solo en comentarios' => [
+                ['public_html/index.html' => self::NUESTRA, $privado => "<?php\n/**\n * 'https://cliente.com'\n */\n# 'https://cliente.com'\nreturn ['origenes' => ['https://otro.com']]; // 'https://cliente.com'\n/* 'https://cliente.com' */"],
                 self::PRIVADO,
             ],
             'servidor con http' => [['public_html/index.html' => self::NUESTRA, $privado => $config('http://cliente.com')], self::PRIVADO],
@@ -433,6 +433,8 @@ final class GuiaPublicarTest extends TestCase
             'servidor de otro que termina igual' => $config("<?php return ['origenes' => ['https://micliente.com']];"),
             'servidor del ejemplo, sin llenar' => $config((string) file_get_contents(__DIR__ . '/../../servidor/privado/config.ejemplo.php')),
             'servidor vacío' => $config(''),
+            // Como root todo se lee: por eso es una carpeta.
+            'servidor que no se puede leer' => [['servidor-formulario/config.php/x' => ''], $privado],
             'servidor con http' => $config("<?php return ['origenes' => ['http://cliente.com']];"),
             'servidor de otro, con este en una línea de comentario' => $config("<?php return [\n    // Antes: 'https://cliente.com'.\n    'origenes' => ['https://otro.com'],\n];"),
             'servidor de otro, con este al final de la línea' => $config("<?php return ['origenes' => [\n    'https://otro.com', // 'https://cliente.com'\n]];"),
