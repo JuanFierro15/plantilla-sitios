@@ -15,7 +15,8 @@ final class ComandoTitular
         . ' | buscar <telefono>'
         . ' | vencidas'
         . ' | borrar-vencida <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]'
-        . ' | conservar <radicado> --hasta <AAAA-MM-DD> --atendio <nombre> --detalle <motivo>';
+        . ' | conservar <radicado> --hasta <AAAA-MM-DD> --atendio <nombre> --detalle <motivo>'
+        . ' | borrar-prueba <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]';
 
     private const CANALES = ['whatsapp', 'telefono', 'correo', 'formulario', 'presencial'];
 
@@ -58,7 +59,10 @@ final class ComandoTitular
             return $this->vencidas($argumentos);
         }
         if ($comando === 'borrar-vencida') {
-            return $this->borrarVencida($argumentos);
+            return $this->borrarPorPlazo($argumentos, static fn (Vencimientos $v): callable => $v->borrar(...));
+        }
+        if ($comando === 'borrar-prueba') {
+            return $this->borrarPorPlazo($argumentos, static fn (Vencimientos $v): callable => $v->borrarPrueba(...));
         }
         if ($comando === 'conservar') {
             return $this->conservar($argumentos);
@@ -224,23 +228,87 @@ final class ComandoTitular
                 $grupos[$grupo][] = implode('  ', $campos);
             }
 
-            $lineas = [];
-            foreach (array_filter($grupos) as $titulo => $solicitudes) {
-                array_push($lineas, $titulo, ...$solicitudes);
-            }
+            $lineas = self::conTitulos($grupos);
+            [$prueba, $pruebas] = self::pruebasVencidas($vencimientos);
 
             return new ResultadoTitular(0, implode("\n", [
-                'Plazos: solicitudes ' . Vencimientos::anios($plazos['solicitudes']) . "; reclamos {$reclamos}.",
+                'Plazos: solicitudes ' . Vencimientos::anios($plazos['solicitudes'])
+                    . "; reclamos {$reclamos}; prueba {$prueba}.",
                 ...($lineas === [] ? ['Ninguna solicitud ha vencido.'] : $lineas),
+                ...$pruebas,
             ]));
         });
     }
 
     /**
+     * El plazo de la prueba, para la primera línea de `vencidas`, y sus grupos.
+     * Un problema con las pruebas no quita la lista de solicitudes.
+     *
+     * @return array{string, list<string>}
+     */
+    private static function pruebasVencidas(Vencimientos $vencimientos): array
+    {
+        try {
+            $plazo = $vencimientos->plazoPrueba();
+        } catch (InvalidArgumentException) {
+            return ['no válida (de 3 a 20)', []];
+        }
+        if ($plazo === null) {
+            return ['sin definir', []];
+        }
+        try {
+            $pruebas = $vencimientos->evaluarPruebas($plazo);
+        } catch (PDOException $excepcion) {
+            if (!self::faltaTabla($excepcion, 'conservar_pruebas')) {
+                throw $excepcion;
+            }
+
+            return [Vencimientos::anios($plazo), ['Pruebas de autorización: falta correr migrar.php.']];
+        }
+
+        $borrables = 'Pruebas de autorización que ya se pueden borrar:';
+        $esperan = 'Pruebas que esperan, por un caso abierto:';
+        $grupos = [$borrables => [], $esperan => []];
+        foreach ($pruebas as $prueba) {
+            if (
+                !$prueba['tienePrueba'] || !$prueba['vencida'] || !$prueba['permitida']
+                || $prueba['conservada'] !== null
+            ) {
+                continue;
+            }
+            $linea = "{$prueba['radicado']}  datos borrados {$prueba['borrados']}  venció {$prueba['vence']}";
+            if ($prueba['casos'] === []) {
+                $grupos[$borrables][] = $linea;
+            } else {
+                $grupos[$esperan][] = $linea . '  casos ' . implode(', ', $prueba['casos']);
+            }
+        }
+
+        return [Vencimientos::anios($plazo), self::conTitulos($grupos)];
+    }
+
+    /**
+     * @param array<string, list<string>> $grupos
+     * @return list<string> cada título con sus líneas, sin los grupos vacíos
+     */
+    private static function conTitulos(array $grupos): array
+    {
+        $lineas = [];
+        foreach (array_filter($grupos) as $titulo => $filas) {
+            array_push($lineas, $titulo, ...$filas);
+        }
+
+        return $lineas;
+    }
+
+    /**
+     * `borrar-vencida` y `borrar-prueba` reciben lo mismo.
+     *
      * @param list<string> $argumentos
+     * @param callable(Vencimientos): callable $metodo el que borra, de ese Vencimientos
      * @return array{codigo: int, salida: string, error: string}
      */
-    private function borrarVencida(array $argumentos): array
+    private function borrarPorPlazo(array $argumentos, callable $metodo): array
     {
         if ($argumentos === [] || str_starts_with($argumentos[0], '--')) {
             return $this->errorArgumentos('Falta el radicado.');
@@ -261,14 +329,14 @@ final class ComandoTitular
         if ($plazo !== null && preg_match('/^(?:[1-9]|1[0-9]|20)$/D', $plazo) !== 1) {
             return $this->errorArgumentos('El plazo no es válido.');
         }
-        // El evento agrega antes el plazo y el último contacto: caben en los 1000 de la columna.
+        // El evento agrega antes el plazo y una fecha: caben en los 1000 de la columna.
         $detalle = $opciones['detalle'] ?? null;
         if ($detalle !== null && mb_strlen($detalle, 'UTF-8') > 900) {
             return $this->errorArgumentos('El detalle no puede pasar de 900 caracteres.');
         }
 
         return $this->conVencimientos(
-            static fn (Vencimientos $vencimientos): ResultadoTitular => $vencimientos->borrar(
+            static fn (Vencimientos $vencimientos): ResultadoTitular => $metodo($vencimientos)(
                 $radicado,
                 $atendio,
                 $plazo === null ? null : (int) $plazo,
@@ -339,13 +407,21 @@ final class ComandoTitular
                 "titular: configuracion invalida: {$excepcion->getMessage()}.",
             );
         } catch (PDOException $excepcion) {
-            if ($excepcion->getCode() !== '42S02' || !str_contains($excepcion->getMessage(), 'conservar_solicitudes')) {
+            if (
+                !self::faltaTabla($excepcion, 'conservar_solicitudes')
+                && !self::faltaTabla($excepcion, 'conservar_pruebas')
+            ) {
                 throw $excepcion;
             }
-            $resultado = new ResultadoTitular(1, 'titular: falta correr migrar.php.');
+            $resultado = new ResultadoTitular(1, Vencimientos::FALTA_MIGRAR);
         }
 
         return $this->desdeResultado($resultado);
+    }
+
+    private static function faltaTabla(PDOException $excepcion, string $tabla): bool
+    {
+        return $excepcion->getCode() === '42S02' && str_contains($excepcion->getMessage(), $tabla);
     }
 
     /**

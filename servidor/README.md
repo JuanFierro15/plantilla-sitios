@@ -21,9 +21,17 @@ por qué, y sirve para un hosting distinto:
      disparadores. Las migraciones de `servidor/migraciones/` crean las tablas
      (`001_tablas.sql`) y dos disparadores sobre `consentimientos`
      (`002_disparadores_consentimientos.sql`) que impiden editar o borrar
-     consentimientos: solo se pueden insertar. La última
+     consentimientos: solo se pueden insertar. La siguiente
      (`003_vencimiento.sql`) agrega lo que usa el borrado por plazo: dos tipos
-     de evento y la tabla `conservar_solicitudes`. Para crear disparadores, MySQL
+     de evento y la tabla `conservar_solicitudes`. Las dos últimas permiten
+     borrar un consentimiento cuando vence. `004_vencimiento_consentimientos.sql`
+     agrega la tabla `conservar_pruebas`, un disparador que pone
+     `suprimida_utc` con el reloj de la base y otro que solo deja borrar un
+     consentimiento 3 años o más después de esa fecha;
+     `005_quitar_candado_total.sql` quita el disparador de la 002 que nunca
+     dejaba borrar. Va aparte para que siempre haya uno puesto. Los
+     disparadores corren con los permisos del usuario que los creó: no lo
+     borres ni le quites permisos. Para crear disparadores, MySQL
      pide el privilegio `TRIGGER` y, si el registro binario está activado,
      además `SUPER` o `log_bin_trust_function_creators = 1`; el usuario del
      sitio no debe tener permisos para crear ni borrar disparadores.
@@ -71,9 +79,12 @@ por qué, y sirve para un hosting distinto:
      copia de la sección 8 de la política de datos de ese sitio; con `null` no
      se borra nada por plazo. `reclamos` es para los tipos `pqr` y
      `datos-personales`; con `null` no se borran por plazo, solo se listan
-     aparte. Un `config.php` que ya existía no trae esta clave: agrégala y
-     comprueba el archivo con `php -l config.php`. Solo la usan `vencidas` y
-     `borrar-vencida`.
+     aparte. `prueba` son los años que se guarda el consentimiento después de
+     borrar los datos, según esa misma sección 8: un entero de 3 a 20, porque la
+     base no lo deja borrar antes de 3; con `null` no se borra. Un `config.php`
+     que ya existía no trae estas claves: agrégalas y comprueba el archivo con
+     `php -l config.php`. Solo las usan `vencidas`, `borrar-vencida` y
+     `borrar-prueba`, que solo necesita `prueba`.
    - `vigentes`: ruta al archivo `vigentes.json` (por ejemplo
      `__DIR__ . '/vigentes.json'`).
    - `base_datos`: conexión MySQL con el usuario del sitio (`sitio_web`).
@@ -108,7 +119,7 @@ por qué, y sirve para un hosting distinto:
    pendientes, no cambia nada.
 
    Para suprimir datos, registrar eventos, buscar solicitudes por teléfono y
-   borrar las que pasaron su plazo, `php titular.php` se corre desde la misma
+   borrar lo que pasó su plazo, `php titular.php` se corre desde la misma
    carpeta y solo funciona en la línea de comandos. Los comandos que acepta su
    ayuda son:
 
@@ -119,6 +130,7 @@ por qué, y sirve para un hosting distinto:
    php titular.php vencidas
    php titular.php borrar-vencida <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]
    php titular.php conservar <radicado> --hasta <AAAA-MM-DD> --atendio <nombre> --detalle <motivo>
+   php titular.php borrar-prueba <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]
    ```
 
    Los canales válidos son `whatsapp`, `telefono`, `correo`, `formulario` y
@@ -151,7 +163,8 @@ por qué, y sirve para un hosting distinto:
    no cambia nada. Cuenta desde el último contacto de la persona, en cualquiera
    de sus solicitudes. Muestra aparte las que esperan por un caso abierto y los
    reclamos sin plazo, y deja fuera las que tienen en `conservar_solicitudes`
-   una fecha posterior a hoy.
+   una fecha posterior a hoy. Al final lista las pruebas de autorización que
+   pasaron el plazo de `prueba`, y las que esperan por un caso abierto.
 
    `borrar-vencida` borra una. Hace las mismas comprobaciones que la lista, y
    si alguna falla dice cuál y no borra nada. Sin `--plazo` solo muestra las
@@ -165,11 +178,19 @@ por qué, y sirve para un hosting distinto:
    `conservar` saca una solicitud de la lista hasta la fecha que se le dé, a lo
    más 20 años, y registra un evento `conservacion`. Es para quien es cliente o
    siguió escribiendo. Solo alarga: una fecha anterior a la que ya tiene no
-   cambia nada. Cuándo usar cada uno está en
+   cambia nada. En una solicitud ya suprimida conserva la prueba de la
+   autorización, en `conservar_pruebas`.
+
+   `borrar-prueba` borra el consentimiento de una solicitud suprimida cuando
+   pasó el plazo de `prueba`, contado desde que se borraron sus datos. Funciona
+   como `borrar-vencida`: sin `--plazo` solo muestra, no se puede deshacer y
+   registra un evento `vencimiento`. No borra si la prueba se conserva, si hay un
+   caso abierto que nombra ese radicado o ninguno que exista, o si el disparador
+   de la base todavía no lo deja. Cuándo usar cada uno está en
    [docs/operacion.md](../docs/operacion.md#una-vez-al-mes-borrar-lo-que-venció).
 
-   Si uno de los tres dice `titular: falta correr migrar.php.`, falta la
-   migración 003.
+   Si uno de los cuatro dice `titular: falta correr migrar.php.`, falta la
+   migración 003, la 004 o la 005.
 
 6. **Pruebas.** `npm run test:servidor` corre las pruebas PHPUnit del servidor
    contra MySQL 8.0 y Mailpit en Docker. Necesita Docker instalado y no usa tu

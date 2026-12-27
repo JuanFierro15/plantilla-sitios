@@ -246,7 +246,7 @@ final class VencimientosTest extends TestCase
         foreach ([1 => '1 año', 20 => '20 años'] as $plazo => $texto) {
             $plazos = ['solicitudes' => $plazo, 'reclamos' => $plazo];
             $salida = $this->correr(['vencidas'], $plazos)['salida'];
-            $this->assertStringStartsWith("Plazos: solicitudes {$texto}; reclamos {$texto}.\n", $salida);
+            $this->assertStringStartsWith("Plazos: solicitudes {$texto}; reclamos {$texto}; prueba sin definir.\n", $salida);
             $this->assertSame([self::BORRABLES => [self::A, self::B]], $this->grupos($plazos));
         }
         $this->assertSame(
@@ -263,7 +263,7 @@ final class VencimientosTest extends TestCase
     {
         $ejemplo = require dirname(__DIR__, 2) . '/servidor/privado/config.ejemplo.php';
 
-        $this->assertSame(['solicitudes' => null, 'reclamos' => null], $ejemplo['plazos_anios'] ?? null);
+        $this->assertSame(['solicitudes' => null, 'reclamos' => null, 'prueba' => null], $ejemplo['plazos_anios'] ?? null);
     }
 
     // --- Cuándo vence ---
@@ -311,7 +311,7 @@ final class VencimientosTest extends TestCase
             );
             $this->assertSame(0, $borrado['codigo'], $borrado['error']);
         } else {
-            $this->assertSame("Plazos: solicitudes {$anios}; reclamos sin definir.\nNinguna solicitud ha vencido.\n", $lista);
+            $this->assertSame("Plazos: solicitudes {$anios}; reclamos sin definir; prueba sin definir.\nNinguna solicitud ha vencido.\n", $lista);
             $this->afirmarRechazo(
                 'No se borró nada: ' . self::A . " no ha vencido. Último contacto: {$ultimo}. Plazo: {$anios}. Vence: {$vence}.",
                 $borrado,
@@ -686,7 +686,7 @@ final class VencimientosTest extends TestCase
             [
                 'codigo' => 0,
                 'salida' => <<<'TEXTO'
-                    Plazos: solicitudes 7 años; reclamos sin definir.
+                    Plazos: solicitudes 7 años; reclamos sin definir; prueba sin definir.
                     Se pueden borrar, después de mirarlas:
                     PH-20190101-0002  llegó 2019-01-01  último contacto 2019-01-01  venció 2026-01-01  cotizacion  agora
                     PH-20190101-0003  llegó 2019-01-01  último contacto 2019-01-01  venció 2026-01-01  cotizacion  agora
@@ -716,7 +716,7 @@ final class VencimientosTest extends TestCase
             $this->assertSame(
                 [
                     'codigo' => 0,
-                    'salida' => "Plazos: solicitudes 7 años; reclamos 5 años.\nNinguna solicitud ha vencido.\n",
+                    'salida' => "Plazos: solicitudes 7 años; reclamos 5 años; prueba sin definir.\nNinguna solicitud ha vencido.\n",
                     'error' => '',
                 ],
                 $this->correr(['vencidas'], ['solicitudes' => 7, 'reclamos' => 5]),
@@ -934,9 +934,12 @@ final class VencimientosTest extends TestCase
             . "'Agente', 'https://pharos.example/', 1, 'a', 'Términos', 1, 'b', 'Datos', 1, 0, 'Publicidad', 'web')",
         );
         $antes = $this->foto();
+        $pdo = Soporte::pdoSitio();
+        $pdo->exec('SET TIMESTAMP = ' . RelojFijo::utc(self::AHORA)->getTimestamp());
 
         $resultado = $this->correr(
             ['borrar-vencida', self::A, '--atendio', 'Juan Pérez', '--plazo', '7', '--detalle', 'Revisión de junio'],
+            pdo: $pdo,
         );
 
         $this->assertSame(0, $resultado['codigo'], $resultado['error']);
@@ -1094,7 +1097,8 @@ final class VencimientosTest extends TestCase
         $this->assertStringEndsWith(
             ' | buscar <telefono> | vencidas'
             . ' | borrar-vencida <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]'
-            . " | conservar <radicado> --hasta <AAAA-MM-DD> --atendio <nombre> --detalle <motivo>\n",
+            . ' | conservar <radicado> --hasta <AAAA-MM-DD> --atendio <nombre> --detalle <motivo>'
+            . " | borrar-prueba <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]\n",
             $resultado['error'],
         );
         $this->assertSame($antes, $this->foto());

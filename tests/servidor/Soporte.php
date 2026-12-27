@@ -67,6 +67,7 @@ final class Soporte
         $pdo->exec('TRUNCATE TABLE consecutivos');
         $pdo->exec('TRUNCATE TABLE eventos_titular');
         $pdo->exec('TRUNCATE TABLE conservar_solicitudes');
+        $pdo->exec('TRUNCATE TABLE conservar_pruebas');
         $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
     }
 

@@ -49,18 +49,37 @@ final class Titular
      * Bloquea la solicitud hasta el final de la transacción, que abre quien
      * llama. Devuelve el rechazo si no existe o ya estaba suprimida.
      */
-    public function bloquear(string $radicado): ?ResultadoTitular
+    private function bloquear(string $radicado): ?ResultadoTitular
+    {
+        return match ($this->bloquearEstado($radicado)) {
+            null => self::noExiste($radicado),
+            'suprimida' => self::yaSuprimida($radicado),
+            default => null,
+        };
+    }
+
+    /**
+     * Bloquea igual, y devuelve el estado de la solicitud o null si no existe.
+     */
+    public function bloquearEstado(string $radicado): ?string
     {
         $consulta = $this->pdo->prepare(
             'SELECT estado FROM solicitudes WHERE radicado = ? FOR UPDATE',
         );
         $consulta->execute([$radicado]);
+        $estado = $consulta->fetchColumn();
 
-        return match ($consulta->fetchColumn()) {
-            false => new ResultadoTitular(3, "No existe la solicitud {$radicado}."),
-            'suprimida' => new ResultadoTitular(4, "La solicitud {$radicado} ya estaba suprimida."),
-            default => null,
-        };
+        return $estado === false ? null : $estado;
+    }
+
+    public static function noExiste(string $radicado): ResultadoTitular
+    {
+        return new ResultadoTitular(3, "No existe la solicitud {$radicado}.");
+    }
+
+    public static function yaSuprimida(string $radicado): ResultadoTitular
+    {
+        return new ResultadoTitular(4, "La solicitud {$radicado} ya estaba suprimida.");
     }
 
     /**

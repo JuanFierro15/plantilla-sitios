@@ -141,7 +141,9 @@ nombre: anótalos completos):
 
 1. Crea la base `sitio`.
 2. Crea el usuario `admin` con una clave generada por cPanel. Agrégalo a la
-   base con **ALL PRIVILEGES**. Solo se usa para crear las tablas.
+   base con **ALL PRIVILEGES**. Crea las tablas y los disparadores. **Después no lo borres
+   ni le quites permisos:** la base corre los disparadores con los suyos, y sin él no se
+   puede suprimir una solicitud ni borrar nada por plazo.
 3. Crea el usuario `web` con otra clave. Agrégalo a la base y marca **solo**
    `SELECT`, `INSERT`, `UPDATE` y `DELETE`. Es el que usa la página.
 
@@ -214,7 +216,7 @@ nueva. Edita `config.php` y cambia:
 | `origenes` | `https://<dominio>`; si `www` también abre el sitio, agrega `https://www.<dominio>` |
 | `sal_ip` | la sal que salió arriba; no se cambia después |
 | `prefijo_radicado` | de 2 a 4 letras mayúsculas sin tilde que identifiquen al cliente; no se cambia después |
-| `plazos_anios` | en `solicitudes`, los años que dice la sección 8 de la política de datos de este sitio, contados desde el último contacto (un entero de 1 a 20, sin comillas); en `reclamos`, los años para los reclamos y las solicitudes sobre datos personales, o `null` si no hay un plazo definido |
+| `plazos_anios` | en `solicitudes`, los años que dice la sección 8 de la política de datos de este sitio, contados desde el último contacto (un entero de 1 a 20, sin comillas); en `reclamos`, los años para los reclamos y las solicitudes sobre datos personales, o `null` si no hay un plazo definido; en `prueba`, los años que esa sección 8 guarda la prueba de la autorización después de borrar los datos (un entero de 3 a 20: la base no la deja borrar antes de 3), o `null` si no se va a borrar |
 | `base_datos` | nombre completo de la base, y usuario y clave de `web` |
 | `base_datos_admin` | la misma base, y usuario y clave de `admin` |
 | `correo` | `host`, `usuario` y `contrasena` del paso 4; `puerto` 465 y `seguridad` `smtps`; en `remitente`, la misma cuenta de `usuario` (con otra, el servidor de correo puede rechazar el aviso); en `destinatarios`, a quién le llegan los avisos |
@@ -234,14 +236,16 @@ php servidor-formulario/migrar.php
 ```
 
 Debe decir `Migraciones aplicadas: 001_tablas.sql,
-002_disparadores_consentimientos.sql, 003_vencimiento.sql`. Si lo repites, dice
+002_disparadores_consentimientos.sql, 003_vencimiento.sql,
+004_vencimiento_consentimientos.sql, 005_quitar_candado_total.sql`. Si lo repites, dice
 `Sin migraciones pendientes.`
 
-**Si falla en la 002 con el error 1419** (`You do not have the SUPER
+**Si falla en la 002 o en la 004 con el error 1419** (`You do not have the SUPER
 privilege and binary logging is enabled`), el hosting no deja crear
 disparadores. Pide al soporte que encienda `log_bin_trust_function_creators` y
-vuelve a correr el mismo comando: continúa donde quedó. **No publiques sin esa
-migración**: sin ella, el registro de autorizaciones se podría editar.
+vuelve a correr el mismo comando: continúa donde quedó. **No publiques sin esas
+migraciones**: la 002 no deja editar el registro de autorizaciones, y la 004 no deja
+borrar una autorización antes de tiempo.
 
 ## 8. Comprobaciones
 
@@ -334,6 +338,16 @@ No borres la demo hasta que pasen todas.
 
   Debe fallar con `consentimientos es solo de insercion`. Si no falla, la
   migración 002 no quedó: vuelve al paso 7.
+
+- [ ] **(formulario) Tampoco se puede borrar.** Antes de suprimirla, con el mismo radicado:
+
+  ```sql
+  DELETE FROM consentimientos WHERE radicado = '<radicado>';
+  ```
+
+  Debe fallar con `consentimientos es solo de insercion hasta que venza el plazo tras
+  suprimir la solicitud`. Si no falla, o falla con otro mensaje, falta la migración 004 o la
+  005: vuelve al paso 7. Si alcanzó a borrarla, repite estas comprobaciones con otro envío.
 
 - [ ] **(formulario) Suprime esa solicitud de prueba:**
 

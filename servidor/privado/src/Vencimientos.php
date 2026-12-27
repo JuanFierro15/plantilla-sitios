@@ -8,18 +8,25 @@ use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
 use PDO;
+use PDOException;
 use RuntimeException;
 use Throwable;
 
 /**
- * Decide qué solicitudes ya pasaron el plazo de la política de datos. La lista
- * y el borrado usan la misma función: evaluar().
+ * Decide qué solicitudes ya pasaron el plazo de la política de datos, y qué
+ * pruebas de autorización pasaron el suyo. La lista y el borrado usan la misma
+ * función: evaluar() y evaluarPruebas().
  */
 final class Vencimientos
 {
+    public const FALTA_MIGRAR = 'titular: falta correr migrar.php.';
+
     private const RECLAMOS = ['pqr', 'datos-personales'];
 
     private const PLAZO_MAXIMO = 20;
+
+    /** Los años que exige el disparador de la migración 004. */
+    private const PLAZO_MINIMO_PRUEBA = 3;
 
     private readonly Titular $titular;
 
@@ -51,6 +58,19 @@ final class Vencimientos
         }
 
         return ['solicitudes' => $solicitudes, 'reclamos' => $reclamos];
+    }
+
+    /**
+     * Años que se guarda la prueba después de borrar los datos; null sin definir.
+     */
+    public function plazoPrueba(): ?int
+    {
+        $prueba = is_array($this->plazos) ? $this->plazos['prueba'] ?? null : null;
+        if ($prueba !== null && !self::plazoValido($prueba, self::PLAZO_MINIMO_PRUEBA)) {
+            throw new InvalidArgumentException('plazos_anios.prueba');
+        }
+
+        return $prueba;
     }
 
     /**
@@ -97,13 +117,7 @@ final class Vencimientos
             }
         }
 
-        $conservadas = [];
-        foreach ($this->pdo->query('SELECT radicado, hasta FROM conservar_solicitudes') as $fila) {
-            if ($fila['hasta'] > $hoy) {
-                $conservadas[strtoupper($fila['radicado'])] = $fila['hasta'];
-            }
-        }
-
+        $conservadas = $this->conservadas('conservar_solicitudes', $hoy);
         $casos = $this->casosPorPersona($existentes, $personas);
 
         $resultado = [];
@@ -116,8 +130,7 @@ final class Vencimientos
             $esReclamo = in_array($fila['tipo'], self::RECLAMOS, true);
             $plazo = $esReclamo ? $plazos['reclamos'] ?? $plazos['solicitudes'] : $plazos['solicitudes'];
             $ultimo = self::fechaBogota($ultimos[$persona]);
-            // Un 29 de febrero pasa al 1 de marzo.
-            $vence = (new DateTimeImmutable($ultimo))->modify("+{$plazo} years")->format('Y-m-d');
+            $vence = self::vence($ultimo, $plazo);
             $resultado[$radicado] = [
                 'radicado' => $fila['radicado'],
                 'persona' => $persona,
@@ -133,10 +146,67 @@ final class Vencimientos
                 'casos' => $casos[$persona] ?? [],
             ];
         }
-        uasort(
-            $resultado,
-            static fn (array $a, array $b): int => [$a['vence'], $a['radicado']] <=> [$b['vence'], $b['radicado']],
-        );
+        uasort($resultado, self::porVencimiento(...));
+
+        return $resultado;
+    }
+
+    /**
+     * Todas las solicitudes suprimidas, por fecha de vencimiento de la prueba y
+     * radicado. La llave es el radicado en mayúsculas; las fechas son de Bogotá.
+     *
+     * @param int $plazo el de plazoPrueba()
+     * @return array<string, array{
+     *     radicado: string, tienePrueba: bool, borrados: string|null, vence: string|null,
+     *     vencida: bool, permitida: bool, conservada: string|null, casos: list<int>
+     * }>
+     */
+    public function evaluarPruebas(int $plazo): array
+    {
+        $hoy = self::fechaBogota($this->titular->ahoraUtc());
+
+        // `permitida` es la condición del disparador consentimientos_borrar_vencidos
+        // (migración 004), con el reloj de la base: si cambia una, cambia la otra.
+        $filas = $this->pdo->query(
+            'SELECT s.radicado, s.estado, s.suprimida_utc, '
+            . 'EXISTS (SELECT 1 FROM consentimientos c WHERE c.radicado = s.radicado) AS tiene_prueba, '
+            . 's.suprimida_utc <= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 3 YEAR) AS permitida '
+            . 'FROM solicitudes s',
+        )->fetchAll();
+        $existentes = [];
+        $suprimidas = [];
+        foreach ($filas as $fila) {
+            $radicado = strtoupper($fila['radicado']);
+            $existentes[$radicado] = true;
+            if ($fila['estado'] === 'suprimida') {
+                $suprimidas[$radicado] = $radicado;
+            }
+        }
+
+        $conservadas = $this->conservadas('conservar_pruebas', $hoy);
+        // Sin teléfono, cada suprimida cuenta como una persona distinta.
+        $casos = $this->casosPorPersona($existentes, $suprimidas);
+
+        $resultado = [];
+        foreach ($filas as $fila) {
+            $radicado = strtoupper($fila['radicado']);
+            if (!isset($suprimidas[$radicado])) {
+                continue;
+            }
+            $borrados = $fila['suprimida_utc'] === null ? null : self::fechaBogota($fila['suprimida_utc']);
+            $vence = $borrados === null ? null : self::vence($borrados, $plazo);
+            $resultado[$radicado] = [
+                'radicado' => $fila['radicado'],
+                'tienePrueba' => (bool) $fila['tiene_prueba'],
+                'borrados' => $borrados,
+                'vence' => $vence,
+                'vencida' => $vence !== null && $hoy > $vence,
+                'permitida' => (bool) $fila['permitida'],
+                'conservada' => $conservadas[$radicado] ?? null,
+                'casos' => $casos[$radicado] ?? [],
+            ];
+        }
+        uasort($resultado, self::porVencimiento(...));
 
         return $resultado;
     }
@@ -147,13 +217,28 @@ final class Vencimientos
 
         return $this->conBloqueo(
             $radicado,
-            fn (): ResultadoTitular => $this->borrarBloqueada($radicado, $atendio, $plazo, $detalle),
+            fn (string $estado): ResultadoTitular => $estado === 'suprimida'
+                ? Titular::yaSuprimida($radicado)
+                : $this->borrarBloqueada($radicado, $atendio, $plazo, $detalle),
+        );
+    }
+
+    public function borrarPrueba(string $radicado, string $atendio, ?int $plazo, ?string $detalle): ResultadoTitular
+    {
+        $prueba = $this->plazoPrueba() ?? throw new InvalidArgumentException('plazos_anios.prueba');
+
+        return $this->conBloqueo(
+            $radicado,
+            fn (string $estado): ResultadoTitular => $estado === 'suprimida'
+                ? $this->borrarPruebaBloqueada($radicado, $atendio, $prueba, $plazo, $detalle)
+                : new ResultadoTitular(5, "No se borró nada: los datos de {$radicado} no se han borrado."),
         );
     }
 
     /**
      * No sale en la lista ni se borra antes de esa fecha. Solo se puede
      * alargar: puede haberla puesto conservarLasDemas(), y ya no se sabría por qué.
+     * Si ya está suprimida, lo que se conserva es la prueba de la autorización.
      */
     public function conservar(string $radicado, string $hasta, string $atendio, string $motivo): ResultadoTitular
     {
@@ -164,38 +249,56 @@ final class Vencimientos
             return new ResultadoTitular(5, "No se cambió nada: la fecha va después de hoy ({$hoy}) y hasta {$maxima}.");
         }
 
-        return $this->conBloqueo($radicado, function () use ($radicado, $hasta, $atendio, $motivo, $ahora) {
-            $consulta = $this->pdo->prepare('SELECT hasta FROM conservar_solicitudes WHERE radicado = ?');
-            $consulta->execute([$radicado]);
-            $anterior = $consulta->fetchColumn();
-            if ($anterior !== false && $anterior >= $hasta) {
-                return new ResultadoTitular(5, "No se cambió nada: {$radicado} ya se conserva hasta {$anterior}.");
+        return $this->conBloqueo($radicado, function (string $estado) use ($radicado, $hasta, $atendio, $motivo, $ahora) {
+            $suprimida = $estado === 'suprimida';
+            $tabla = $suprimida ? 'conservar_pruebas' : 'conservar_solicitudes';
+            // Primero la tabla: si falta, se dice eso aunque tampoco haya prueba.
+            $anterior = $this->valor("SELECT hasta FROM {$tabla} WHERE radicado = ?", $radicado);
+            if ($suprimida && $this->valor('SELECT 1 FROM consentimientos WHERE radicado = ? LIMIT 1', $radicado) === false) {
+                return new ResultadoTitular(4, "{$radicado} ya está suprimida y no tiene prueba que conservar.");
             }
-            $this->anotarConservacion($radicado, $hasta);
+            if ($anterior !== false && $anterior >= $hasta) {
+                $cual = $suprimida ? "la prueba de {$radicado}" : $radicado;
+
+                return new ResultadoTitular(5, "No se cambió nada: {$cual} ya se conserva hasta {$anterior}.");
+            }
+            $this->anotarConservacion($radicado, $hasta, $tabla);
             $this->titular->insertarEvento(
                 'conservacion',
                 $radicado,
                 $ahora,
                 'interno',
                 $atendio,
-                "Hasta {$hasta}: {$motivo}",
+                ($suprimida ? 'Prueba, hasta' : 'Hasta') . " {$hasta}: {$motivo}",
             );
 
-            return new ResultadoTitular(0, "Solicitud {$radicado}: se conserva hasta {$hasta}.");
+            return new ResultadoTitular(0, $suprimida
+                ? "{$radicado} ya está suprimida: sus datos no se recuperan. "
+                    . "Se conserva la prueba de la autorización hasta {$hasta}."
+                : "Solicitud {$radicado}: se conserva hasta {$hasta}.");
         });
+    }
+
+    private function valor(string $consulta, string $radicado): mixed
+    {
+        $sentencia = $this->pdo->prepare($consulta);
+        $sentencia->execute([$radicado]);
+
+        return $sentencia->fetchColumn();
     }
 
     /**
      * Primero se bloquea: lo que se lea después ya trae lo que otro comando
      * alcanzó a anotar sobre esta solicitud.
      *
-     * @param callable(): ResultadoTitular $accion
+     * @param callable(string): ResultadoTitular $accion recibe el estado de la solicitud
      */
     private function conBloqueo(string $radicado, callable $accion): ResultadoTitular
     {
         $this->pdo->beginTransaction();
         try {
-            $resultado = $this->titular->bloquear($radicado) ?? $accion();
+            $estado = $this->titular->bloquearEstado($radicado);
+            $resultado = $estado === null ? Titular::noExiste($radicado) : $accion($estado);
             $this->pdo->commit();
 
             return $resultado;
@@ -224,9 +327,8 @@ final class Vencimientos
             !$solicitud['vencida'] => "{$radicado} no ha vencido. Último contacto: {$solicitud['ultimo']}. "
                 . "Plazo: {$anios}. Vence: {$solicitud['vence']}.",
             $solicitud['conservada'] !== null => "{$radicado} se conserva hasta {$solicitud['conservada']}.",
-            $solicitud['casos'] !== [] => 'hay casos abiertos (' . implode(', ', $solicitud['casos']) . ').',
-            $plazo !== null && $plazo !== $solicitud['plazo'] => "escribiste {$plazo} y config.php dice "
-                . "{$solicitud['plazo']}. Compara los dos con la sección 8 de la política.",
+            $solicitud['casos'] !== [] => self::casosAbiertos($solicitud['casos']),
+            $plazo !== null && $plazo !== $solicitud['plazo'] => self::otroPlazo($plazo, $solicitud['plazo']),
             default => null,
         };
         if ($rechazo !== null) {
@@ -237,8 +339,7 @@ final class Vencimientos
                 0,
                 "Todavía no se borró nada. {$radicado}: último contacto {$solicitud['ultimo']}, "
                 . "plazo {$anios}, venció {$solicitud['vence']}.\n"
-                . 'Compara ese plazo con la sección 8 de la política. '
-                . "Si es el mismo, repite el comando con --plazo {$solicitud['plazo']}.",
+                . self::repetirConPlazo($solicitud['plazo']),
             );
         }
 
@@ -255,6 +356,87 @@ final class Vencimientos
         return new ResultadoTitular(0, "Solicitud {$radicado} borrada por plazo ({$anios}).");
     }
 
+    private function borrarPruebaBloqueada(
+        string $radicado,
+        string $atendio,
+        int $plazoPrueba,
+        ?int $plazo,
+        ?string $detalle,
+    ): ResultadoTitular {
+        $prueba = $this->evaluarPruebas($plazoPrueba)[$radicado];
+        if (!$prueba['tienePrueba']) {
+            return new ResultadoTitular(4, "{$radicado} ya no tiene prueba de la autorización.");
+        }
+        $anios = self::anios($plazoPrueba);
+        $rechazo = match (true) {
+            $prueba['borrados'] === null => "{$radicado} no tiene la fecha en que se borraron sus datos.",
+            !$prueba['vencida'] => "la prueba de {$radicado} no ha vencido. Datos borrados: {$prueba['borrados']}. "
+                . "Plazo: {$anios}. Vence: {$prueba['vence']}.",
+            $prueba['conservada'] !== null => "la prueba de {$radicado} se conserva hasta {$prueba['conservada']}.",
+            $prueba['casos'] !== [] => self::casosAbiertos($prueba['casos']),
+            !$prueba['permitida'] => "la base todavía no deja borrar la prueba de {$radicado}. "
+                . 'Revisa la fecha del servidor o vuelve a intentarlo mañana.',
+            $plazo !== null && $plazo !== $plazoPrueba => self::otroPlazo($plazo, $plazoPrueba),
+            default => null,
+        };
+        if ($rechazo !== null) {
+            return new ResultadoTitular(5, "No se borró nada: {$rechazo}");
+        }
+        if ($plazo === null) {
+            $hoy = self::fechaBogota($this->titular->ahoraUtc());
+            $datos = $this->conservadas('conservar_solicitudes', $hoy)[$radicado] ?? null;
+
+            return new ResultadoTitular(
+                0,
+                "Todavía no se borró nada. {$radicado}: datos borrados {$prueba['borrados']}, "
+                . "plazo {$anios}, venció {$prueba['vence']}.\n"
+                . ($datos === null ? '' : "Sus datos tenían una fecha para conservarse hasta {$datos}: "
+                    . "confirma que ya no haga falta.\n")
+                . self::repetirConPlazo($plazoPrueba),
+            );
+        }
+
+        try {
+            $this->pdo->prepare('DELETE FROM consentimientos WHERE radicado = ?')->execute([$radicado]);
+        } catch (PDOException $excepcion) {
+            if ($excepcion->getCode() !== '45000') {
+                throw $excepcion;
+            }
+
+            // La base la deja borrar, así que la frenó el candado que quita la 005.
+            return new ResultadoTitular(1, self::FALTA_MIGRAR);
+        }
+        $this->titular->insertarEvento(
+            'vencimiento',
+            $radicado,
+            $this->titular->ahoraUtc(),
+            'interno',
+            $atendio,
+            rtrim("Prueba de la autorización, plazo de {$anios}: datos borrados el {$prueba['borrados']}. {$detalle}"),
+        );
+
+        return new ResultadoTitular(0, "Prueba de la autorización de {$radicado} borrada por plazo ({$anios}).");
+    }
+
+    /**
+     * @param list<int> $casos
+     */
+    private static function casosAbiertos(array $casos): string
+    {
+        return 'hay casos abiertos (' . implode(', ', $casos) . ').';
+    }
+
+    private static function otroPlazo(int $escrito, int $plazo): string
+    {
+        return "escribiste {$escrito} y config.php dice {$plazo}. Compara los dos con la sección 8 de la política.";
+    }
+
+    private static function repetirConPlazo(int $plazo): string
+    {
+        return 'Compara ese plazo con la sección 8 de la política. '
+            . "Si es el mismo, repite el comando con --plazo {$plazo}.";
+    }
+
     /**
      * Al borrar una, sus fechas dejan de contar para la persona. Las demás que
      * tienen un plazo más largo se conservan hasta el día en que ya habrán
@@ -268,15 +450,32 @@ final class Vencimientos
         foreach ($solicitudes as $solicitud) {
             if ($solicitud['persona'] === $persona && !$solicitud['vencida']) {
                 $hasta = (new DateTimeImmutable($solicitud['vence']))->modify('+1 day')->format('Y-m-d');
-                $this->anotarConservacion($solicitud['radicado'], $hasta);
+                $this->anotarConservacion($solicitud['radicado'], $hasta, 'conservar_solicitudes');
             }
         }
     }
 
-    private function anotarConservacion(string $radicado, string $hasta): void
+    /**
+     * Las que tienen en esa tabla una fecha posterior a hoy, por radicado en mayúsculas.
+     *
+     * @return array<string, string>
+     */
+    private function conservadas(string $tabla, string $hoy): array
+    {
+        $conservadas = [];
+        foreach ($this->pdo->query("SELECT radicado, hasta FROM {$tabla}") as $fila) {
+            if ($fila['hasta'] > $hoy) {
+                $conservadas[strtoupper($fila['radicado'])] = $fila['hasta'];
+            }
+        }
+
+        return $conservadas;
+    }
+
+    private function anotarConservacion(string $radicado, string $hasta, string $tabla): void
     {
         $this->pdo->prepare(
-            'INSERT INTO conservar_solicitudes (radicado, hasta) VALUES (?, ?) '
+            "INSERT INTO {$tabla} (radicado, hasta) VALUES (?, ?) "
             . 'ON DUPLICATE KEY UPDATE hasta = GREATEST(hasta, ?)',
         )->execute([$radicado, $hasta, $hasta]);
     }
@@ -359,9 +558,24 @@ final class Vencimientos
             : 'tel:' . Titular::formasGuardadas($telefono)[0];
     }
 
-    private static function plazoValido(mixed $valor): bool
+    private static function plazoValido(mixed $valor, int $minimo = 1): bool
     {
-        return is_int($valor) && $valor >= 1 && $valor <= self::PLAZO_MAXIMO;
+        return is_int($valor) && $valor >= $minimo && $valor <= self::PLAZO_MAXIMO;
+    }
+
+    private static function vence(string $fecha, int $plazo): string
+    {
+        // Un 29 de febrero pasa al 1 de marzo.
+        return (new DateTimeImmutable($fecha))->modify("+{$plazo} years")->format('Y-m-d');
+    }
+
+    /**
+     * @param array<string, mixed> $a
+     * @param array<string, mixed> $b
+     */
+    private static function porVencimiento(array $a, array $b): int
+    {
+        return [$a['vence'], $a['radicado']] <=> [$b['vence'], $b['radicado']];
     }
 
     private static function fechaBogota(string $fechaUtc): string

@@ -29,6 +29,7 @@ final class TitularTest extends TestCase
             . ' | vencidas'
             . ' | borrar-vencida <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]'
             . ' | conservar <radicado> --hasta <AAAA-MM-DD> --atendio <nombre> --detalle <motivo>'
+            . ' | borrar-prueba <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]'
             . "\n";
     }
 
@@ -147,7 +148,9 @@ final class TitularTest extends TestCase
         $otraAntes = $this->solicitud('PH-20261219-0002');
         $consentimientoAntes = $this->consentimiento('PH-20261219-0001');
         $reloj = new RelojFijo(new DateTimeImmutable('2026-12-19 08:45:00', new DateTimeZone('America/Bogota')));
-        $titular = new Titular(Soporte::pdoSitio(), $reloj);
+        $pdo = Soporte::pdoSitio();
+        $pdo->exec('SET TIMESTAMP = ' . $reloj->ahora()->getTimestamp());
+        $titular = new Titular($pdo, $reloj);
 
         $resultado = $titular->suprimir(
             'PH-20261219-0001',
