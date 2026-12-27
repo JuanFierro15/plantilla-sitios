@@ -463,7 +463,7 @@ siguen como estaban. **Para ponerlo de nuevo:**
      «Subir una versión nueva».
    - **Uno nuevo,** con una corrección o con otros cambios: sigue los pasos 1 a 3 de esa sección.
 3. **(formulario)** Aplica otra vez la versión de PHP (paso 5.5). Si lo retiraste antes de
-   terminar el paso 6, hazlo ahora. Después corre
+   terminar el paso 6, hazlo ahora. Después vuelve a la carpeta principal con `cd ~` y corre
    `php servidor-formulario/migrar.php` (paso 7): si no falta nada, dice
    `Sin migraciones pendientes.` Con un paquete nuevo, revisa también las claves de
    `config.php`, como en el paso 4 de «Subir una versión nueva».
