@@ -137,7 +137,16 @@ por qué, y sirve para un hosting distinto:
    vuelve a crearlo con el mismo nombre y los mismos permisos. Si ya no se puede
    usar ese nombre, crea primero otro usuario de administración, ponlo en
    `base_datos_admin` y comprueba que `php migrar.php` responde `Sin migraciones
-   pendientes.` Solo entonces quita los tres con `DROP TRIGGER` y haz enseguida
+   pendientes.` Comprueba también que ese usuario puede crear disparadores: entra
+   con `mysql -u <usuario> -p <base>` y corre
+
+   ```sql
+   CREATE TRIGGER prueba_permiso BEFORE DELETE ON migraciones FOR EACH ROW SET @prueba = 1;
+   DROP TRIGGER prueba_permiso;
+   ```
+
+   Si alguna falla, no sigas: le falta el permiso `TRIGGER` o es el error 1419.
+   Solo cuando las dos pasen, quita los tres con `DROP TRIGGER` y haz enseguida
    lo de arriba: mientras tanto, nada impide editar ni borrar.
 
    Para suprimir datos, registrar eventos, buscar solicitudes por teléfono y

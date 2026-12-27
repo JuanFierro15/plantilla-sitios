@@ -385,14 +385,21 @@ final class CandadoTest extends TestCase
     }
 
     /**
-     * @return array<string, array{list<string>}>
+     * @return array<string, array{list<string>, bool}>
      */
     public static function faltantes(): array
     {
         $todos = ['consentimientos_antes_update', 'consentimientos_borrar_vencidos', 'solicitudes_fecha_supresion'];
+        $casos = [];
+        foreach (['' => false, ', y sobra el total' => true] as $texto => $sobraElTotal) {
+            $casos["ninguno{$texto}"] = [[], $sobraElTotal];
+            $casos["los tres{$texto}"] = [$todos, $sobraElTotal];
+            foreach ($todos as $uno) {
+                $casos["{$uno}{$texto}"] = [[$uno], $sobraElTotal];
+            }
+        }
 
-        return ['ninguno' => [[]], 'los tres' => [$todos]]
-            + array_combine($todos, array_map(static fn (string $uno): array => [[$uno]], $todos));
+        return $casos;
     }
 
     /**
@@ -401,7 +408,7 @@ final class CandadoTest extends TestCase
      * @param list<string> $faltan
      */
     #[DataProvider('faltantes')]
-    public function testOlvidarLasTresPoneLosQueFaltanYNoTocaLosDemas(array $faltan): void
+    public function testOlvidarLasTresPoneLosQueFaltanYNoTocaLosDemas(array $faltan, bool $sobraElTotal): void
     {
         $pdo = $this->migrada('utf8mb4', '001_tablas.sql', self::M002, '003_vencimiento.sql', self::M004, self::M005);
         $todos = self::disparadores($pdo);
@@ -410,9 +417,19 @@ final class CandadoTest extends TestCase
         }
         $quedan = self::disparadores($pdo);
         $this->assertCount(3 - count($faltan), $quedan);
+        if ($sobraElTotal) {
+            $pdo->exec(self::sentencias(self::M002)[1]);
+            $this->assertArrayHasKey('consentimientos_antes_delete', self::disparadores($pdo));
+        }
 
         self::olvidar($pdo, self::M002, self::M004, self::M005);
-        $vigilado = $this->vigilado(despues: fn (string $sql) => $this->afirmarQueSiguen($quedan, $pdo, "tras {$sql}"));
+        $vigilado = $this->vigilado(despues: function (string $sql) use ($quedan, $pdo, $sobraElTotal): void {
+            $this->afirmarQueSiguen($quedan, $pdo, "tras {$sql}");
+            if ($sobraElTotal) {
+                $deBorrado = ['consentimientos_antes_delete' => 1, 'consentimientos_borrar_vencidos' => 1];
+                $this->assertNotEmpty(array_intersect_key(self::disparadores($pdo), $deBorrado), "sin candado tras {$sql}");
+            }
+        });
         $this->assertSame([self::M002, self::M004, self::M005], (new Migrador($vigilado, $this->carpeta))->aplicar());
 
         $final = self::disparadores($pdo);
