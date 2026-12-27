@@ -1093,7 +1093,8 @@ final class VencimientosTest extends TestCase
         $this->assertStringStartsWith("Error: {$mensaje}\nUso: php titular.php suprimir ", $resultado['error']);
         $this->assertStringEndsWith(
             ' | buscar <telefono> | vencidas'
-            . " | borrar-vencida <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]\n",
+            . ' | borrar-vencida <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]'
+            . " | conservar <radicado> --hasta <AAAA-MM-DD> --atendio <nombre> --detalle <motivo>\n",
             $resultado['error'],
         );
         $this->assertSame($antes, $this->foto());

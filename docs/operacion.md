@@ -8,8 +8,9 @@ En un sitio sin formulario el servidor no guarda datos de nadie. De esta guía
 aplican los plazos para responder, a quien escriba por WhatsApp o por correo, y
 [Publicar una versión nueva de un documento legal](#publicar-una-versión-nueva-de-un-documento-legal).
 
-Falta el borrado de las solicitudes viejas cuando vence el plazo de la sección
-8: está pendiente en la issue #41.
+Las solicitudes viejas se borran [una vez al mes](#una-vez-al-mes-borrar-lo-que-venció).
+Falta poder borrar la prueba de la autorización cuando vence su plazo: está
+pendiente en la issue #41.
 
 Los comandos se corren por SSH en la carpeta de inicio del hosting
 (`/home/<usuario>`), y las consultas SQL, en **phpMyAdmin** con la base
@@ -289,6 +290,78 @@ WHERE c.radicado IS NULL
   AND IFNULL(u.detalle, '') NOT LIKE 'Cerrado%'
 ORDER BY c.id;
 ```
+
+## Una vez al mes: borrar lo que venció
+
+La sección 8 de la política dice cuántos años se guarda una solicitud desde el último
+contacto. Nada se borra solo: el sitio dice cuáles pasaron ese plazo, y una persona mira cada
+una. Pon un recordatorio mensual.
+
+**1. Saca la lista.** No cambia nada:
+
+```bash
+php servidor-formulario/titular.php vencidas
+```
+
+- **Se pueden borrar, después de mirarlas:** sigue con el paso 2.
+- **Esperan, por un caso abierto:** primero se cierra el caso, como en
+  [Atender una consulta o un reclamo](#atender-una-consulta-o-un-reclamo).
+- **Reclamos sin plazo, no se borran:** cuéntaselo al responsable de los datos.
+
+**2. Mira cada una.** El sitio solo sabe de los formularios y de lo que anotaste: no ve
+WhatsApp, el correo ni quién es cliente. Saca el nombre y el teléfono en phpMyAdmin; no los
+copies a un archivo ni a una nota:
+
+```sql
+SELECT nombre, telefono FROM solicitudes WHERE radicado = '<radicado>';
+```
+
+Busca los dos en WhatsApp, en el correo y en la lista de clientes. Busca también el teléfono
+con `buscar` (paso 1 de la sección anterior, con `set +o history` antes): así ves si tiene
+otras solicitudes.
+
+| Qué encuentras | Qué haces |
+| --- | --- |
+| Escribió después de la fecha de `último contacto` | consérvala: esa última vez más los años de una solicitud |
+| Es cliente | consérvala un año, y vuelve a mirar entonces |
+| Fue cliente | consérvala: el día en que terminó la relación más los años de un cliente. Borra el mensaje, como en el paso 3 de la sección anterior |
+| Nada de eso | bórrala |
+| No estás seguro | no la borres: pregúntale al responsable |
+
+**3. Para conservarla,** con la fecha que salió de la tabla. El motivo va sin datos
+personales. La fecha solo se puede alargar, así que revísala antes. Si la persona tiene varias
+en la lista, repítelo con cada una:
+
+```bash
+php servidor-formulario/titular.php conservar <radicado> --hasta <AAAA-MM-DD> --atendio "Nombre de quien lo revisó" --detalle "Es cliente"
+```
+
+**4. Para borrarla,** corre primero el comando así, que solo muestra las fechas y el plazo:
+
+```bash
+php servidor-formulario/titular.php borrar-vencida <radicado> --atendio "Nombre de quien lo revisó"
+```
+
+Abre la política publicada y compara ese plazo con el de la sección 8. Si es el mismo,
+escríbelo. **No se puede deshacer:**
+
+```bash
+php servidor-formulario/titular.php borrar-vencida <radicado> --atendio "Nombre de quien lo revisó" --plazo <años>
+```
+
+Si no es el mismo, no borres nada y corrige `plazos_anios` en `config.php`.
+
+**5. Borra lo que el comando no toca:** el correo de aviso de esa solicitud y, si con ese
+teléfono no queda ninguna otra solicitud, el chat y el contacto de WhatsApp.
+
+La prueba de la autorización se conserva, sin nombre ni teléfono.
+
+| Respuesta del comando | Qué hacer |
+| --- | --- |
+| `No se borró nada: …` | dice el motivo; si es la fecha, todavía no le toca |
+| `No se cambió nada: …` | la fecha no sirve, o ya se conserva por más tiempo |
+| `titular: configuracion invalida: plazos_anios…` | falta el plazo en `config.php`: cópialo de la sección 8 |
+| `titular: falta correr migrar.php.` | corre `php servidor-formulario/migrar.php` |
 
 ## Sacar la prueba de una autorización
 

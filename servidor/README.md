@@ -118,6 +118,7 @@ por qué, y sirve para un hosting distinto:
    php titular.php buscar <telefono>
    php titular.php vencidas
    php titular.php borrar-vencida <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]
+   php titular.php conservar <radicado> --hasta <AAAA-MM-DD> --atendio <nombre> --detalle <motivo>
    ```
 
    Los canales válidos son `whatsapp`, `telefono`, `correo`, `formulario` y
@@ -159,8 +160,16 @@ por qué, y sirve para un hosting distinto:
    tampoco se puede deshacer, y registra un evento `vencimiento` con el canal
    `interno`. Si a la misma persona le queda otra solicitud con un plazo más
    largo, la anota en `conservar_solicitudes` hasta que venza. Ninguna solicitud
-   se borra sola. Si dice
-   `titular: falta correr migrar.php.`, falta la migración 003.
+   se borra sola.
+
+   `conservar` saca una solicitud de la lista hasta la fecha que se le dé, a lo
+   más 20 años, y registra un evento `conservacion`. Es para quien es cliente o
+   siguió escribiendo. Solo alarga: una fecha anterior a la que ya tiene no
+   cambia nada. Cuándo usar cada uno está en
+   [docs/operacion.md](../docs/operacion.md#una-vez-al-mes-borrar-lo-que-venció).
+
+   Si uno de los tres dice `titular: falta correr migrar.php.`, falta la
+   migración 003.
 
 6. **Pruebas.** `npm run test:servidor` corre las pruebas PHPUnit del servidor
    contra MySQL 8.0 y Mailpit en Docker. Necesita Docker instalado y no usa tu

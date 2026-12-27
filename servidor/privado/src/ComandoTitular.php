@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pharos\Formulario;
 
+use DateTimeImmutable;
 use InvalidArgumentException;
 use PDOException;
 
@@ -13,7 +14,8 @@ final class ComandoTitular
         . ' | evento <tipo> [--radicado <radicado>] --canal <canal> --atendio <nombre> [--detalle <texto>]'
         . ' | buscar <telefono>'
         . ' | vencidas'
-        . ' | borrar-vencida <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]';
+        . ' | borrar-vencida <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]'
+        . ' | conservar <radicado> --hasta <AAAA-MM-DD> --atendio <nombre> --detalle <motivo>';
 
     private const CANALES = ['whatsapp', 'telefono', 'correo', 'formulario', 'presencial'];
 
@@ -57,6 +59,9 @@ final class ComandoTitular
         }
         if ($comando === 'borrar-vencida') {
             return $this->borrarVencida($argumentos);
+        }
+        if ($comando === 'conservar') {
+            return $this->conservar($argumentos);
         }
 
         return $this->errorArgumentos('Comando desconocido.');
@@ -267,6 +272,51 @@ final class ComandoTitular
                 $radicado,
                 $atendio,
                 $plazo === null ? null : (int) $plazo,
+                $detalle,
+            ),
+        );
+    }
+
+    /**
+     * @param list<string> $argumentos
+     * @return array{codigo: int, salida: string, error: string}
+     */
+    private function conservar(array $argumentos): array
+    {
+        if ($argumentos === [] || str_starts_with($argumentos[0], '--')) {
+            return $this->errorArgumentos('Falta el radicado.');
+        }
+        $radicado = array_shift($argumentos);
+        if (!$this->radicadoValido($radicado)) {
+            return $this->errorArgumentos('El radicado no tiene el formato válido.');
+        }
+        $opciones = $this->leerOpciones($argumentos, ['hasta', 'atendio', 'detalle']);
+        if (is_string($opciones)) {
+            return $this->errorArgumentos($opciones);
+        }
+        $hasta = $opciones['hasta'] ?? '';
+        $fecha = DateTimeImmutable::createFromFormat('!Y-m-d', $hasta);
+        // Un 31 de febrero se lee como 3 de marzo.
+        if ($fecha === false || $fecha->format('Y-m-d') !== $hasta) {
+            return $this->errorArgumentos('La fecha no es válida: va como AAAA-MM-DD.');
+        }
+        $atendio = $opciones['atendio'] ?? null;
+        if ($atendio === null || !$this->atendioValido($atendio)) {
+            return $this->errorArgumentos('Quien atiende no es válido.');
+        }
+        $detalle = trim($opciones['detalle'] ?? '');
+        if ($detalle === '') {
+            return $this->errorArgumentos('Falta el motivo, en --detalle.');
+        }
+        if (mb_strlen($detalle, 'UTF-8') > 900) {
+            return $this->errorArgumentos('El detalle no puede pasar de 900 caracteres.');
+        }
+
+        return $this->conVencimientos(
+            static fn (Vencimientos $vencimientos): ResultadoTitular => $vencimientos->conservar(
+                $radicado,
+                $hasta,
+                $atendio,
                 $detalle,
             ),
         );

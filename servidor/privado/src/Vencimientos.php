@@ -19,6 +19,8 @@ final class Vencimientos
 {
     private const RECLAMOS = ['pqr', 'datos-personales'];
 
+    private const PLAZO_MAXIMO = 20;
+
     private readonly Titular $titular;
 
     /**
@@ -142,12 +144,58 @@ final class Vencimientos
     public function borrar(string $radicado, string $atendio, ?int $plazo, ?string $detalle): ResultadoTitular
     {
         $this->plazos();
+
+        return $this->conBloqueo(
+            $radicado,
+            fn (): ResultadoTitular => $this->borrarBloqueada($radicado, $atendio, $plazo, $detalle),
+        );
+    }
+
+    /**
+     * No sale en la lista ni se borra antes de esa fecha. Solo se puede
+     * alargar: puede haberla puesto conservarLasDemas(), y ya no se sabría por qué.
+     */
+    public function conservar(string $radicado, string $hasta, string $atendio, string $motivo): ResultadoTitular
+    {
+        $ahora = $this->titular->ahoraUtc();
+        $hoy = self::fechaBogota($ahora);
+        $maxima = (new DateTimeImmutable($hoy))->modify('+' . self::PLAZO_MAXIMO . ' years')->format('Y-m-d');
+        if ($hasta <= $hoy || $hasta > $maxima) {
+            return new ResultadoTitular(5, "No se cambió nada: la fecha va después de hoy ({$hoy}) y hasta {$maxima}.");
+        }
+
+        return $this->conBloqueo($radicado, function () use ($radicado, $hasta, $atendio, $motivo, $ahora) {
+            $consulta = $this->pdo->prepare('SELECT hasta FROM conservar_solicitudes WHERE radicado = ?');
+            $consulta->execute([$radicado]);
+            $anterior = $consulta->fetchColumn();
+            if ($anterior !== false && $anterior >= $hasta) {
+                return new ResultadoTitular(5, "No se cambió nada: {$radicado} ya se conserva hasta {$anterior}.");
+            }
+            $this->anotarConservacion($radicado, $hasta);
+            $this->titular->insertarEvento(
+                'conservacion',
+                $radicado,
+                $ahora,
+                'interno',
+                $atendio,
+                "Hasta {$hasta}: {$motivo}",
+            );
+
+            return new ResultadoTitular(0, "Solicitud {$radicado}: se conserva hasta {$hasta}.");
+        });
+    }
+
+    /**
+     * Primero se bloquea: lo que se lea después ya trae lo que otro comando
+     * alcanzó a anotar sobre esta solicitud.
+     *
+     * @param callable(): ResultadoTitular $accion
+     */
+    private function conBloqueo(string $radicado, callable $accion): ResultadoTitular
+    {
         $this->pdo->beginTransaction();
         try {
-            // Primero se bloquea: lo que se lea después ya trae lo que otro
-            // comando alcanzó a anotar sobre esta solicitud.
-            $resultado = $this->titular->bloquear($radicado)
-                ?? $this->borrarBloqueada($radicado, $atendio, $plazo, $detalle);
+            $resultado = $this->titular->bloquear($radicado) ?? $accion();
             $this->pdo->commit();
 
             return $resultado;
@@ -217,16 +265,20 @@ final class Vencimientos
      */
     private function conservarLasDemas(string $persona, array $solicitudes): void
     {
-        $insercion = $this->pdo->prepare(
-            'INSERT INTO conservar_solicitudes (radicado, hasta) VALUES (?, ?) '
-            . 'ON DUPLICATE KEY UPDATE hasta = GREATEST(hasta, ?)',
-        );
         foreach ($solicitudes as $solicitud) {
             if ($solicitud['persona'] === $persona && !$solicitud['vencida']) {
                 $hasta = (new DateTimeImmutable($solicitud['vence']))->modify('+1 day')->format('Y-m-d');
-                $insercion->execute([$solicitud['radicado'], $hasta, $hasta]);
+                $this->anotarConservacion($solicitud['radicado'], $hasta);
             }
         }
+    }
+
+    private function anotarConservacion(string $radicado, string $hasta): void
+    {
+        $this->pdo->prepare(
+            'INSERT INTO conservar_solicitudes (radicado, hasta) VALUES (?, ?) '
+            . 'ON DUPLICATE KEY UPDATE hasta = GREATEST(hasta, ?)',
+        )->execute([$radicado, $hasta, $hasta]);
     }
 
     /**
@@ -309,7 +361,7 @@ final class Vencimientos
 
     private static function plazoValido(mixed $valor): bool
     {
-        return is_int($valor) && $valor >= 1 && $valor <= 20;
+        return is_int($valor) && $valor >= 1 && $valor <= self::PLAZO_MAXIMO;
     }
 
     private static function fechaBogota(string $fechaUtc): string
