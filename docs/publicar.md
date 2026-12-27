@@ -320,6 +320,17 @@ No borres la demo hasta que pasen todas.
 
   El aviso de privacidad no sale: va dentro de la página.
 
+- [ ] **(formulario) Los plazos quedaron bien.** No borra nada:
+
+  ```bash
+  cd ~
+  php servidor-formulario/titular.php vencidas
+  ```
+
+  La primera línea debe mostrar los años que pusiste en `plazos_anios`. Si falla, o dice
+  `prueba no válida`, corrígelos (paso 6): van sin comillas. `sin definir` solo está bien donde
+  dejaste `null` a propósito.
+
 - [ ] **(formulario) Un envío real.** En la página, llena el formulario con datos de prueba
   tuyos. Debe salir el radicado y llegar el correo de aviso. Si el correo no
   llega, la solicitud se guardó igual: revisa `correo` en `config.php`.
