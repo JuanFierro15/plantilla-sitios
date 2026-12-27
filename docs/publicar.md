@@ -539,8 +539,14 @@ WordPress, y la cuenta es solo suya:
    adentro, y acuerda con el cliente el cambio.
 2. Guarda fuera del hosting una copia de sus archivos y de su base. Puede tener datos
    personales: guárdala cifrada.
-3. Con el certificado listo y el paquete en `paquetes/`, [retira el sitio](#retirar-el-sitio):
-   lo mueve a una carpeta `retirado-…`, sin borrarlo. Cámbiale el nombre a `sitio-anterior`,
-   para no borrarla con las demás `retirado-…`. No borres esa carpeta ni la base vieja hasta
-   que el cliente confirme que no las necesita.
-4. Corre el bloque y sigue la guía desde ahí.
+3. Deja listos el certificado (paso 1), el paquete en `paquetes/` (pasos 5.1 y 5.2) y, con
+   formulario, la base y el correo (pasos 3 y 4). No cambies todavía la versión de PHP
+   (paso 2.1): el sitio anterior usa la suya.
+4. [Retira el sitio](#retirar-el-sitio): lo mueve a una carpeta `retirado-…`, sin borrarlo.
+   Cámbiale el nombre a `sitio-anterior`, para no borrarla con las demás `retirado-…`. No
+   borres esa carpeta ni la base vieja hasta que el cliente confirme que no las necesita.
+5. Corre el bloque (paso 5.4). Es la primera publicación del sitio nuevo, así que no sigas con
+   «Subir una versión nueva»:
+   - **Con formulario:** aplica la versión de PHP (paso 5.5), comprueba la de la línea de
+     comandos (paso 2.2) y sigue con los pasos 6, 7 y 8.
+   - **Sin formulario:** ve al paso 8.
