@@ -250,6 +250,7 @@ final class PrefijoRadicadoTest extends TestCase
             . ' | buscar <telefono>'
             . ' | vencidas'
             . ' | borrar-vencida <radicado> --atendio <nombre> [--plazo <años>] [--detalle <texto>]'
+            . ' | conservar <radicado> --hasta <AAAA-MM-DD> --atendio <nombre> --detalle <motivo>'
             . "\n";
     }
 

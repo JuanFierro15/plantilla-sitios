@@ -173,7 +173,7 @@ final class Titular
         return [$celular, '57' . $celular, '+57' . $celular, '0057' . $celular];
     }
 
-    private function insertarEvento(
+    public function insertarEvento(
         string $tipo,
         ?string $radicado,
         string $fechaUtc,

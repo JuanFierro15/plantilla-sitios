@@ -8,8 +8,9 @@ En un sitio sin formulario el servidor no guarda datos de nadie. De esta guía
 aplican los plazos para responder, a quien escriba por WhatsApp o por correo, y
 [Publicar una versión nueva de un documento legal](#publicar-una-versión-nueva-de-un-documento-legal).
 
-Falta el borrado de las solicitudes viejas cuando vence el plazo de la sección
-8: está pendiente en la issue #41.
+Las solicitudes viejas se borran [una vez al mes](#una-vez-al-mes-borrar-lo-que-venció).
+Falta poder borrar la prueba de la autorización cuando vence su plazo: está
+pendiente en la issue #41.
 
 Los comandos se corren por SSH en la carpeta de inicio del hosting
 (`/home/<usuario>`), y las consultas SQL, en **phpMyAdmin** con la base
@@ -239,6 +240,9 @@ Al suprimir:
 - Va solicitud por solicitud: si tiene varias, repítelo con cada radicado.
 - Registra antes las otras constancias (revocación, reclamo): después de
   suprimir ya no se aceptan para ese radicado.
+- Si le quedan otras solicitudes, comprueba que el caso también las nombra y, si falta alguna,
+  anótala con el número del caso (paso 2). Así su plazo cuenta desde este contacto; si no,
+  contaría desde uno más viejo y se podrían borrar antes de tiempo.
 - La prueba de la autorización se conserva, sin nombre ni teléfono. Díselo en la
   respuesta, con el motivo.
 - Después de responderle, borra también su conversación y su contacto de WhatsApp, y el
@@ -289,6 +293,108 @@ WHERE c.radicado IS NULL
   AND IFNULL(u.detalle, '') NOT LIKE 'Cerrado%'
 ORDER BY c.id;
 ```
+
+## Una vez al mes: borrar lo que venció
+
+La sección 8 de la política dice cuántos años se guarda una solicitud desde el último
+contacto. Nada se borra solo: el sitio dice cuáles pasaron ese plazo, y una persona mira cada
+una. Pon un recordatorio mensual.
+
+**1. Saca la lista.** No cambia nada:
+
+```bash
+php servidor-formulario/titular.php vencidas
+```
+
+- **Se pueden borrar, después de mirarlas:** sigue con el paso 2.
+- **Esperan, por un caso abierto:** primero se cierra el caso, como en
+  [Atender una consulta o un reclamo](#atender-una-consulta-o-un-reclamo).
+- **Reclamos sin plazo, no se borran:** cuéntaselo al responsable de los datos.
+
+Mira también los casos sin cerrar, con la consulta de cada día de
+[Ver todo lo que se ha hecho](#4-ver-todo-lo-que-se-ha-hecho). Un caso que solo nombra
+solicitudes suprimidas no frena las otras de esa persona: si hay uno así, no borres nada hasta
+que se cierre. Antes de cerrarlo, si a esa persona le quedan otras, nómbralas en el caso.
+
+**2. Mira cada una.** El sitio solo sabe de los formularios y de lo que anotaste: no ve
+WhatsApp, el correo ni quién es cliente. Saca el nombre y el teléfono en phpMyAdmin; no los
+copies a un archivo ni a una nota:
+
+```sql
+SELECT nombre, telefono FROM solicitudes WHERE radicado = '<radicado>';
+```
+
+Busca los dos en WhatsApp, en el correo y en la lista de clientes. Busca también el teléfono
+con `buscar` (paso 1 de la sección anterior, con `set +o history` antes): así ves si tiene
+otras solicitudes.
+
+**Si tiene otras, decide por todas antes de borrar la primera,** también por las que no están en
+la lista. Al borrar una se pierde su teléfono, y si las demás lo tienen escrito de otra forma, ya
+nada dice que eran de la misma persona.
+
+1. Mira que sean suyas, con la consulta de arriba. Si el nombre es otro y no está claro,
+   pregúntale al responsable.
+2. Si alguna tiene un caso abierto, no borres ninguna hasta cerrarlo. Tampoco si alguna es un
+   reclamo (tipo `pqr` o `datos-personales`) y la lista dice que los reclamos no tienen plazo:
+   cuéntaselo al responsable, y se quedan todas hasta que el plazo esté en la política y en
+   `config.php`.
+3. Busca la última vez que se supo de esa persona: la más reciente entre las fechas en que
+   llegaron todas, el `último contacto` de las que están en la lista,
+   [los eventos](#4-ver-todo-lo-que-se-ha-hecho) de cada una, que `buscar` no muestra, WhatsApp,
+   el correo y las llamadas. Los eventos `conservacion` y `vencimiento` no cuentan: no
+   son un contacto suyo.
+4. Con esa fecha, pasa cada una por la tabla, y conserva primero las que haya que conservar.
+
+| Qué encuentras | Qué haces |
+| --- | --- |
+| Escribió o llamó después de `último contacto`, o tiene otras solicitudes | consérvala hasta el día siguiente a la última vez que se supo de ella más los años de su tipo de solicitud |
+| Es cliente | consérvala un año, y vuelve a mirar entonces |
+| Fue cliente | consérvala hasta el día siguiente al fin de la relación más los años de un cliente |
+| Nada de eso | bórrala |
+| No estás seguro | no la borres: pregúntale al responsable |
+
+Los años están en la sección 8; si los reclamos tienen un plazo propio, usa ese para ellos. Si
+se cumplen varias filas, vale la fecha más lejana. Si la fecha que sale es hoy o ya pasó, esa
+fila no cuenta: si no queda ninguna otra, bórrala, o déjala como está si no salió en la lista.
+
+**3. Para conservarla,** con la fecha que salió de la tabla. El motivo va sin datos
+personales, como `Es cliente` o `Escribió por WhatsApp`. La fecha solo se puede alargar, así
+que revísala antes. Si la persona tiene varias, repítelo con cada una que haya que conservar,
+esté o no en la lista:
+
+```bash
+php servidor-formulario/titular.php conservar <radicado> --hasta <AAAA-MM-DD> --atendio "Nombre de quien lo revisó" --detalle "<motivo>"
+```
+
+**4. Para borrarla,** corre primero el comando así, que solo muestra las fechas y el plazo:
+
+```bash
+php servidor-formulario/titular.php borrar-vencida <radicado> --atendio "Nombre de quien lo revisó"
+```
+
+Abre la política publicada y compara ese plazo con el de la sección 8. Si es el mismo,
+escríbelo. **No se puede deshacer:**
+
+```bash
+php servidor-formulario/titular.php borrar-vencida <radicado> --atendio "Nombre de quien lo revisó" --plazo <años>
+```
+
+Si no es el mismo, no borres nada y corrige `plazos_anios` en `config.php`.
+
+**5. Borra lo que el comando no toca:** el correo de aviso de esa solicitud y, si con ese
+teléfono no queda ninguna otra solicitud, el chat y el contacto de WhatsApp, también en la lista
+de difusión. No los borres si son de un cliente, o de alguien que lo fue y todavía está en el
+plazo de un cliente de la sección 8.
+
+La prueba de la autorización se conserva, sin nombre ni teléfono.
+
+| Respuesta del comando | Qué hacer |
+| --- | --- |
+| `No se borró nada: …` | dice el motivo; si es la fecha, todavía no le toca |
+| `No se cambió nada: …` | la fecha ya pasó o es hoy (mira debajo de la tabla del paso 2), pasa de 20 años (usa la fecha máxima que muestra), o ya se conserva hasta esa fecha o por más tiempo |
+| `titular: configuracion invalida: plazos_anios.solicitudes.` | falta en `config.php`: copia los años de la sección 8, sin comillas, y comprueba con `php -l servidor-formulario/config.php` |
+| `titular: configuracion invalida: plazos_anios.reclamos.` | si la política no dice cuántos años, va `null`; compruébalo igual |
+| `titular: falta correr migrar.php.` | corre `php servidor-formulario/migrar.php` |
 
 ## Sacar la prueba de una autorización
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Pharos\Pruebas;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use PDO;
 use PDOException;
 use Pharos\Formulario\ComandoTitular;
@@ -232,13 +234,90 @@ final class VencimientosProcesoTest extends TestCase
         $this->assertSame([self::A, self::B], array_column($filas['eventos_titular'], 'radicado'));
     }
 
+    /**
+     * `conservar` ya leyó la fecha de A y todavía no escribe cuando el borrado
+     * de B va a alargarla.
+     */
+    #[DataProvider('fechasAnteriores')]
+    public function testElBorradoDeOtraEsperaAQueConservarTermine(?string $anterior): void
+    {
+        $bogota = new DateTimeZone('America/Bogota');
+        $contacto = new DateTimeImmutable('-5 years', $bogota);
+        $alargada = $contacto->setTime(0, 0)->modify('+7 years')->modify('+1 day')->format('Y-m-d');
+        $pedida = (new DateTimeImmutable('+30 days', $bogota))->format('Y-m-d');
+        $admin = Soporte::pdoAdmin();
+        $admin->prepare("UPDATE solicitudes SET telefono = '3000000001', creada_utc = ?")
+            ->execute([$contacto->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s')]);
+        $admin->exec("UPDATE solicitudes SET tipo = 'pqr' WHERE radicado = '" . self::B . "'");
+        if ($anterior !== null) {
+            $admin->prepare('INSERT INTO conservar_solicitudes (radicado, hasta) VALUES (?, ?)')
+                ->execute([self::A, (new DateTimeImmutable($anterior, $bogota))->format('Y-m-d')]);
+        }
+        $carpeta = $this->instalar(['plazos_anios' => ['solicitudes' => 7, 'reclamos' => 3]]);
+        $admin->exec(
+            'CREATE TRIGGER prueba_pausa BEFORE INSERT ON conservar_solicitudes FOR EACH ROW '
+            . "SET @pausa = IF(NEW.hasta = '{$pedida}', SLEEP(5), 0)",
+        );
+        $iniciados = [];
+        try {
+            $iniciados[] = $this->iniciar(
+                $carpeta,
+                ['conservar', self::A, '--hasta', $pedida, '--atendio', 'Juan', '--detalle', 'Es cliente'],
+            );
+            $this->assertTrue(
+                $this->aparece("information_schema.processlist WHERE state = 'User sleep'"),
+                'conservar no llegó a la pausa',
+            );
+            $iniciados[] = $this->iniciar($carpeta, ['borrar-vencida', self::B, '--atendio', 'Juan', '--plazo', '3']);
+            $this->assertTrue($this->algunoEspera(), 'El borrado no esperó a conservar');
+            $this->assertTrue(proc_get_status($iniciados[0]['proceso'])['running']);
+        } finally {
+            // Aunque falle algo, ninguno sigue corriendo en la prueba siguiente.
+            $terminados = array_map($this->terminar(...), $iniciados);
+            $admin->exec('DROP TRIGGER prueba_pausa');
+        }
+        [$conservada, $borrada] = $terminados;
+
+        $this->assertSame(
+            ['codigo' => 0, 'salida' => 'Solicitud ' . self::A . ": se conserva hasta {$pedida}.\n", 'error' => ''],
+            $conservada,
+        );
+        $this->assertSame(
+            ['codigo' => 0, 'salida' => 'Solicitud ' . self::B . " borrada por plazo (3 años).\n", 'error' => ''],
+            $borrada,
+        );
+        // Los eventos quedan en el orden en que pasaron: primero la fecha pedida.
+        $this->assertSame(
+            [[self::A, 'conservacion'], [self::B, 'vencimiento']],
+            array_map(
+                static fn (array $evento): array => [$evento['radicado'], $evento['tipo']],
+                self::filas($admin)['eventos_titular'],
+            ),
+        );
+        $this->assertSame(
+            [['radicado' => self::A, 'hasta' => $alargada]],
+            $admin->query('SELECT * FROM conservar_solicitudes')->fetchAll(),
+        );
+    }
+
+    /**
+     * @return array<string, array{string|null}>
+     */
+    public static function fechasAnteriores(): array
+    {
+        return ['sin fecha anterior' => [null], 'con una menor' => ['+10 days']];
+    }
+
     private function algunoEspera(): bool
+    {
+        return $this->aparece("information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'");
+    }
+
+    private function aparece(string $desde): bool
     {
         $root = self::root();
         for ($intento = 0; $intento < 100; $intento += 1) {
-            $esperan = $root->query(
-                "SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'",
-            )->fetchColumn();
+            $esperan = $root->query("SELECT COUNT(*) FROM {$desde}")->fetchColumn();
             if ((int) $esperan > 0) {
                 return true;
             }
@@ -248,7 +327,7 @@ final class VencimientosProcesoTest extends TestCase
         return false;
     }
 
-    public function testConLaBaseAnteriorSoloFaltanLosDosComandosNuevos(): void
+    public function testConLaBaseAnteriorSoloFaltanLosTresComandosNuevos(): void
     {
         $carpeta = $this->instalar(['plazos_anios' => ['solicitudes' => 7]]);
         $admin = Soporte::pdoAdmin();
@@ -262,6 +341,8 @@ final class VencimientosProcesoTest extends TestCase
 
             $this->assertSame(self::FALTA_MIGRAR, $this->correr($carpeta, ['vencidas']));
             $this->assertSame(self::FALTA_MIGRAR, $this->correr($carpeta, self::BORRAR_A));
+            $conservar = ['conservar', self::A, '--hasta', gmdate('Y-m-d', strtotime('+30 days')), '--atendio', 'Juan', '--detalle', 'Es cliente'];
+            $this->assertSame(self::FALTA_MIGRAR, $this->correr($carpeta, $conservar));
             $this->assertSame($antes, self::filas($admin));
 
             $this->assertSame(201, Soporte::peticion('POST', Soporte::payload())['status']);
@@ -296,25 +377,32 @@ final class VencimientosProcesoTest extends TestCase
         $root->exec("DROP USER IF EXISTS 'sitio_corto'@'%'");
         $root->exec("CREATE USER 'sitio_corto'@'%' IDENTIFIED BY 'clave_corta_pruebas'");
         try {
-            $root->exec("GRANT SELECT ON sitio.solicitudes TO 'sitio_corto'@'%'");
+            // UPDATE deja bloquear la solicitud: `conservar` llega hasta la tabla nueva.
+            $root->exec("GRANT SELECT, UPDATE ON sitio.solicitudes TO 'sitio_corto'@'%'");
             $root->exec("GRANT SELECT ON sitio.eventos_titular TO 'sitio_corto'@'%'");
             $pdo = Conexion::crear(
                 ['usuario' => 'sitio_corto', 'contrasena' => 'clave_corta_pruebas'] + Soporte::config()['base_datos'],
             );
             $reloj = new RelojFijo(RelojFijo::utc('2026-06-15 15:00:00'));
             $vencimientos = new Vencimientos($pdo, $reloj, 'PH', ['solicitudes' => 7]);
-            $error = null;
-            try {
-                (new ComandoTitular(new Titular($pdo, $reloj), 'PH', $vencimientos))->ejecutar('cli', ['vencidas']);
-            } catch (PDOException $excepcion) {
-                $error = $excepcion;
+            $comando = new ComandoTitular(new Titular($pdo, $reloj), 'PH', $vencimientos);
+            $conservar = ['conservar', self::A, '--hasta', '2027-06-14', '--atendio', 'Juan', '--detalle', 'Es cliente'];
+            $errores = ['vencidas' => null, 'conservar' => null];
+            foreach ([['vencidas'], $conservar] as $argumentos) {
+                try {
+                    $comando->ejecutar('cli', $argumentos);
+                } catch (PDOException $excepcion) {
+                    $errores[$argumentos[0]] = $excepcion;
+                }
             }
         } finally {
             $root->exec("DROP USER 'sitio_corto'@'%'");
         }
 
-        $this->assertSame('42000', $error?->getCode());
-        $this->assertStringContainsString('conservar_solicitudes', $error->getMessage());
+        foreach ($errores as $nombre => $error) {
+            $this->assertSame('42000', $error?->getCode(), $nombre);
+            $this->assertStringContainsString('conservar_solicitudes', $error->getMessage(), $nombre);
+        }
     }
 
     // --- La migración 003 ---
