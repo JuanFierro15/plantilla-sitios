@@ -152,7 +152,9 @@ final class Vencimientos
 
             return $resultado;
         } catch (Throwable $excepcion) {
-            $this->pdo->rollBack();
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
             throw $excepcion;
         }
     }

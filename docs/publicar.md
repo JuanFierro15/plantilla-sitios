@@ -382,7 +382,9 @@ Si el sitio está [retirado](#retirar-el-sitio), empieza por «Para ponerlo de n
    `php servidor-formulario/migrar.php`. Después compara
    `servidor-formulario/config.ejemplo.php` con tu `config.php`: agrega las claves que
    falten, como `plazos_anios`, con los valores de este sitio (paso 6), y comprueba con
-   `php -l servidor-formulario/config.php` que no quedó un error de escritura.
+   `php -l servidor-formulario/config.php` que no quedó un error de escritura. Corre también
+   `php servidor-formulario/titular.php vencidas`: no borra nada, y falla si un plazo quedó
+   mal, por ejemplo entre comillas.
 5. Si habías puesto a mano algún archivo en `public_html`, cópialo de vuelta. Puede estar en
    `web`, dentro de cualquier carpeta `anterior-…`, o en cualquier `retirado-…`; si está en
    varias, usa la copia más nueva. Después repite las comprobaciones (paso 8), incluidos el
@@ -448,5 +450,6 @@ siguen como estaban. **Para ponerlo de nuevo:**
 3. **(formulario)** Aplica otra vez la versión de PHP (paso 5.5). Si lo retiraste antes de
    terminar el paso 6, hazlo ahora. Después corre
    `php servidor-formulario/migrar.php` (paso 7): si no falta nada, dice
-   `Sin migraciones pendientes.`
+   `Sin migraciones pendientes.` Con un paquete nuevo, revisa también las claves de
+   `config.php`, como en el paso 4 de «Subir una versión nueva».
 4. Termina con el paso 5 de «Subir una versión nueva».
