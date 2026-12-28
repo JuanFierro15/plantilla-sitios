@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Pharos\Formulario;
 
 use PDO;
+use PDOException;
 use RuntimeException;
 use Throwable;
 
 final class Migrador
 {
+    private const YA_EXISTE_EL_DISPARADOR = 1359;
+
     public function __construct(
         private readonly PDO $pdo,
         private readonly string $directorio,
@@ -47,7 +50,7 @@ final class Migrador
             }
             try {
                 foreach ($this->separarSentencias($sql) as $sentencia) {
-                    $this->pdo->exec($sentencia);
+                    $this->ejecutar($sentencia);
                 }
                 $insercion = $this->pdo->prepare(
                     'INSERT INTO migraciones (nombre, aplicada_utc) VALUES (?, ?)',
@@ -64,6 +67,21 @@ final class Migrador
         }
 
         return $nuevas;
+    }
+
+    /**
+     * Un disparador que ya existe se queda como está: así una migración repetida o
+     * cortada nunca lo quita. Ese error solo lo da CREATE TRIGGER.
+     */
+    private function ejecutar(string $sentencia): void
+    {
+        try {
+            $this->pdo->exec($sentencia);
+        } catch (PDOException $excepcion) {
+            if (($excepcion->errorInfo[1] ?? null) !== self::YA_EXISTE_EL_DISPARADOR) {
+                throw $excepcion;
+            }
+        }
     }
 
     /**

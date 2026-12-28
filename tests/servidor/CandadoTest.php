@@ -13,14 +13,17 @@ use Pharos\Formulario\Titular;
 use Pharos\Formulario\Vencimientos;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 /**
- * Las migraciones 004 y 005: qué deja borrar la base, quién pone la fecha de
- * supresión, y que nunca quede sin candado mientras se aplican.
+ * Los disparadores de las migraciones 002, 004 y 005: qué deja borrar la base, quién
+ * pone la fecha de supresión, y que no falte ninguno mientras se aplican o se repiten.
  */
 final class CandadoTest extends TestCase
 {
     private const MIGRACIONES = '/home/sitio/migraciones';
+
+    private const M002 = '002_disparadores_consentimientos.sql';
 
     private const M004 = '004_vencimiento_consentimientos.sql';
 
@@ -259,7 +262,7 @@ final class CandadoTest extends TestCase
     {
         $casos = [];
         foreach (['utf8mb4', 'latin1'] as $juego) {
-            foreach (range(0, 5) as $hechas) {
+            foreach (range(0, 3) as $hechas) {
                 $casos["{$juego}, cortada tras {$hechas} sentencias"] = [$juego, $hechas];
             }
         }
@@ -270,13 +273,8 @@ final class CandadoTest extends TestCase
     #[DataProvider('cortes')]
     public function testNuncaQuedaSinCandadoNiCambiaLoGuardado(string $juego, int $hechas): void
     {
-        self::root()->exec('CREATE DATABASE ' . self::BASE . " CHARACTER SET {$juego}");
-        $pdo = self::enMomento(self::root(self::BASE));
-        $this->carpeta = sys_get_temp_dir() . '/migraciones-' . bin2hex(random_bytes(5));
-        mkdir($this->carpeta);
+        $pdo = self::enMomento($this->migrada($juego, '001_tablas.sql', self::M002, '003_vencimiento.sql'));
         $migrador = new Migrador($pdo, $this->carpeta);
-        $this->agregar('001_tablas.sql', '002_disparadores_consentimientos.sql', '003_vencimiento.sql');
-        $migrador->aplicar();
         self::solicitud($pdo, self::A);
         self::solicitud($pdo, self::B, 'suprimida', '2023-06-15 15:00:01');
         self::solicitud($pdo, self::C, 'suprimida', self::HACE_TRES);
@@ -287,20 +285,17 @@ final class CandadoTest extends TestCase
         $pdo->exec("INSERT INTO conservar_solicitudes (radicado, hasta) VALUES ('" . self::A . "', '2030-01-01')");
         $filas = self::filas($pdo);
 
-        $sentencias = self::sentencias();
-        $this->assertCount(5, $sentencias);
+        $sentencias = self::sentencias(self::M004);
+        $this->assertCount(3, $sentencias);
         $this->afirmarCandadoTotal($pdo, 'antes de la 004');
         foreach (array_slice($sentencias, 0, $hechas) as $i => $sentencia) {
             $pdo->exec($sentencia);
             $this->afirmarCandadoTotal($pdo, 'tras la sentencia ' . ($i + 1));
         }
-        foreach ($sentencias as $i => $sentencia) {
-            $pdo->exec($sentencia);
-            $this->afirmarCandadoTotal($pdo, 'al repetir la sentencia ' . ($i + 1));
-        }
 
         $this->agregar(self::M004);
-        $this->assertSame([self::M004], $migrador->aplicar());
+        $vigilado = $this->vigilado(despues: fn (string $sql) => $this->afirmarCandadoTotal($pdo, "al completar: {$sql}"));
+        $this->assertSame([self::M004], (new Migrador($vigilado, $this->carpeta))->aplicar());
         $this->afirmarCandadoTotal($pdo, 'con la 005 pendiente');
         $this->agregar(self::M005);
         $this->assertSame([self::M005], $migrador->aplicar());
@@ -324,6 +319,273 @@ final class CandadoTest extends TestCase
             self::AHORA,
             $pdo->query("SELECT suprimida_utc FROM solicitudes WHERE radicado = '" . self::A . "'")->fetchColumn(),
         );
+    }
+
+    // --- Repetir las migraciones, con los disparadores ya puestos ---
+
+    /**
+     * @return array<string, array{string, bool, int}>
+     */
+    public static function repeticiones(): array
+    {
+        $casos = [];
+        foreach ([self::M002 => 2, self::M004 => 3] as $migracion => $sentencias) {
+            foreach (['sin' => false, 'con' => true] as $texto => $conLa005) {
+                foreach (range(0, $sentencias) as $hechas) {
+                    $casos["{$migracion}, {$texto} la 005, cortada tras {$hechas}"] = [$migracion, $conLa005, $hechas];
+                }
+            }
+        }
+
+        return $casos;
+    }
+
+    #[DataProvider('repeticiones')]
+    public function testRepetirUnaMigracionNuncaQuitaUnDisparador(string $migracion, bool $conLa005, int $hechas): void
+    {
+        $this->assertCount($migracion === self::M002 ? 2 : 3, self::sentencias($migracion));
+        $pdo = $this->migrada('utf8mb4', '001_tablas.sql', self::M002, '003_vencimiento.sql', self::M004, ...($conLa005 ? [self::M005] : []));
+        $antes = self::disparadores($pdo);
+        $this->assertCount($conLa005 ? 3 : 4, $antes);
+        $siguen = fn (string $sql) => $this->afirmarQueSiguen($antes, $pdo, "tras {$sql}");
+
+        // Falla una sola vez: la sentencia que sigue a las hechas o, tras la última, la anotación.
+        $llamadas = 0;
+        $cortado = $this->vigilado(
+            antes: function (string $sql) use (&$llamadas, $hechas): void {
+                if (str_contains($sql, 'EXISTS migraciones ')) {
+                    return;
+                }
+                $llamadas += 1;
+                if ($llamadas === $hechas + 1) {
+                    $error = new PDOException('SQLSTATE[HY000]: General error: 1419 simulado');
+                    $error->errorInfo = ['HY000', 1419, 'simulado'];
+                    throw $error;
+                }
+            },
+            despues: $siguen,
+        );
+        self::olvidar($pdo, $migracion);
+        $mensaje = '';
+        try {
+            (new Migrador($cortado, $this->carpeta))->aplicar();
+        } catch (RuntimeException $excepcion) {
+            $mensaje = $excepcion->getMessage();
+        }
+        $this->assertStringContainsString($migracion, $mensaje);
+        $this->assertStringContainsString('1419 simulado', $mensaje);
+        $this->assertNotContains($migracion, self::anotadas($pdo));
+        $this->afirmarQueSiguen($antes, $pdo, 'tras el corte');
+
+        foreach (['la primera', 'la segunda'] as $vez) {
+            self::olvidar($pdo, $migracion);
+            $this->assertSame([$migracion], (new Migrador($this->vigilado(despues: $siguen), $this->carpeta))->aplicar(), $vez);
+            $this->afirmarQueSiguen($antes, $pdo, $vez);
+        }
+    }
+
+    /**
+     * @return array<string, array{list<string>, bool}>
+     */
+    public static function faltantes(): array
+    {
+        $todos = ['consentimientos_antes_update', 'consentimientos_borrar_vencidos', 'solicitudes_fecha_supresion'];
+        $casos = [];
+        foreach (['' => false, ', y sobra el total' => true] as $texto => $sobraElTotal) {
+            $casos["ninguno{$texto}"] = [[], $sobraElTotal];
+            $casos["los tres{$texto}"] = [$todos, $sobraElTotal];
+            foreach ($todos as $uno) {
+                $casos["{$uno}{$texto}"] = [[$uno], $sobraElTotal];
+            }
+        }
+
+        return $casos;
+    }
+
+    /**
+     * Lo que dice servidor/README.md para reponer un disparador.
+     *
+     * @param list<string> $faltan
+     */
+    #[DataProvider('faltantes')]
+    public function testOlvidarLasTresPoneLosQueFaltanYNoTocaLosDemas(array $faltan, bool $sobraElTotal): void
+    {
+        $pdo = $this->migrada('utf8mb4', '001_tablas.sql', self::M002, '003_vencimiento.sql', self::M004, self::M005);
+        $todos = self::disparadores($pdo);
+        foreach ($faltan as $disparador) {
+            $pdo->exec("DROP TRIGGER {$disparador}");
+        }
+        $quedan = self::disparadores($pdo);
+        $this->assertCount(3 - count($faltan), $quedan);
+        if ($sobraElTotal) {
+            $pdo->exec(self::sentencias(self::M002)[1]);
+            $this->assertArrayHasKey('consentimientos_antes_delete', self::disparadores($pdo));
+        }
+
+        self::olvidar($pdo, self::M002, self::M004, self::M005);
+        $vigilado = $this->vigilado(despues: function (string $sql) use ($quedan, $pdo, $sobraElTotal): void {
+            $this->afirmarQueSiguen($quedan, $pdo, "tras {$sql}");
+            if ($sobraElTotal) {
+                $deBorrado = ['consentimientos_antes_delete' => 1, 'consentimientos_borrar_vencidos' => 1];
+                $this->assertNotEmpty(array_intersect_key(self::disparadores($pdo), $deBorrado), "sin candado tras {$sql}");
+            }
+        });
+        $this->assertSame([self::M002, self::M004, self::M005], (new Migrador($vigilado, $this->carpeta))->aplicar());
+
+        $final = self::disparadores($pdo);
+        $this->afirmarQueSiguen($quedan, $pdo, 'al final');
+        $sinFecha = static fn (array $disparador): array => ['Created' => null] + $disparador;
+        $this->assertSame(array_map($sinFecha, $todos), array_map($sinFecha, $final));
+    }
+
+    #[DataProvider('conDisparadores')]
+    public function testElArchivoCorridoAManoSeDetieneEnElPrimerDisparador(string $migracion): void
+    {
+        $pdo = $this->migrada('utf8mb4', '001_tablas.sql', self::M002, '003_vencimiento.sql', self::M004, self::M005);
+        $antes = self::disparadores($pdo);
+        $error = null;
+        try {
+            foreach (self::sentencias($migracion) as $sentencia) {
+                $pdo->exec($sentencia);
+            }
+        } catch (PDOException $excepcion) {
+            $error = $excepcion;
+        }
+
+        $this->assertSame(1359, $error?->errorInfo[1]);
+        $this->assertSame($antes, self::disparadores($pdo));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function conDisparadores(): array
+    {
+        return ['la 002' => [self::M002], 'la 004' => [self::M004]];
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function otrosErrores(): array
+    {
+        return [
+            'una tabla que ya existe' => ['CREATE TABLE solicitudes (id INT)', '1050'],
+            'un disparador sobre una tabla que no existe' => [
+                'CREATE TRIGGER otro BEFORE DELETE ON no_existe FOR EACH ROW SET @a = 1',
+                '1146',
+            ],
+        ];
+    }
+
+    #[DataProvider('otrosErrores')]
+    public function testCualquierOtroErrorDetieneLaMigracion(string $sentencia, string $codigo): void
+    {
+        $pdo = $this->migrada('utf8mb4', '001_tablas.sql');
+        file_put_contents("{$this->carpeta}/002_falla.sql", "{$sentencia};\nCREATE TABLE no_debe_existir (id INT);\n");
+        $mensaje = '';
+        try {
+            (new Migrador($pdo, $this->carpeta))->aplicar();
+        } catch (RuntimeException $excepcion) {
+            $mensaje = $excepcion->getMessage();
+        }
+
+        $this->assertStringContainsString('Fallo la migración 002_falla.sql: ', $mensaje);
+        $this->assertStringContainsString($codigo, $mensaje);
+        $this->assertSame(['001_tablas.sql'], self::anotadas($pdo));
+        $this->assertSame([], $pdo->query("SHOW TABLES LIKE 'no_debe_existir'")->fetchAll());
+    }
+
+    /** Una base aparte con esas migraciones aplicadas, que quedan en la carpeta. */
+    private function migrada(string $juego, string ...$archivos): PDO
+    {
+        self::root()->exec('CREATE DATABASE ' . self::BASE . " CHARACTER SET {$juego}");
+        $pdo = self::root(self::BASE);
+        $this->carpeta = sys_get_temp_dir() . '/migraciones-' . bin2hex(random_bytes(5));
+        mkdir($this->carpeta);
+        $this->agregar(...$archivos);
+        $this->assertSame($archivos, (new Migrador($pdo, $this->carpeta))->aplicar());
+
+        return $pdo;
+    }
+
+    /**
+     * Otra conexión a esa base, que avisa antes y después de cada sentencia. También
+     * avisa después de una que falló.
+     *
+     * @param (callable(string): void)|null $antes
+     * @param (callable(string): void)|null $despues
+     */
+    private function vigilado(?callable $antes = null, ?callable $despues = null): PDO
+    {
+        $config = Soporte::config()['base_datos'];
+        $pdo = new class ("mysql:host={$config['host']};port={$config['puerto']};dbname=" . self::BASE . ';charset=utf8mb4', 'root', 'root_pruebas', [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ]) extends PDO {
+            public ?\Closure $antes = null;
+
+            public ?\Closure $despues = null;
+
+            public function exec(string $statement): int|false
+            {
+                ($this->antes)($statement);
+                try {
+                    return parent::exec($statement);
+                } finally {
+                    ($this->despues)($statement);
+                }
+            }
+
+            public function prepare(string $query, array $options = []): \PDOStatement|false
+            {
+                ($this->antes)($query);
+
+                return parent::prepare($query, $options);
+            }
+        };
+        $nada = static function (string $sql): void {
+        };
+        $pdo->antes = ($antes ?? $nada)(...);
+        $pdo->despues = ($despues ?? $nada)(...);
+
+        return $pdo;
+    }
+
+    /**
+     * Con la fecha en que se creó cada uno: quitarlo y volver a ponerlo se nota.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function disparadores(PDO $pdo): array
+    {
+        $disparadores = array_column($pdo->query('SHOW TRIGGERS')->fetchAll(), null, 'Trigger');
+        ksort($disparadores);
+
+        return $disparadores;
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $antes
+     */
+    private function afirmarQueSiguen(array $antes, PDO $pdo, string $momento): void
+    {
+        $this->assertSame($antes, array_intersect_key(self::disparadores($pdo), $antes), $momento);
+    }
+
+    private static function olvidar(PDO $pdo, string ...$migraciones): void
+    {
+        foreach ($migraciones as $migracion) {
+            $pdo->prepare('DELETE FROM migraciones WHERE nombre = ?')->execute([$migracion]);
+        }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function anotadas(PDO $pdo): array
+    {
+        return $pdo->query('SELECT nombre FROM migraciones ORDER BY nombre')->fetchAll(PDO::FETCH_COLUMN);
     }
 
     private function agregar(string ...$archivos): void
@@ -362,9 +624,9 @@ final class CandadoTest extends TestCase
     /**
      * @return list<string>
      */
-    private static function sentencias(): array
+    private static function sentencias(string $migracion): array
     {
-        $sql = (string) preg_replace('/^--.*$/m', '', (string) file_get_contents(self::MIGRACIONES . '/' . self::M004));
+        $sql = (string) preg_replace('/^--.*$/m', '', (string) file_get_contents(self::MIGRACIONES . "/{$migracion}"));
 
         return array_values(array_filter(array_map(trim(...), preg_split('/;\s*$/m', $sql) ?: [])));
     }

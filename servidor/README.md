@@ -29,12 +29,13 @@ por qué, y sirve para un hosting distinto:
      `suprimida_utc` con el reloj de la base y otro que solo deja borrar un
      consentimiento 3 años o más después de esa fecha;
      `005_quitar_candado_total.sql` quita el disparador de la 002 que nunca
-     dejaba borrar. Va aparte para que siempre haya uno puesto. Los
-     disparadores corren con los permisos del usuario que los creó: no lo
-     borres ni le quites permisos. Para crear disparadores, MySQL
-     pide el privilegio `TRIGGER` y, si el registro binario está activado,
-     además `SUPER` o `log_bin_trust_function_creators = 1`; el usuario del
-     sitio no debe tener permisos para crear ni borrar disparadores.
+     dejaba borrar. Va aparte para que siempre haya uno puesto, también si
+     la 002 o la 004 se corta o se repite. Los disparadores corren con los
+     permisos del usuario que los creó: no lo borres ni le quites permisos. Para
+     crear disparadores, MySQL pide el privilegio `TRIGGER` y, si el registro
+     binario está activado, además `SUPER` o
+     `log_bin_trust_function_creators = 1`; el usuario del sitio no debe tener
+     permisos para crear ni borrar disparadores.
 
 2. **Archivos públicos y privados.**
 
@@ -117,6 +118,36 @@ por qué, y sirve para un hosting distinto:
    Aplica las migraciones pendientes de `servidor/migraciones/` con el usuario
    `base_datos_admin` y las anota en la tabla `migraciones`; si no hay
    pendientes, no cambia nada.
+
+   Al terminar quedan tres disparadores: `consentimientos_antes_update`,
+   `consentimientos_borrar_vencidos` y `solicitudes_fecha_supresion`. Para
+   verlos, corre `SHOW TRIGGERS;` en phpMyAdmin, con la base escogida.
+
+   **Si falta alguno o sobra `consentimientos_antes_delete`,** por ejemplo
+   porque se restauró una copia sin ellos, borra en la tabla `migraciones` las
+   filas de la 002, la 004 y la 005, y corre `php migrar.php`: pone los que
+   faltan, quita el que sobra y no toca los demás. Borra siempre las tres: la 002
+   sola vuelve a poner `consentimientos_antes_delete`, que nunca deja borrar, y
+   la 005 sola lo quita aunque sea el único que impide hacerlo. No corras los
+   archivos a mano: si los disparadores ya están, la 002 y la 004 se detienen con
+   el error 1359 (ya existe) y todo sigue igual, pero si falta alguno pueden
+   dejarlos a medias.
+
+   **Si están los tres pero fallan** porque se borró el usuario que los creó,
+   vuelve a crearlo con el mismo nombre y los mismos permisos. Si ya no se puede
+   usar ese nombre, crea primero otro usuario de administración, ponlo en
+   `base_datos_admin` y comprueba que `php migrar.php` responde `Sin migraciones
+   pendientes.` Comprueba también que ese usuario puede crear disparadores: entra
+   con `mysql -u <usuario> -p <base>` y corre
+
+   ```sql
+   CREATE TRIGGER prueba_permiso BEFORE DELETE ON migraciones FOR EACH ROW SET @prueba = 1;
+   DROP TRIGGER prueba_permiso;
+   ```
+
+   Si alguna falla, no sigas: le falta el permiso `TRIGGER` o es el error 1419.
+   Solo cuando las dos pasen, quita los tres con `DROP TRIGGER` y haz enseguida
+   lo de arriba: mientras tanto, nada impide editar ni borrar.
 
    Para suprimir datos, registrar eventos, buscar solicitudes por teléfono y
    borrar lo que pasó su plazo, `php titular.php` se corre desde la misma

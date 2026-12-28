@@ -36,6 +36,18 @@ function sql(consulta: string): string {
   return salida.trim();
 }
 
+const CON_DISPARADORES = [
+  '002_disparadores_consentimientos.sql',
+  '004_vencimiento_consentimientos.sql',
+];
+
+/** Con la fecha en que se creó cada uno: quitarlo y volver a ponerlo se nota. */
+function disparadores(): string {
+  return sql(
+    'SELECT trigger_name, created, definer, action_statement FROM information_schema.triggers WHERE trigger_schema = DATABASE() ORDER BY 1',
+  );
+}
+
 let radicado = '';
 
 // Desde la 4, cada prueba usa la solicitud que dejó la anterior.
@@ -76,6 +88,35 @@ if (conRegistroBinario(process.env.PAQUETE_MOTOR ?? '')) {
     expect(migraciones()).toBe(
       '001_tablas.sql\n002_disparadores_consentimientos.sql\n003_vencimiento.sql\n004_vencimiento_consentimientos.sql\n005_quitar_candado_total.sql',
     );
+  });
+
+  test('0b. Si el error 1419 sale al repetir una migración, no falta ningún disparador', () => {
+    const antes = disparadores();
+    for (const migracion of CON_DISPARADORES) {
+      sql(`DELETE FROM migraciones WHERE nombre IN ('${migracion}', '005_quitar_candado_total.sql')`);
+      sql('SET GLOBAL log_bin_trust_function_creators = 0');
+      const intento = compose(
+        'exec',
+        '-T',
+        '--user',
+        CUENTA,
+        '--workdir',
+        CASA,
+        'php',
+        'php',
+        `${CARPETA_PRIVADA}/migrar.php`,
+      );
+      expect(intento.estado, intento.salida).not.toBe(0);
+      expect(intento.error).toContain(migracion);
+      expect(intento.error).toContain('1419');
+      expect(disparadores()).toBe(antes);
+
+      sql('SET GLOBAL log_bin_trust_function_creators = 1');
+      expect(cuenta(`php ${CARPETA_PRIVADA}/migrar.php`)).toBe(
+        `Migraciones aplicadas: ${migracion}, 005_quitar_candado_total.sql`,
+      );
+      expect(disparadores()).toBe(antes);
+    }
   });
 }
 
@@ -218,6 +259,18 @@ test('5. El motor es el pedido y ningún usuario edita ni borra un consentimient
   expect(quitar.estado).not.toBe(0);
   expect(quitar.error).toMatch(/denied/);
   expect(sql('SELECT publicidad FROM consentimientos')).toBe('0');
+});
+
+test('5b. Correr a mano el archivo de una migración se detiene y no quita ningún disparador', () => {
+  const antes = disparadores();
+  expect(antes.split('\n')).toHaveLength(3);
+  for (const migracion of CON_DISPARADORES) {
+    const archivo = readFileSync(path.resolve('servidor', 'migraciones', migracion), 'utf8');
+    const intento = mysql(archivo, 'sitio_admin', 'clave_admin_pruebas');
+    expect(intento.estado, migracion).not.toBe(0);
+    expect(intento.error).toContain('1359');
+    expect(disparadores()).toBe(antes);
+  }
 });
 
 test('6. Nada de lo privado se puede pedir por la web', async () => {
