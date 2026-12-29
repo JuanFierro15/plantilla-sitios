@@ -840,6 +840,11 @@ final class VencimientosTest extends TestCase
             [self::POR_RECLAMO => [self::A, self::C, $otra], self::RECLAMOS => [$reclamo]],
             $this->grupos(),
         );
+        // La lista los nombra todos, en cada una de las dos que esperan por ellos.
+        $this->assertSame(
+            2,
+            substr_count($this->correr(['vencidas'])['salida'], '  reclamos ' . self::B . ', ' . self::D . "\n"),
+        );
         $this->afirmarRechazo($this->porReclamo($reclamo), $this->borrar($otra));
         foreach ([self::A, self::C] as $radicado) {
             $this->afirmarRechazo($this->porReclamo(self::B, self::D), $this->borrar($radicado));
@@ -853,6 +858,8 @@ final class VencimientosTest extends TestCase
         $this->solicitud(self::C, telefono: '+13000000001', tipo: 'pqr');
         $this->solicitud(self::D, telefono: null, tipo: 'pqr');
         $this->solicitud('PH-20190101-0005', telefono: null);
+        // Suprimida a mano, sin quitarle el teléfono: es de la misma persona y tampoco frena.
+        $this->solicitud('PH-20190101-0006', telefono: '3000000001', tipo: 'pqr', estado: 'suprimida');
 
         $this->assertSame(
             [self::BORRABLES => [self::A, 'PH-20190101-0005'], self::RECLAMOS => [self::C, self::D]],
