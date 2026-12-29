@@ -23,11 +23,12 @@ return [
     // enteros de 1 a 20. En 'solicitudes' va la cifra de la sección 8 de la
     // política de datos de este sitio; con null no se borra nada por plazo.
     // 'reclamos' son las de tipo pqr y datos-personales: con null no se borran
-    // por plazo, solo se listan aparte. 'prueba' son los años que se guarda la
-    // prueba de la autorización después de borrar los datos, según esa misma
-    // sección 8: entero de 3 a 20, porque la base no la deja borrar antes de 3;
-    // con null no se borra. Un config.php que ya existía no trae estas claves:
-    // se agregan a mano y se comprueba con php -l config.php.
+    // por plazo, ni las otras solicitudes de quien tenga uno: solo se listan aparte.
+    // 'prueba' son los años que se guarda la prueba de la autorización después
+    // de borrar los datos, según esa misma sección 8: entero de 3 a 20, porque
+    // la base no la deja borrar antes de 3; con null no se borra. Un config.php
+    // que ya existía no trae estas claves: se agregan a mano y se comprueba con
+    // php -l config.php.
     'plazos_anios' => [
         'solicitudes' => null,
         'reclamos' => null,

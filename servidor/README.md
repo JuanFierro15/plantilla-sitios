@@ -79,13 +79,14 @@ por qué, y sirve para un hosting distinto:
      último contacto. Son enteros de 1 a 20, sin comillas. `solicitudes` se
      copia de la sección 8 de la política de datos de ese sitio; con `null` no
      se borra nada por plazo. `reclamos` es para los tipos `pqr` y
-     `datos-personales`; con `null` no se borran por plazo, solo se listan
-     aparte. `prueba` son los años que se guarda el consentimiento después de
-     borrar los datos, según esa misma sección 8: un entero de 3 a 20, porque la
-     base no lo deja borrar antes de 3; con `null` no se borra. Un `config.php`
-     que ya existía no trae estas claves: agrégalas y comprueba el archivo con
-     `php -l config.php`. Solo las usan `vencidas`, `borrar-vencida` y
-     `borrar-prueba`, que solo necesita `prueba`.
+     `datos-personales`; con `null` no se borran por plazo, ni las otras
+     solicitudes de quien tenga uno: solo se listan aparte. `prueba` son los años
+     que se guarda el consentimiento después de borrar los datos, según esa
+     misma sección 8: un entero de 3 a 20, porque la base no lo deja borrar
+     antes de 3; con `null` no se borra. Un `config.php` que ya existía no trae
+     estas claves: agrégalas y comprueba el archivo con `php -l config.php`.
+     Solo las usan `vencidas`, `borrar-vencida` y `borrar-prueba`, que solo
+     necesita `prueba`.
    - `vigentes`: ruta al archivo `vigentes.json` (por ejemplo
      `__DIR__ . '/vigentes.json'`).
    - `base_datos`: conexión MySQL con el usuario del sitio (`sitio_web`).
@@ -192,10 +193,11 @@ por qué, y sirve para un hosting distinto:
 
    `vencidas` lista las solicitudes que ya pasaron el plazo de `plazos_anios` y
    no cambia nada. Cuenta desde el último contacto de la persona, en cualquiera
-   de sus solicitudes. Muestra aparte las que esperan por un caso abierto y los
-   reclamos sin plazo, y deja fuera las que tienen en `conservar_solicitudes`
-   una fecha posterior a hoy. Al final lista las pruebas de autorización que
-   pasaron el plazo de `prueba`, y las que esperan por un caso abierto.
+   de sus solicitudes. Muestra aparte las que esperan por un caso abierto o por
+   un reclamo sin plazo de la misma persona, y esos reclamos. Deja fuera las que
+   tienen en `conservar_solicitudes` una fecha posterior a hoy. Al final lista
+   las pruebas de autorización que pasaron el plazo de `prueba`, y las que
+   esperan por un caso abierto.
 
    `borrar-vencida` borra una. Hace las mismas comprobaciones que la lista, y
    si alguna falla dice cuál y no borra nada. Sin `--plazo` solo muestra las
